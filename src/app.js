@@ -5,18 +5,77 @@ import { CATEGORIES, DIFFICULTIES } from './content.js';
 import {
   PRESETS, applyPreset, addCurrency, formatReward, balances, rankFor, currencyName, totalsPromised, rewardFor,
 } from './economy.js';
+import {
+  runBenchmark, formatReport, batteryLog, batterySupported, startBatteryLog, resumeBatteryLog, stopBatteryLog,
+  batterySummary, formatBatteryLog,
+} from './diagnostics.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTime = (iso) => (iso ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+const statusLabel = (st) => (st === 'cancelled' ? 'CANCELED' : String(st).toUpperCase());
 
 const prefs = {
   get(k, d) { try { return localStorage.getItem(`ect:${k}`) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem(`ect:${k}`, v); } catch { /* private mode */ } },
+  del(k) { try { localStorage.removeItem(`ect:${k}`); } catch { /* ignore */ } },
 };
+const simple = () => prefs.get('layout', 'complex') === 'simple';
 
 let store;
 let draft = null; // generated mission waiting for approval
+
+// ---------------- look: Pip-Boy text colors + CRT effects ----------------
+// Main colors follow the Pip-Boy display options in Fallout 3 / New Vegas.
+const PALETTES = {
+  green: {
+    label: 'GREEN',
+    dark: { phosphor: '#1AFF80', green: '#14B85C', dim: '#0C5A2E', bg: '#050F08', panel: '#08170D' },
+    day: { phosphor: '#06351A', green: '#1D5E38', dim: '#7FB596', bg: '#DDF5E6', panel: '#CBEBD7' },
+  },
+  orange: {
+    label: 'ORANGE',
+    dark: { phosphor: '#FFB642', green: '#B8822F', dim: '#5E4218', bg: '#120C04', panel: '#1A1207' },
+    day: { phosphor: '#3D2600', green: '#6B4A12', dim: '#C9A46A', bg: '#FBEFD9', panel: '#F3E1BF' },
+  },
+  blue: {
+    label: 'BLUE',
+    dark: { phosphor: '#2ECFFF', green: '#2193B5', dim: '#114A5C', bg: '#040D12', panel: '#07141B' },
+    day: { phosphor: '#03303F', green: '#19566A', dim: '#7FB3C4', bg: '#DDF3FA', panel: '#C8E7F2' },
+  },
+  white: {
+    label: 'WHITE',
+    dark: { phosphor: '#C0FFFF', green: '#8AB8B8', dim: '#455C5C', bg: '#0A0D0D', panel: '#101515' },
+    day: { phosphor: '#102020', green: '#3A5050', dim: '#9AB0B0', bg: '#EEF5F5', panel: '#DDE8E8' },
+  },
+};
+// Warnings are pink in every color option, so they never blend into the orange text.
+const CAUTION = { dark: { caution: '#FF7EB6', danger: '#FF4D5E' }, day: { caution: '#A0105A', danger: '#B0001E' } };
+const SCAN_LEVELS = ['off', 'light', 'heavy'];
+
+function look() {
+  const scanPref = prefs.get('scanlines', 'heavy');
+  return {
+    color: PALETTES[prefs.get('color', 'green')] ? prefs.get('color', 'green') : 'green',
+    day: prefs.get('theme', 'dark') === 'day',
+    scan: scanPref === 'on' ? 'heavy' : (SCAN_LEVELS.includes(scanPref) ? scanPref : 'heavy'),
+    curve: prefs.get('curve', 'on') === 'off' ? 'off' : 'on',
+  };
+}
+const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}`; };
+
+function applyLook(override = {}) {
+  const l = { ...look(), ...override };
+  const root = document.documentElement;
+  const mode = l.day ? 'day' : 'dark';
+  const pal = PALETTES[l.color][mode];
+  for (const [k, v] of Object.entries({ ...pal, ...CAUTION[mode] })) root.style.setProperty(`--${k}`, v);
+  root.style.setProperty('--glow', `${pal.phosphor}66`);
+  root.dataset.theme = mode;
+  root.dataset.scan = l.scan;
+  root.dataset.curve = l.curve;
+  $('meta[name=theme-color]')?.setAttribute('content', pal.bg);
+}
 
 // ---------------- boot ----------------
 async function start() {
@@ -29,14 +88,10 @@ async function start() {
   document.addEventListener('change', onChange);
   if (prefs.get('boot', 'on') === 'on') await bootSequence();
   render();
+  resumeBatteryLog();
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./service-worker.js').catch(() => { /* file:// or unsupported */ });
   }
-}
-
-function applyLook() {
-  document.documentElement.dataset.theme = prefs.get('theme', 'dark');
-  document.body.classList.toggle('scanlines', prefs.get('scanlines', 'off') === 'on');
 }
 
 async function bootSequence() {
@@ -93,9 +148,131 @@ function route() {
 }
 const NAV = [
   ['home', 'COMMAND'], ['contractors', 'CONTRACTORS'], ['missions', 'MISSIONS'],
-  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['settings', 'MAINTENANCE'], ['help', 'HELP'],
+  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['settings', 'SETTINGS'], ['help', 'HELP'],
 ];
 
+// ---------------- pop-ups ----------------
+const INFO = {
+  overview: ['COMMAND OVERVIEW', 'The status board at a glance: missions posted, players currently out on missions, missions finished, and physical rewards you still owe.'],
+  quick: ['QUICK ACTIONS', 'Shortcuts to the everyday jobs. Numbers in brackets show how many are waiting.'],
+  safety: ['DATA SAFETY', 'Shows when the last backup file was saved. Records live only on this tablet, so save a backup about every 2 hours and copy it off the tablet.'],
+  registry: ['CONTRACTOR REGISTRY', 'Every player signed up to take bureau missions. Each gets a permanent ID (CTR-0001…) to write on their card.'],
+  register: ['REGISTER NEW CONTRACTOR', 'Signs up a new player. Callsign only: never enter real names, phone numbers or emails.'],
+  onfile: ['CONTRACTORS ON FILE', 'All registered players. Search by callsign or ID, then press OPEN to see their service record.'],
+  record: ['SERVICE RECORD', "One player's file: rank, rewards earned and owed, officer notes and mission history."],
+  history: ['ASSIGNMENT HISTORY', 'Every mission this player has been given and how it ended.'],
+  control: ['MISSION CONTROL', 'Where missions are made: generate one automatically, start a story chain, or write your own.'],
+  generator: ['PROCEDURAL GENERATOR', 'Builds a new mission from the terminal\'s mission library. Nothing goes on the board until you press PUBLISH. Don\'t like it? Press REGENERATE.'],
+  chains: ['CHAIN MISSIONS', "Multi-part story missions. Starting one posts part 1. When a player's part is approved, the next part unlocks just for that player."],
+  manual: ['WRITE A MISSION BY HAND', 'Write your own mission. It goes straight onto the board when you press PUBLISH.'],
+  board: ['MISSION BOARD', 'Missions posted and waiting for a player. ASSIGN hands one out.'],
+  assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
+  review: ['COMPLETION REVIEW', 'Players currently out on missions. When one returns, check their deliverable against the list. APPROVE pays them, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
+  ledger: ['REWARD LEDGER', 'Tracks every reward earned, owed and handed over.'],
+  totals: ['TOTALS THIS EVENT', 'How much of each reward type has been given out this event, compared with any budget that was set.'],
+  owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
+  corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
+  settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
+  layout: ['LAYOUT', 'SIMPLE hides advanced controls so bureau staff can run the terminal safely. COMPLEX shows everything. Going from SIMPLE back to COMPLEX needs the director code.'],
+  environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The pink bar shows when you are in training.'],
+  economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
+  ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
+  limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
+  display: ['DISPLAY', 'Text color, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
+  backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
+  newevent: ['START NEW EVENT', 'Clears players, assignments and rewards for a fresh event, after saving a backup. Settings and the mission board are kept.'],
+  diagnostics: ['DIAGNOSTICS', 'Tests this tablet\'s speed and graphics automatically and builds a report you can copy and send to the developer. The battery log measures drain while the terminal sits open, so you don\'t have to watch it.'],
+};
+const q = (key) => (INFO[key] ? `<button type="button" class="qmark" data-action="info" data-key="${key}" aria-label="What is this section?">?</button>` : '');
+
+function closeModal() { $('#modal')?.remove(); }
+function openModal(html) {
+  closeModal();
+  const m = document.createElement('div');
+  m.id = 'modal';
+  m.innerHTML = `<div class="box" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.appendChild(m);
+  return m;
+}
+function showMessage(title, html) {
+  const m = openModal(`<h2>${esc(title)}</h2>${html}<button class="primary" data-close>CLOSE</button>`);
+  m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) closeModal(); });
+}
+function showInfo(key) { const [title, text] = INFO[key]; showMessage(title, `<p>${esc(text)}</p>`); }
+
+function ask(title, text, { secret = false } = {}) {
+  return new Promise((resolve) => {
+    const m = openModal(`<h2>${esc(title)}</h2><p>${esc(text)}</p>
+      <form data-modal-form><input name="v" ${secret ? 'type="password" inputmode="numeric"' : ''} autocomplete="off" required>
+      <button class="primary" type="submit">OK</button><button type="button" data-close>CANCEL</button></form>`);
+    const input = $('input', m);
+    input.focus();
+    m.addEventListener('submit', (e) => { e.preventDefault(); e.stopPropagation(); const v = input.value; closeModal(); resolve(v); });
+    m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) { closeModal(); resolve(null); } });
+  });
+}
+
+// ---------------- director code (guards the COMPLEX layout) ----------------
+const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+async function sha(text, salt) {
+  return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${text}`))));
+}
+function makeRecoveryKey() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return [...crypto.getRandomValues(new Uint8Array(12))].map((b, i) => A[b % A.length] + (i === 3 || i === 7 ? '-' : '')).join('');
+}
+const codeRecord = () => { try { return JSON.parse(prefs.get('dcode', 'null')); } catch { return null; } };
+
+async function setDirectorCode() {
+  const code = await ask('SET DIRECTOR CODE', 'Choose a code of 4 to 8 digits. It is needed to leave the SIMPLE layout. Do not share it with staff.', { secret: true });
+  if (code == null) return false;
+  if (!/^\d{4,8}$/.test(code)) { toast('CODE MUST BE 4 TO 8 DIGITS.', true); return false; }
+  const again = await ask('CONFIRM DIRECTOR CODE', 'Enter the same code again.', { secret: true });
+  if (again !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return false; }
+  const key = makeRecoveryKey();
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const rsalt = hex(crypto.getRandomValues(new Uint8Array(16)));
+  prefs.set('dcode', JSON.stringify({ salt, hash: await sha(code, salt), rsalt, rhash: await sha(key, rsalt) }));
+  showMessage('WRITE THIS RECOVERY KEY DOWN', `<p>If the director code is ever forgotten, this key unlocks the COMPLEX layout. It is shown <b>only once</b>.</p>
+    <p style="font-size:1.6rem;letter-spacing:.15em"><b>${key}</b></p><p class="caution">Keep it somewhere other than the tablet, e.g. your phone or wallet.</p>`);
+  return true;
+}
+
+async function toSimple() {
+  if (!codeRecord()) {
+    toast('FIRST, SET A DIRECTOR CODE.');
+    if (!(await setDirectorCode())) return;
+  }
+  prefs.set('layout', 'simple');
+  toast('SIMPLE LAYOUT ACTIVE. READY FOR STAFF.');
+  render();
+}
+async function toComplex() {
+  const rec = codeRecord();
+  if (rec) {
+    const code = await ask('DIRECTOR CODE REQUIRED', 'Enter the director code to show all controls.', { secret: true });
+    if (code == null) return;
+    if (await sha(code, rec.salt) !== rec.hash) { toast('ACCESS DENIED. INCORRECT CODE.', true); return; }
+  }
+  prefs.set('layout', 'complex');
+  toast('COMPLEX LAYOUT ACTIVE. ALL CONTROLS SHOWN.');
+  render();
+}
+async function recoverCode() {
+  const rec = codeRecord();
+  if (!rec) { prefs.set('layout', 'complex'); return render(); }
+  const key = await ask('RECOVERY KEY', 'Enter the recovery key that was shown when the director code was set (dashes optional).');
+  if (key == null) return undefined;
+  const norm = key.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const formatted = `${norm.slice(0, 4)}-${norm.slice(4, 8)}-${norm.slice(8)}`;
+  if (await sha(formatted, rec.rsalt) !== rec.rhash) { toast('RECOVERY KEY NOT RECOGNIZED.', true); return undefined; }
+  prefs.del('dcode');
+  prefs.set('layout', 'complex');
+  toast('UNLOCKED. DIRECTOR CODE CLEARED: SET A NEW ONE BEFORE USING SIMPLE AGAIN.');
+  return render();
+}
+
+// ---------------- render ----------------
 async function render() {
   const { name, arg } = route();
   const s = await store.settings();
@@ -103,7 +280,7 @@ async function render() {
   $('#app').innerHTML = `
     ${training ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : ''}
     <header class="top">
-      <div class="brand">ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}</div>
+      <div class="brand">ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}${simple() ? '<span class="layout-tag">STAFF</span>' : ''}</div>
       <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
     </header>
     <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}</nav>
@@ -115,15 +292,15 @@ async function render() {
 
 // ---------------- screens ----------------
 async function home(view, s) {
-  const [missions, assignments, ledger] = await Promise.all([store.all('missions'), store.all('assignments'), store.all('ledger')]);
-  const available = missions.filter((m) => m.status === 'available').length;
+  const [missionList, assignments, ledgerList] = await Promise.all([store.all('missions'), store.all('assignments'), store.all('ledger')]);
+  const available = missionList.filter((m) => m.status === 'available').length;
   const active = assignments.filter((a) => a.status === 'assigned').length;
   const done = assignments.filter((a) => a.status === 'approved').length;
-  const owed = ledger.filter((e) => e.physical && !e.paidAt && !e.reversed).length;
+  const owed = ledgerList.filter((e) => e.physical && !e.paidAt && !e.reversed).length;
   const lastBackup = s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER';
   const stale = !s.lastBackupAt || Date.now() - new Date(s.lastBackupAt) > 2 * 3600e3;
   view.innerHTML = `
-    <h1>&gt; COMMAND OVERVIEW</h1>
+    <h1>&gt; COMMAND OVERVIEW${q('overview')}</h1>
     <div class="grid">
       <div class="stat"><div class="n">${available}</div>MISSIONS ON BOARD</div>
       <div class="stat"><div class="n">${active}</div>ACTIVE ASSIGNMENTS</div>
@@ -131,7 +308,7 @@ async function home(view, s) {
       <div class="stat"><div class="n">${owed}</div>REWARDS OWED</div>
     </div>
     <div class="panel">
-      <h2>QUICK ACTIONS</h2>
+      <h2>QUICK ACTIONS${q('quick')}</h2>
       <a class="btn" href="#/contractors">+ REGISTER CONTRACTOR</a>
       <a class="btn" href="#/missions">⚙ GENERATE MISSION</a>
       <a class="btn" href="#/assign">▸ ASSIGN MISSION</a>
@@ -139,22 +316,22 @@ async function home(view, s) {
       <a class="btn" href="#/ledger">¤ PAY REWARDS (${owed})</a>
     </div>
     <div class="panel ${stale ? 'warn' : ''}">
-      <h2>DATA SAFETY</h2>
-      <p>LAST BACKUP: <b class="${stale ? 'amber' : ''}">${lastBackup}</b>${stale ? ' — BACKUP RECOMMENDED (EVERY 2 HOURS)' : ''}</p>
+      <h2>DATA SAFETY${q('safety')}</h2>
+      <p>LAST BACKUP: <b class="${stale ? 'caution' : ''}">${lastBackup}</b>${stale ? ' — BACKUP RECOMMENDED (EVERY 2 HOURS)' : ''}</p>
       <button data-action="backup">⬇ SAVE BACKUP FILE NOW</button>
     </div>`;
 }
 
 async function contractors(view) {
-  const [list, ledger, assignments] = await Promise.all([store.all('contractors'), store.all('ledger'), store.all('assignments')]);
+  const [list, ledgerList, assignments] = await Promise.all([store.all('contractors'), store.all('ledger'), store.all('assignments')]);
   const s = await store.settings();
-  const bal = balances(ledger);
-  const q = (prefs.get('csearch', '') || '').toUpperCase();
-  const shown = list.filter((c) => !q || c.callsign.includes(q) || c.id.includes(q)).reverse();
+  const bal = balances(ledgerList);
+  const qs = (prefs.get('csearch', '') || '').toUpperCase();
+  const shown = list.filter((c) => !qs || c.callsign.includes(qs) || c.id.includes(qs)).reverse();
   view.innerHTML = `
-    <h1>&gt; CONTRACTOR REGISTRY</h1>
+    <h1>&gt; CONTRACTOR REGISTRY${q('registry')}</h1>
     <form class="panel" data-form="register">
-      <h2>REGISTER NEW CONTRACTOR</h2>
+      <h2>REGISTER NEW CONTRACTOR${q('register')}</h2>
       <p class="muted">Callsign only. Do not enter real names or contact details.</p>
       <label for="callsign">CALLSIGN</label>
       <input id="callsign" name="callsign" required maxlength="40" autocomplete="off" autocapitalize="characters">
@@ -163,13 +340,14 @@ async function contractors(view) {
       <button class="primary" type="submit">REGISTER</button>
     </form>
     <div class="panel">
-      <div class="row"><input class="grow" data-input="csearch" placeholder="SEARCH CALLSIGN OR ID" value="${esc(q)}"></div>
+      <h2>ON FILE (${list.length})${q('onfile')}</h2>
+      <div class="row"><input class="grow" data-input="csearch" placeholder="SEARCH CALLSIGN OR ID" value="${esc(qs)}"></div>
       <div class="table-wrap"><table>
         <tr><th>ID</th><th>CALLSIGN</th><th>RANK</th><th>ACTIVE</th><th></th></tr>
         ${shown.map((c) => {
           const rank = rankFor(s.economy, bal[c.id]);
           const act = assignments.filter((a) => a.contractorId === c.id && a.status === 'assigned').length;
-          return `<tr><td>${esc(c.id)}</td><td><b>${esc(c.callsign)}</b>${c.status !== 'active' ? ' <span class="amber">(INACTIVE)</span>' : ''}</td>
+          return `<tr><td>${esc(c.id)}</td><td><b>${esc(c.callsign)}</b>${c.status !== 'active' ? ' <span class="caution">(INACTIVE)</span>' : ''}</td>
             <td>${rank ? esc(rank.name) : '—'}</td><td>${act}</td>
             <td><a class="btn" href="#/contractor/${encodeURIComponent(c.id)}">OPEN</a></td></tr>`;
         }).join('') || '<tr><td colspan="5" class="muted">NO CONTRACTORS ON FILE.</td></tr>'}
@@ -180,38 +358,38 @@ async function contractors(view) {
 async function contractor(view, s, id) {
   const c = await store.get('contractors', id);
   if (!c) { view.innerHTML = '<p class="danger">CONTRACTOR NOT FOUND.</p>'; return; }
-  const [ledger, assignments] = await Promise.all([store.all('ledger'), store.all('assignments')]);
-  const mine = balances(ledger)[id] || {};
+  const [ledgerList, assignments] = await Promise.all([store.all('ledger'), store.all('assignments')]);
+  const mine = balances(ledgerList)[id] || {};
   const rank = rankFor(s.economy, mine);
   const theirs = assignments.filter((a) => a.contractorId === id).reverse();
   view.innerHTML = `
-    <h1>&gt; SERVICE RECORD: ${esc(c.callsign)}</h1>
+    <h1>&gt; SERVICE RECORD: ${esc(c.callsign)}${q('record')}</h1>
     <div class="panel">
       <p>ID: <b>${esc(c.id)}</b> · REGISTERED ${fmtTime(c.registeredAt)} · STATUS ${esc(c.status.toUpperCase())}</p>
       ${c.affiliation ? `<p>AFFILIATION: ${esc(c.affiliation)}</p>` : ''}
       ${rank ? `<p>RANK: <b>${esc(rank.name)}</b> (${rank.total} ${esc(currencyName(s.economy, s.economy.ranks.currencyId))})${rank.next ? ` · ${rank.next.need} MORE FOR ${esc(rank.next.name)}` : ''}</p>` : ''}
       <h3>REWARDS</h3>
-      ${Object.keys(mine).length ? `<ul>${Object.entries(mine).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="amber">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
+      ${Object.keys(mine).length ? `<ul>${Object.entries(mine).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="caution">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
       <a class="btn primary" href="#/assign/${encodeURIComponent(c.id)}">▸ ASSIGN MISSION</a>
-      <button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>
+      ${simple() ? '' : `<button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>`}
     </div>
     <form class="panel" data-form="contractor-notes" data-id="${esc(c.id)}">
       <label for="notes">OFFICER NOTES</label>
       <textarea id="notes" name="notes">${esc(c.notes)}</textarea>
       <button type="submit">SAVE NOTES</button>
     </form>
-    <div class="panel"><h2>ASSIGNMENT HISTORY</h2>
-      ${theirs.map((a) => `<div class="card"><div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(a.status.toUpperCase())}</span></div>
+    <div class="panel"><h2>ASSIGNMENT HISTORY${q('history')}</h2>
+      ${theirs.map((a) => `<div class="card"><div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(statusLabel(a.status))}</span></div>
         <div class="muted">${esc(a.id)} · ${fmtTime(a.assignedAt)} · ${esc(formatReward(s.economy, a.reward))}</div></div>`).join('') || '<p class="muted">NO ASSIGNMENTS.</p>'}
     </div>`;
 }
 
 function missionCard(m, economy, extra = '') {
   return `<div class="card">
-    <div class="head"><b>${esc(m.title)}</b><span>${m.id ? esc(m.id) : '<span class="amber">PROPOSAL</span>'}</span></div>
+    <div class="head"><b>${esc(m.title)}</b><span>${m.id ? esc(m.id) : '<span class="caution">PROPOSAL</span>'}</span></div>
     <div><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.difficulty.toUpperCase())}</span><span class="tag">~${m.minutes} MIN</span>
       ${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
-      ${m.reservedFor ? `<span class="tag amber">RESERVED: ${esc(m.reservedFor)}</span>` : ''}</div>
+      ${m.reservedFor ? `<span class="tag caution">RESERVED: ${esc(m.reservedFor)}</span>` : ''}</div>
     <p><b>OBJECTIVE:</b> ${esc(m.objective)}</p>
     <p><b>DELIVERABLE:</b> ${esc(m.deliverable)}</p>
     <p><b>VERIFICATION:</b></p><ul class="check">${m.verification.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
@@ -224,15 +402,16 @@ async function missions(view, s) {
   const list = (await store.all('missions')).filter((m) => m.status === 'available').reverse();
   const opt = (vals, sel) => vals.map((v) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v.toUpperCase())}</option>`).join('');
   const f = JSON.parse(prefs.get('genfilter', '{}'));
+  const easy = simple();
   view.innerHTML = `
-    <h1>&gt; MISSION CONTROL</h1>
+    <h1>&gt; MISSION CONTROL${q('control')}</h1>
     <form class="panel" data-form="generate">
-      <h2>PROCEDURAL GENERATOR</h2>
-      <div class="grid">
+      <h2>PROCEDURAL GENERATOR${q('generator')}</h2>
+      ${easy ? '' : `<div class="grid">
         <div><label>CATEGORY</label><select name="category"><option value="">ANY</option>${opt(CATEGORIES, f.category)}</select></div>
         <div><label>DIFFICULTY</label><select name="difficulty"><option value="">ANY</option>${opt(DIFFICULTIES, f.difficulty)}</select></div>
         <div><label>MAX MINUTES</label><select name="maxMinutes"><option value="">ANY</option>${[10, 15, 20, 30].map((n) => `<option ${String(n) === String(f.maxMinutes) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      </div>
+      </div>`}
       <button class="primary" type="submit">⚙ GENERATE</button>
     </form>
     <div id="draft">${draft ? missionCard(draft, s.economy, `
@@ -240,11 +419,11 @@ async function missions(view, s) {
       <button data-action="regen">↻ REGENERATE</button>
       <button class="warn" data-action="discard-draft">✕ DISCARD</button>`) : ''}</div>
     <div class="panel">
-      <h2>START A CHAIN MISSION</h2>
+      <h2>START A CHAIN MISSION${q('chains')}</h2>
       <p class="muted">Publishes part 1. Each approved part unlocks the next part for that same contractor.</p>
       ${CHAINS.map((c) => `<button data-action="start-chain" data-id="${esc(c.id)}">${esc(c.title)} (${c.steps.length} PARTS)</button>`).join('')}
     </div>
-    <details class="panel"><summary><b>WRITE A MISSION BY HAND</b></summary>
+    ${easy ? '' : `<details class="panel"><summary><b>WRITE A MISSION BY HAND</b>${q('manual')}</summary>
       <form data-form="manual">
         <label>TITLE</label><input name="title" required>
         <div class="grid">
@@ -258,18 +437,18 @@ async function missions(view, s) {
         <label>ENCLAVE BENEFIT</label><input name="benefit">
         <button class="primary" type="submit">PUBLISH</button>
       </form>
-    </details>
-    <h2>MISSION BOARD (${list.length})</h2>
+    </details>`}
+    <h2>MISSION BOARD (${list.length})${q('board')}</h2>
     ${list.map((m) => missionCard(m, s.economy, `<a class="btn" href="#/assign//${encodeURIComponent(m.id)}">▸ ASSIGN</a>
-      <button class="warn" data-action="withdraw" data-id="${esc(m.id)}">WITHDRAW</button>`)).join('') || '<p class="muted">BOARD EMPTY. GENERATE OR WRITE A MISSION.</p>'}`;
+      ${easy ? '' : `<button class="warn" data-action="withdraw" data-id="${esc(m.id)}">WITHDRAW</button>`}`)).join('') || '<p class="muted">BOARD EMPTY. GENERATE OR WRITE A MISSION.</p>'}`;
 }
 
-async function assign(view, s) {
+async function assign(view) {
   const [, , pre = '', preMission = ''] = (location.hash || '').split('/').map(decodeURIComponent);
   const cs = (await store.all('contractors')).filter((c) => c.status === 'active');
   const ms = (await store.all('missions')).filter((m) => m.status === 'available');
   view.innerHTML = `
-    <h1>&gt; QUICK ASSIGNMENT</h1>
+    <h1>&gt; QUICK ASSIGNMENT${q('assign')}</h1>
     <form class="panel" data-form="assign">
       <label>CONTRACTOR</label>
       <select name="contractorId" required><option value="">— SELECT —</option>
@@ -277,10 +456,10 @@ async function assign(view, s) {
       <label>MISSION</label>
       <select name="missionId" required><option value="">— SELECT —</option>
         ${ms.map((m) => `<option value="${esc(m.id)}" ${m.id === preMission ? 'selected' : ''}>${esc(m.id)} · ${esc(m.title)} · ${esc(m.difficulty.toUpperCase())}${m.reservedFor ? ` (FOR ${esc(m.reservedFor)})` : ''}</option>`).join('')}</select>
-      <label><input type="checkbox" name="override"> OVERRIDE LIMITS (ACTIVE LIMIT / BUDGET)</label>
+      ${simple() ? '' : '<label><input type="checkbox" name="override"> OVERRIDE LIMITS (ACTIVE LIMIT / BUDGET)</label>'}
       <button class="primary" type="submit">▸ CONFIRM ASSIGNMENT</button>
-      ${!cs.length ? '<p class="amber">NO CONTRACTORS. <a href="#/contractors">REGISTER ONE FIRST.</a></p>' : ''}
-      ${!ms.length ? '<p class="amber">NO MISSIONS ON BOARD. <a href="#/missions">GENERATE ONE FIRST.</a></p>' : ''}
+      ${!cs.length ? '<p class="caution">NO CONTRACTORS. <a href="#/contractors">REGISTER ONE FIRST.</a></p>' : ''}
+      ${!ms.length ? '<p class="caution">NO MISSIONS ON BOARD. <a href="#/missions">GENERATE ONE FIRST.</a></p>' : ''}
     </form>
     <div id="briefing"></div>`;
 }
@@ -299,19 +478,19 @@ async function review(view, s) {
   const name = Object.fromEntries(cs.map((c) => [c.id, c.callsign]));
   const active = as.filter((a) => a.status === 'assigned');
   view.innerHTML = `
-    <h1>&gt; COMPLETION REVIEW (${active.length})</h1>
+    <h1>&gt; COMPLETION REVIEW (${active.length})${q('review')}</h1>
     ${active.map((a) => `<div class="card">
       <div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(a.id)} · ${esc(name[a.contractorId] ?? a.contractorId)}</span></div>
       <p><b>DELIVERABLE:</b> ${esc(a.snapshot.deliverable)}</p>
       <p><b>CHECK:</b></p><ul class="check">${a.snapshot.verification.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
       <p><b>REWARD ON APPROVAL:</b> ${esc(formatReward(s.economy, a.reward))}</p>
-      ${a.lastNote ? `<p class="amber">LAST NOTE: ${esc(a.lastNote)}</p>` : ''}
+      ${a.lastNote ? `<p class="caution">LAST NOTE: ${esc(a.lastNote)}</p>` : ''}
       <input data-note="${esc(a.id)}" placeholder="NOTE (OPTIONAL)">
       <div>
         <button class="primary" data-action="review" data-decision="approve" data-id="${esc(a.id)}">✓ APPROVE</button>
         <button data-action="review" data-decision="revise" data-id="${esc(a.id)}">↺ NEEDS REVISION</button>
         <button class="warn" data-action="review" data-decision="fail" data-id="${esc(a.id)}">✕ FAILED</button>
-        <button class="danger" data-action="review" data-decision="cancel" data-id="${esc(a.id)}">CANCEL</button>
+        ${simple() ? '' : `<button class="danger" data-action="review" data-decision="cancel" data-id="${esc(a.id)}">CANCEL</button>`}
       </div></div>`).join('') || '<p class="muted">NO ACTIVE ASSIGNMENTS AWAITING REVIEW.</p>'}`;
 }
 
@@ -322,36 +501,92 @@ async function ledger(view, s) {
   const promised = totalsPromised(entries);
   const recent = [...entries].sort((a, b) => (b.earnedAt > a.earnedAt ? 1 : -1)).slice(0, 50);
   view.innerHTML = `
-    <h1>&gt; REWARD LEDGER</h1>
-    <div class="panel"><h2>TOTALS THIS EVENT</h2>
+    <h1>&gt; REWARD LEDGER${q('ledger')}</h1>
+    <div class="panel"><h2>TOTALS THIS EVENT${q('totals')}</h2>
       <ul>${s.economy.currencies.filter((c) => c.enabled || promised[c.id]).map((c) => {
         const lim = s.economy.budget?.[c.id];
         return `<li>${esc(c.name)}: ${promised[c.id] ?? 0} given${lim != null ? ` of ${lim} budget` : ''}${c.physical ? '' : ' (recorded only)'}</li>`;
       }).join('')}</ul></div>
-    <div class="panel"><h2>OWED — HAND OVER AND MARK PAID (${owed.length})</h2>
+    <div class="panel"><h2>OWED — HAND OVER AND MARK PAID (${owed.length})${q('owed')}</h2>
       <div class="table-wrap"><table><tr><th>CONTRACTOR</th><th>REWARD</th><th>FOR</th><th></th></tr>
       ${owed.map((e) => `<tr><td>${esc(name[e.contractorId] ?? e.contractorId)}</td><td><b>${e.amount} ${esc(currencyName(s.economy, e.currencyId))}</b></td><td>${esc(e.assignmentId)}</td>
         <td><button class="primary" data-action="paid" data-id="${esc(e.id)}">MARK PAID</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">NOTHING OWED.</td></tr>'}
       </table></div></div>
-    <details class="panel"><summary><b>RECENT ENTRIES / CORRECTIONS</b></summary>
+    ${simple() ? '' : `<details class="panel"><summary><b>RECENT ENTRIES / CORRECTIONS</b>${q('corrections')}</summary>
       <div class="table-wrap"><table><tr><th>WHEN</th><th>CONTRACTOR</th><th>REWARD</th><th>STATE</th><th></th></tr>
       ${recent.map((e) => `<tr><td>${fmtTime(e.earnedAt)}</td><td>${esc(name[e.contractorId] ?? e.contractorId)}</td><td>${e.amount} ${esc(currencyName(s.economy, e.currencyId))}</td>
         <td>${e.reversed ? `REVERSED: ${esc(e.reversedReason)}` : e.physical ? (e.paidAt ? `PAID ${fmtTime(e.paidAt)}` : 'OWED') : 'RECORDED'}</td>
         <td>${e.reversed ? '' : `<button class="warn" data-action="reverse" data-id="${esc(e.id)}">REVERSE</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">NO ENTRIES.</td></tr>'}
-      </table></div></details>`;
+      </table></div></details>`}`;
+}
+
+function displayPanel() {
+  const l = look();
+  return `<div class="panel"><h2>DISPLAY${q('display')}</h2>
+      <label>TEXT COLOR</label>
+      <div>${Object.entries(PALETTES).map(([id, p]) => `<button data-action="color" data-id="${id}" class="${l.color === id ? 'selected' : ''}"><span class="swatch" style="background:${p.dark.phosphor}"></span>${p.label}</button>`).join('')}</div>
+      <label>SCREEN</label>
+      <button data-action="theme">${l.day ? 'NIGHT MODE' : 'DAYLIGHT MODE (BRIGHT SUN)'}</button>
+      <button data-action="scanlines">SCANLINES: ${l.scan.toUpperCase()}</button>
+      <button data-action="curve">CURVED SCREEN: ${l.curve.toUpperCase()}</button>
+      <button data-action="bootpref">STARTUP TEXT: ${prefs.get('boot', 'on').toUpperCase()}</button>
+    </div>`;
+}
+
+function diagnosticsPanel() {
+  const last = (() => { try { return JSON.parse(prefs.get('lastbench', 'null')); } catch { return null; } })();
+  const log = batteryLog();
+  const sum = batterySummary(log);
+  return `<div class="panel"><h2>DIAGNOSTICS${q('diagnostics')}</h2>
+      <h3>SPEED AND GRAPHICS TEST (ABOUT 20 SECONDS)</h3>
+      <p class="muted">Don't touch the screen while it runs. Your display settings are put back afterwards.</p>
+      <button class="primary" data-action="bench">▶ RUN TEST</button>
+      ${last ? `<pre class="report">${esc(formatReport(last))}</pre>
+        <button data-action="copy-report" data-id="bench">COPY REPORT</button>
+        <button data-action="save-report" data-id="bench">SAVE REPORT FILE</button>` : ''}
+      <h3>BATTERY LOG</h3>
+      ${batterySupported() ? `<p class="muted">Unplug the charger, set the brightness you'd use on the field, press START, and leave the terminal open. The screen stays on by itself. The log reads the battery every 5 minutes. Stop it after 1–2 hours.</p>
+        ${log?.active ? `<p class="caution">LOG RUNNING SINCE ${new Date(log.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${log.samples.length} READINGS${log.samples.length ? ` · NOW ${log.samples[log.samples.length - 1].level}%` : ''}</p>
+          <button class="warn" data-action="bat-stop">■ STOP BATTERY LOG</button>`
+        : '<button data-action="bat-start">▶ START BATTERY LOG</button>'}
+        ${log ? `${sum ? `<p>${esc(sum.text)}</p>` : ''}
+          <button data-action="copy-report" data-id="battery">COPY BATTERY LOG</button>` : ''}`
+      : '<p class="caution">THIS BROWSER DOES NOT REPORT BATTERY LEVEL.</p>'}
+    </div>`;
 }
 
 async function settings(view, s) {
   const e = s.economy;
   const training = store.env === 'training';
-  view.innerHTML = `
-    <h1>&gt; SYSTEM MAINTENANCE</h1>
-    <div class="panel ${training ? 'warn' : ''}"><h2>ENVIRONMENT</h2>
+  const easy = simple();
+  const environmentPanel = `<div class="panel ${training ? 'warn' : ''}"><h2>ENVIRONMENT${q('environment')}</h2>
       <p>NOW IN: <b>${training ? 'TRAINING SIMULATION' : 'LIVE EVENT'}</b>. The two have completely separate records.</p>
       <button class="${training ? 'primary' : 'warn'}" data-action="env" data-env="${training ? 'live' : 'training'}">${training ? 'RETURN TO LIVE' : 'ENTER TRAINING SIMULATION'}</button>
-    </div>
+    </div>`;
+  const layoutPanel = `<div class="panel"><h2>LAYOUT: ${easy ? 'SIMPLE (STAFF)' : 'COMPLEX (DIRECTOR)'}${q('layout')}</h2>
+      ${easy
+        ? `<button data-action="to-complex">SWITCH TO COMPLEX…</button>
+           <button data-action="recover-code">FORGOT CODE? USE RECOVERY KEY</button>`
+        : `<p class="muted">SIMPLE hides: generator filters, hand-written missions, withdraw, limit overrides, cancel, reward corrections, rewards setup, restore, new event and diagnostics.</p>
+           <button class="primary" data-action="to-simple">SWITCH TO SIMPLE (STAFF)</button>
+           <button data-action="set-code">${codeRecord() ? 'CHANGE DIRECTOR CODE' : 'SET DIRECTOR CODE'}</button>`}
+    </div>`;
+  if (easy) {
+    view.innerHTML = `
+      <h1>&gt; SETTINGS${q('settings')}</h1>
+      ${layoutPanel}${environmentPanel}${displayPanel()}
+      <div class="panel"><h2>BACKUP${q('backup')}</h2>
+        <p>LAST BACKUP: ${s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER'}. Saves a file to the tablet's Downloads folder.</p>
+        <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE</button>
+      </div>
+      <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
+    return;
+  }
+  view.innerHTML = `
+    <h1>&gt; SETTINGS${q('settings')}</h1>
+    ${layoutPanel}${environmentPanel}
     <form class="panel" data-form="economy">
-      <h2>ECONOMY</h2>
+      <h2>ECONOMY${q('economy')}</h2>
       <p class="muted">Quick switch (changes which rewards are ON). Amounts and names stay as you set them below.</p>
       <div>${Object.entries(PRESETS).map(([id, p]) => `<button type="button" class="${e.preset === id ? 'primary' : ''}" data-action="preset" data-id="${id}">${esc(p.label.toUpperCase())}</button>`).join('')}</div>
       <div class="table-wrap"><table>
@@ -364,33 +599,30 @@ async function settings(view, s) {
           <td><input class="num" type="number" min="0" step="1" name="budget-${i}" value="${e.budget?.[c.id] ?? ''}" placeholder="NONE"></td></tr>`).join('')}
       </table></div>
       <div class="row"><input class="grow" name="newCurrency" placeholder="NEW REWARD TYPE, E.G. ENCLAVE PATCH"><button type="button" data-action="add-currency">+ ADD</button></div>
-      <h3>RANKS</h3>
+      <h3>RANKS${q('ranks')}</h3>
       <label><input type="checkbox" name="ranksOn" ${e.ranks.enabled ? 'checked' : ''}> RANKS ON, BASED ON
         <select name="rankCurrency" style="width:auto">${e.currencies.map((c) => `<option value="${esc(c.id)}" ${c.id === e.ranks.currencyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
       <label>RANK LIST — ONE PER LINE: AMOUNT NEEDED, NAME</label>
       <textarea name="ranks">${esc(e.ranks.levels.map((l) => `${l.min}, ${l.name}`).join('\n'))}</textarea>
-      <h3>LIMITS</h3>
+      <h3>LIMITS${q('limits')}</h3>
       <label>MAX ACTIVE MISSIONS PER CONTRACTOR</label><input class="num" type="number" min="1" max="20" name="maxActive" value="${s.maxActivePerContractor}">
       <label>EVENT NAME</label><input name="eventName" value="${esc(s.eventName)}">
       <button class="primary" type="submit">SAVE SETTINGS</button>
     </form>
-    <div class="panel"><h2>DISPLAY</h2>
-      <button data-action="theme">${prefs.get('theme', 'dark') === 'day' ? 'NIGHT MODE' : 'DAYLIGHT MODE (BRIGHT SUN)'}</button>
-      <button data-action="scanlines">SCANLINES: ${prefs.get('scanlines', 'off').toUpperCase()}</button>
-      <button data-action="bootpref">STARTUP TEXT: ${prefs.get('boot', 'on').toUpperCase()}</button>
-    </div>
-    <div class="panel"><h2>BACKUP AND RESTORE</h2>
+    ${displayPanel()}
+    <div class="panel"><h2>BACKUP AND RESTORE${q('backup')}</h2>
       <p>LAST BACKUP: ${s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER'}. A backup is a file saved to the tablet's Downloads folder. Copy it off the tablet too.</p>
       <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE</button>
       <label>RESTORE FROM A BACKUP FILE (REPLACES ${training ? 'TRAINING' : 'LIVE'} RECORDS)</label>
       <input type="file" accept=".json,application/json" data-input="restore">
       <div id="restore-preview"></div>
     </div>
-    <div class="panel warn"><h2>START NEW EVENT</h2>
+    <div class="panel warn"><h2>START NEW EVENT${q('newevent')}</h2>
       <p>Saves a backup first, then clears contractors, assignments and rewards. Keeps the mission board and all settings.</p>
       <button class="warn" data-action="new-event">START NEW EVENT…</button>
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}
     </div>
+    <div id="diagnostics">${diagnosticsPanel()}</div>
     <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
 }
 
@@ -404,13 +636,14 @@ async function help(view) {
         <li><b>ASSIGN</b> — ASSIGN tab. Pick contractor and mission, CONFIRM. Read the briefing to them.</li>
         <li><b>REVIEW</b> — When they come back with their deliverable, REVIEW tab. Check the list, press APPROVE, NEEDS REVISION, or FAILED.</li>
         <li><b>PAY</b> — REWARDS tab. Hand over what's owed, press MARK PAID.</li>
-      </ol></div>
+      </ol>
+      <p class="muted">Not sure what a section does? Tap the <b>?</b> next to its heading.</p></div>
     <div class="panel"><h2>KEEPING DATA SAFE</h2>
       <ul>
         <li>Everything saves the moment you press a button. Closing the app is fine.</li>
         <li>Press SAVE BACKUP every 2 hours and at the end of each day. Files go to Downloads.</li>
         <li>Clearing the browser's site data, or uninstalling the app, ERASES records. Backups are the only protection.</li>
-        <li>Practising? Use MAINTENANCE → ENTER TRAINING SIMULATION. The orange bar means nothing you do counts.</li>
+        <li>Practicing? Use SETTINGS → ENTER TRAINING SIMULATION. The pink bar means nothing you do counts.</li>
       </ul></div>
     <div class="panel"><h2>GLOSSARY</h2>
       <ul>
@@ -419,7 +652,69 @@ async function help(view) {
         <li><b>Chain mission</b> — a story in parts; finishing one part unlocks the next for that player.</li>
         <li><b>Owed</b> — earned but not yet physically handed over.</li>
         <li><b>Recorded only</b> — a reward like Merit that is tracked, not handed over.</li>
+        <li><b>Simple / Complex layout</b> — Simple shows only the everyday controls for staff; Complex shows everything and needs the director code to unlock.</li>
       </ul></div>`;
+}
+
+// ---------------- diagnostics hooks ----------------
+async function timeScreens() {
+  const s = await store.settings();
+  const out = {};
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:1000px;visibility:hidden';
+  document.body.appendChild(host);
+  try {
+    for (const [k, fn] of Object.entries({ home, contractors, missions, assign, review, ledger, settings })) {
+      const t = performance.now();
+      await fn(host, s, '');
+      void host.offsetHeight; // force layout so the timing includes it
+      out[k] = Math.round(performance.now() - t);
+    }
+  } finally { host.remove(); }
+  return out;
+}
+async function recordCounts() {
+  const [c, m, a, l] = await Promise.all(['contractors', 'missions', 'assignments', 'ledger'].map((n) => store.all(n)));
+  return { env: store.env.toUpperCase(), text: `${c.length} contractors, ${m.length} missions, ${a.length} assignments, ${l.length} ledger entries` };
+}
+async function doBenchmark() {
+  const m = openModal('<h2>DIAGNOSTICS RUNNING</h2><p id="bench-msg">STARTING…</p><p class="muted">About 20 seconds. Do not touch the screen.</p>');
+  const progress = (msg) => { const el = $('#bench-msg', m); if (el) el.textContent = msg; };
+  try {
+    const report = await runBenchmark({
+      version: APP_VERSION,
+      lookSummary,
+      progress,
+      counts: recordCounts,
+      timeScreens,
+      setEffects: (scan, curve) => applyLook({ scan, curve }),
+      restoreEffects: () => applyLook(),
+    });
+    prefs.set('lastbench', JSON.stringify(report));
+    toast('DIAGNOSTICS COMPLETE. PRESS COPY REPORT AND SEND IT TO THE DEVELOPER.');
+  } finally {
+    closeModal();
+    await render();
+    $('#diagnostics')?.scrollIntoView();
+  }
+}
+function reportText(kind) {
+  if (kind === 'battery') return formatBatteryLog();
+  try { return formatReport(JSON.parse(prefs.get('lastbench', 'null'))); } catch { return ''; }
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('COPIED. PASTE IT INTO YOUR MESSAGE TO CLAUDE.');
+  } catch {
+    showMessage('COPY THIS TEXT', `<textarea readonly style="min-height:40vh">${esc(text)}</textarea><p class="muted">Press and hold inside the box, choose Select all, then Copy.</p>`);
+  }
+}
+function downloadFile(name, text, type = 'text/plain') {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 // ---------------- events ----------------
@@ -442,6 +737,7 @@ async function onSubmit(ev) {
       return;
     }
     if (kind === 'generate') {
+      if (simple()) return doGenerate({});
       prefs.set('genfilter', JSON.stringify(fd));
       return doGenerate(fd);
     }
@@ -451,7 +747,7 @@ async function onSubmit(ev) {
       return render();
     }
     if (kind === 'assign') {
-      const a = await store.assign(fd.missionId, fd.contractorId, { override: !!fd.override });
+      const a = await store.assign(fd.missionId, fd.contractorId, { override: !simple() && !!fd.override });
       const c = await store.get('contractors', a.contractorId);
       await render();
       $('#briefing').innerHTML = briefingHtml(a, c, (await store.settings()).economy);
@@ -520,7 +816,7 @@ async function onChange(ev) {
       if (!check.ok) { box.innerHTML = `<p class="danger">CANNOT RESTORE:<br>${check.problems.map(esc).join('<br>')}</p>`; return; }
       box.innerHTML = `<div class="card"><p>BACKUP FROM ${fmtTime(payload.exportedAt)} (${esc(payload.environment.toUpperCase())})</p>
         <p>${Object.entries(check.counts).map(([k, v]) => `${esc(k)}: ${v}`).join(' · ')}</p>
-        <p class="amber">THIS REPLACES EVERYTHING CURRENTLY IN ${store.env.toUpperCase()}. A SAFETY BACKUP OF THE CURRENT DATA WILL BE SAVED FIRST.</p>
+        <p class="caution">THIS REPLACES EVERYTHING CURRENTLY IN ${store.env.toUpperCase()}. A SAFETY BACKUP OF THE CURRENT DATA WILL BE SAVED FIRST.</p>
         <button class="danger" data-action="do-restore">RESTORE NOW</button></div>`;
       pendingRestore = payload;
     });
@@ -533,11 +829,7 @@ async function downloadBackup(label = 'BACKUP') {
   const s = await store.settings();
   const stamp = payload.exportedAt.replace(/[:]/g, '').replace(/\..+/, '').replace('T', '_');
   const name = `ECT_${s.eventName.replace(/\W+/g, '')}_${store.env.toUpperCase()}_${label}_${stamp}.json`;
-  const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  downloadFile(name, JSON.stringify(payload), 'application/json');
   toast(`BACKUP SAVED: ${name}`);
   return name;
 }
@@ -546,13 +838,14 @@ async function onClick(ev) {
   const b = ev.target.closest('[data-action]');
   if (!b) return;
   const { action, id } = b.dataset;
+  if (action === 'info') { ev.preventDefault(); showInfo(b.dataset.key); return; }
   b.disabled = true; // stops double-taps
   try {
     await guard(async () => {
       const s = await store.settings();
       switch (action) {
         case 'backup': await downloadBackup(); return render();
-        case 'regen': return doGenerate(JSON.parse(prefs.get('genfilter', '{}')));
+        case 'regen': return doGenerate(simple() ? {} : JSON.parse(prefs.get('genfilter', '{}')));
         case 'discard-draft': draft = null; return render();
         case 'publish-draft': {
           const m = await store.createMission(draft);
@@ -569,7 +862,7 @@ async function onClick(ev) {
           const msg = {
             approved: 'OPERATIONAL OBJECTIVES VERIFIED. SERVICE RECORD UPDATED. COMPENSATION AUTHORIZED.',
             assigned: 'SUBMITTED MATERIALS FAIL TO SATISFY REQUIREMENTS. REVIEW DIRECTIVE AND RESUBMIT.',
-            failed: 'ASSIGNMENT MARKED FAILED.', cancelled: 'ASSIGNMENT CANCELLED.',
+            failed: 'ASSIGNMENT MARKED FAILED.', cancelled: 'ASSIGNMENT CANCELED.',
           }[r.assignment.status];
           toast(r.unlocked ? `${msg} NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : msg);
           return render();
@@ -592,9 +885,28 @@ async function onClick(ev) {
           s.economy = addCurrency(s.economy, name, true); await store.saveSettings(s);
           toast(`REWARD TYPE ADDED: ${name}`); return render();
         }
-        case 'theme': prefs.set('theme', prefs.get('theme', 'dark') === 'day' ? 'dark' : 'day'); applyLook(); return render();
-        case 'scanlines': prefs.set('scanlines', prefs.get('scanlines', 'off') === 'on' ? 'off' : 'on'); applyLook(); return render();
+        case 'theme': prefs.set('theme', look().day ? 'dark' : 'day'); applyLook(); return render();
+        case 'color': prefs.set('color', id); applyLook(); toast(`TEXT COLOR: ${PALETTES[id].label}`); return render();
+        case 'scanlines': {
+          const cur = look().scan;
+          prefs.set('scanlines', SCAN_LEVELS[(SCAN_LEVELS.indexOf(cur) + 1) % SCAN_LEVELS.length]); applyLook(); return render();
+        }
+        case 'curve': prefs.set('curve', look().curve === 'on' ? 'off' : 'on'); applyLook(); return render();
         case 'bootpref': prefs.set('boot', prefs.get('boot', 'on') === 'on' ? 'off' : 'on'); return render();
+        case 'to-simple': return toSimple();
+        case 'to-complex': return toComplex();
+        case 'recover-code': return recoverCode();
+        case 'set-code': if (await setDirectorCode()) toast('DIRECTOR CODE SAVED.'); return render();
+        case 'bench': return doBenchmark();
+        case 'copy-report': return copyText(reportText(id));
+        case 'save-report': {
+          const stamp = new Date().toISOString().replace(/[:]/g, '').replace(/\..+/, '').replace('T', '_');
+          downloadFile(`ECT_DIAGNOSTICS_${stamp}.txt`, reportText(id)); toast('REPORT SAVED TO DOWNLOADS.'); return undefined;
+        }
+        case 'bat-start':
+          await startBatteryLog(lookSummary());
+          toast('BATTERY LOG RUNNING. LEAVE THE TERMINAL OPEN AND UNPLUGGED.'); return render();
+        case 'bat-stop': await stopBatteryLog(); toast('BATTERY LOG STOPPED.'); await render(); $('#diagnostics')?.scrollIntoView(); return undefined;
         case 'do-restore': {
           if (!pendingRestore) return undefined;
           await downloadBackup('BEFORE-RESTORE');

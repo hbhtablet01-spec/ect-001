@@ -22,11 +22,30 @@ features for files opened that way, so always use the start script.
 | ASSIGN | Pick player + mission, confirm, read them the briefing |
 | REVIEW | Check their deliverable against the list: Approve, Needs revision, Failed, Cancel |
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
-| MAINTENANCE | Economy switch, ranks, limits, daylight mode, backup/restore, training mode, new event |
+| SETTINGS | Layout (Simple/Complex), training mode, economy, ranks, limits, display, backup/restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 
+Every section heading has a **?** button that pops up a one-line explanation.
+
+### Display
+Under SETTINGS → DISPLAY. These choices are saved on that one tablet and are not included in backups.
+- **Text color:** Green, Orange, Blue or White, after the Pip-Boy options in Fallout 3/New Vegas. Warnings are always pink.
+- **Scanlines:** Off / Light / Heavy (Heavy is the default).
+- **Curved screen:** rounded CRT glass with darkened edges. It's only a visual effect, so buttons stay exactly where they appear.
+- **Daylight mode:** for bright sun.
+
+### Simple and Complex layouts
+- **Simple (staff):** hides the generator filters, hand-written missions, withdraw, limit overrides, cancel, reward corrections, rewards setup, restore, new event and diagnostics.
+- **Complex (director):** shows everything.
+- Leaving Simple needs the **director code**, set the first time you switch. A one-time **recovery key** is shown when the code is set. Write it down off the tablet.
+
+### Diagnostics
+SETTINGS → DIAGNOSTICS (Complex layout only):
+- **Run test:** about 20 seconds. Measures graphics frame rate at each scanline level, generator, database and screen-drawing speed, plus device info. **COPY REPORT** puts the results on the clipboard to send to the developer.
+- **Battery log:** reads the battery every 5 minutes while the terminal stays open (it keeps the screen on), then estimates full-battery runtime.
+
 ### The economy switch
-Under MAINTENANCE → ECONOMY:
+Under SETTINGS → ECONOMY:
 - One-tap presets: **Chits only**, **Merit/rank only**, **Caps only**, or **Mixed**.
 - Rename any reward, set how much each difficulty pays, and add new types (e.g. "Enclave Patch").
 - "Handed over?" ticked = a physical item, so the app tracks *owed* vs *paid*. Unticked = just recorded (like Merit).
@@ -40,7 +59,7 @@ Under MAINTENANCE → ECONOMY:
 - Data lives inside the browser on that one device. **Clearing browser data or uninstalling the app erases it.**
 - Press **SAVE BACKUP** about every 2 hours and at the end of each day. The file goes to Downloads. Copy it off the tablet.
 - Restoring checks the file first, then saves a safety backup of what's there now before replacing it.
-- **Training Simulation** is a completely separate set of records for practice. An orange bar shows when you're in it.
+- **Training Simulation** is a completely separate set of records for practice. A pink bar shows when you're in it.
 
 ## Getting it onto the tablet (decision still open)
 

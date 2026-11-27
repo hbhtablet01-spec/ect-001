@@ -98,7 +98,7 @@ const URL = process.env.URL || 'http://localhost:8080/';
   step(`rank shown: ${(await page.locator('text=RANK:').textContent()).trim()}`);
 
   // Economy toggle
-  await page.click('nav >> text=MAINTENANCE');
+  await page.click('nav >> text=SETTINGS');
   await page.click('button:has-text("CHITS ONLY")');
   await page.waitForSelector('button.primary:has-text("CHITS ONLY")');
   await page.screenshot({ path: `${OUT}/economy.png`, fullPage: true });
@@ -123,7 +123,7 @@ const URL = process.env.URL || 'http://localhost:8080/';
   await page.click('button:has-text("REGISTER")');
   await page.waitForSelector('text=SERVICE RECORD: DUMMY');
   await page.screenshot({ path: `${OUT}/training.png` });
-  await page.click('nav >> text=MAINTENANCE');
+  await page.click('nav >> text=SETTINGS');
   await page.click('button:has-text("RETURN TO LIVE")');
   await page.click('nav >> text=CONTRACTORS');
   await page.waitForSelector('text=GHOUL RUNNER');
@@ -131,7 +131,7 @@ const URL = process.env.URL || 'http://localhost:8080/';
   step('training kept separate from live');
 
   // Restore into live from the backup (wrong env check: training backup would be rejected)
-  await page.click('nav >> text=MAINTENANCE');
+  await page.click('nav >> text=SETTINGS');
   await page.setInputFiles('[data-input=restore]', backupPath);
   await page.waitForSelector('text=RESTORE NOW');
   const [safety] = await Promise.all([page.waitForEvent('download'), page.click('text=RESTORE NOW')]);
@@ -151,7 +151,7 @@ const URL = process.env.URL || 'http://localhost:8080/';
   await ctx.setOffline(false);
 
   // Daylight mode + phone width
-  await page.click('nav >> text=MAINTENANCE');
+  await page.click('nav >> text=SETTINGS');
   await page.click('text=DAYLIGHT MODE');
   await page.click('nav >> text=COMMAND');
   await page.screenshot({ path: `${OUT}/daylight.png` });

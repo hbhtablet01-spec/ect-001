@@ -1,6 +1,6 @@
 # Development progress
 
-**Version:** 1.0.0-dev · **Updated:** 2026-11-26 · **Release target:** 2026-12-09 · **Event:** 2026-12-14/15
+**Version:** 1.0.0-dev-4 · **Updated:** 2026-11-27 · **Release target:** 2026-12-09 · **Event:** 2026-12-14/15
 
 ## Done
 - Offline installable app shell, RobCo green look, daylight mode, skippable startup text
@@ -21,7 +21,27 @@
 
 ## Hardware
 - Tablet purchased 2026-11-25: ECOPAD 10.1" (Android 15, 4 GB real RAM + 8 GB virtual, 64 GB, 1280x800, 6000 mAh,
-  folio case + screen protector included), $66.99, Amazon delivery expected 2026-11-28. Not yet received or tested.
+  folio case + screen protector included), $66.99. Received 2026-11-27.
+- 2026-11-27: published via GitHub Pages (public repo `ect-001`, uploaded through the website). Installed on the tablet
+  (Chrome: Add to Home screen → Install). The owner confirmed the app opens standalone, works in airplane mode and
+  survives a reboot. Benchmark (TABLET_TEST_LOG.md) not yet run.
+- Snapshot of the installed version: `../snapshots/ECT_v1.0.0-dev-3_2026-11-27_first-tablet-install.zip`
+- From 1.0.0-dev-4 on, APP_VERSION (src/store.js) and the service-worker VERSION match.
+
+## 1.0.0-dev-4 (2026-11-27)
+- Pip-Boy text colors: green, orange, blue, white (night and daylight versions). Warnings are pink, destructive actions red.
+- CRT look: scanlines OFF/LIGHT/HEAVY (default HEAVY) with phosphor glow and a rolling band. A "curved screen"
+  overlay (rounded glass, bezel, vignette) is visual only, so touch targets don't move.
+- "MAINTENANCE" renamed "SETTINGS"; US spelling ("practicing", "canceled" on screen; the stored status value is unchanged).
+- "?" help popups on every section heading.
+- SIMPLE (staff) / COMPLEX (director) layouts. Leaving SIMPLE needs a 4–8 digit director code (salted SHA-256 in
+  localStorage). A one-time recovery key is shown when the code is set. This is operational separation, not strong security.
+- SETTINGS → DIAGNOSTICS: automatic ~20 s test (graphics fps at each effect level, generator, IndexedDB, screen draw,
+  device info) with copy/save report. Battery log: samples every 5 min and keeps the screen awake with Wake Lock.
+- Verified in a desktop Chrome preview: colors, popups, layout switch, wrong code refused, recovery key works,
+  full lifecycle (register → generate → assign → approve → paid), diagnostics report. A graphics test while the app is
+  hidden reports "interrupted" instead of hanging.
+- NOT run: npm unit tests and e2e (node is not installed on this PC). Not yet tested on the tablet.
 
 ## Not done yet / next
 - Not yet tested on the real tablet (needs hosting decision)
