@@ -1,0 +1,374 @@
+// All saving and loading. Uses IndexedDB (the browser's built-in database).
+// LIVE and TRAINING are two completely separate databases, so practice
+// data can never leak into the real event.
+import { defaultEconomy, rewardFor, budgetProblems, validateEconomy } from './economy.js';
+import { chainStepMission, validateMission } from './generator.js';
+
+export const SCHEMA_VERSION = 1;
+export const APP_VERSION = '1.0.0-dev';
+const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
+// Stores wiped by "Start new event". Missions (the library) and settings are kept.
+const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
+
+export const DB_NAMES = { live: 'ect-live', training: 'ect-training' };
+
+const req = (r) => new Promise((resolve, reject) => {
+  r.onsuccess = () => resolve(r.result);
+  r.onerror = () => reject(r.error);
+});
+const done = (tx) => new Promise((resolve, reject) => {
+  tx.oncomplete = () => resolve();
+  tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+  tx.onerror = () => reject(tx.error || new Error('Transaction failed'));
+});
+
+export function defaultSettings() {
+  return {
+    eventName: 'REV 2026',
+    maxActivePerContractor: 2,
+    economy: defaultEconomy(),
+    recentTemplateIds: [],
+    lastBackupAt: null,
+  };
+}
+
+export class Store {
+  constructor(env, idb = globalThis.indexedDB) {
+    if (!DB_NAMES[env]) throw new Error(`Unknown environment ${env}`);
+    this.env = env;
+    this.idb = idb;
+    this.db = null;
+  }
+
+  async open() {
+    const r = this.idb.open(DB_NAMES[this.env], SCHEMA_VERSION);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      for (const name of STORES) {
+        if (!db.objectStoreNames.contains(name)) {
+          const os = db.createObjectStore(name, { keyPath: name === 'meta' ? 'key' : 'id' });
+          if (name === 'assignments') {
+            os.createIndex('byContractor', 'contractorId');
+            os.createIndex('byStatus', 'status');
+          }
+          if (name === 'ledger') os.createIndex('byContractor', 'contractorId');
+        }
+      }
+    };
+    this.db = await req(r);
+    // Best effort: ask the browser not to clear our data under storage pressure.
+    try { await globalThis.navigator?.storage?.persist?.(); } catch { /* not supported */ }
+    if (!(await this.getMeta('settings'))) await this.saveSettings(defaultSettings());
+    return this;
+  }
+
+  close() { this.db?.close(); this.db = null; }
+
+  // ---------- low level ----------
+  async getMeta(key) {
+    const tx = this.db.transaction('meta');
+    const row = await req(tx.objectStore('meta').get(key));
+    return row?.value;
+  }
+  async all(store) {
+    const tx = this.db.transaction(store);
+    return req(tx.objectStore(store).getAll());
+  }
+  async get(store, id) {
+    const tx = this.db.transaction(store);
+    return req(tx.objectStore(store).get(id));
+  }
+
+  // Next readable ID like CTR-0001, computed inside the caller's transaction.
+  async _nextId(tx, prefix) {
+    const meta = tx.objectStore('meta');
+    const row = (await req(meta.get(`counter:${prefix}`))) ?? { key: `counter:${prefix}`, value: 0 };
+    row.value += 1;
+    meta.put(row);
+    return `${prefix}-${String(row.value).padStart(4, '0')}`;
+  }
+  _log(tx, action, details) {
+    tx.objectStore('log').put({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: new Date().toISOString(), action, details });
+  }
+
+  // ---------- settings ----------
+  async settings() {
+    return { ...defaultSettings(), ...(await this.getMeta('settings')) };
+  }
+  async saveSettings(s) {
+    const problems = validateEconomy(s.economy);
+    if (problems.length) throw new Error(`Settings not saved: ${problems.join('; ')}`);
+    const tx = this.db.transaction('meta', 'readwrite');
+    tx.objectStore('meta').put({ key: 'settings', value: s });
+    await done(tx);
+  }
+
+  // ---------- contractors ----------
+  async registerContractor({ callsign, affiliation = '', notes = '' }) {
+    const name = String(callsign || '').trim();
+    if (!name) throw new Error('CALLSIGN REQUIRED');
+    const tx = this.db.transaction(['meta', 'contractors', 'log'], 'readwrite');
+    const id = await this._nextId(tx, 'CTR');
+    const c = { id, callsign: name.toUpperCase(), affiliation: affiliation.trim(), notes: notes.trim(), status: 'active', registeredAt: new Date().toISOString() };
+    tx.objectStore('contractors').add(c);
+    this._log(tx, 'register', { id });
+    await done(tx);
+    return c;
+  }
+
+  async updateContractor(id, changes) {
+    const tx = this.db.transaction(['contractors', 'log'], 'readwrite');
+    const os = tx.objectStore('contractors');
+    const c = await req(os.get(id));
+    if (!c) throw new Error('CONTRACTOR NOT FOUND');
+    const allowed = ['callsign', 'affiliation', 'notes', 'status'];
+    for (const k of allowed) if (k in changes) c[k] = k === 'callsign' ? String(changes[k]).trim().toUpperCase() : changes[k];
+    os.put(c);
+    this._log(tx, 'contractor-edit', { id });
+    await done(tx);
+    return c;
+  }
+
+  // ---------- missions (the library / board) ----------
+  async createMission(data, { reservedFor = null } = {}) {
+    const m = {
+      title: String(data.title || '').trim().toUpperCase(),
+      category: data.category || 'Administrative Development',
+      difficulty: data.difficulty || 'standard',
+      minutes: Number(data.minutes) || 15,
+      objective: String(data.objective || '').trim(),
+      deliverable: String(data.deliverable || '').trim(),
+      verification: (data.verification || []).map((v) => String(v).trim()).filter(Boolean),
+      benefit: String(data.benefit || '').trim() || 'Serves the Enclave.',
+      templateId: data.templateId ?? null,
+      generation: data.generation ?? null,
+      chain: data.chain ?? null,
+    };
+    const problems = validateMission(m);
+    if (problems.length) throw new Error(`MISSION REJECTED: ${problems.join(', ')}`);
+    const tx = this.db.transaction(['meta', 'missions', 'log'], 'readwrite');
+    m.id = await this._nextId(tx, 'OP');
+    m.status = 'available';
+    m.reservedFor = reservedFor;
+    m.createdAt = new Date().toISOString();
+    tx.objectStore('missions').add(m);
+    this._log(tx, 'mission-create', { id: m.id, generated: !!m.generation });
+    await done(tx);
+    if (m.templateId) {
+      const s = await this.settings();
+      s.recentTemplateIds = [m.templateId, ...s.recentTemplateIds.filter((x) => x !== m.templateId)].slice(0, 5);
+      await this.saveSettings(s);
+    }
+    return m;
+  }
+
+  async setMissionStatus(id, status) {
+    if (!['available', 'withdrawn'].includes(status)) throw new Error('bad status');
+    const tx = this.db.transaction(['missions', 'log'], 'readwrite');
+    const m = await req(tx.objectStore('missions').get(id));
+    if (!m) throw new Error('MISSION NOT FOUND');
+    m.status = status;
+    tx.objectStore('missions').put(m);
+    this._log(tx, 'mission-status', { id, status });
+    await done(tx);
+    return m;
+  }
+
+  // ---------- assignments ----------
+  async assign(missionId, contractorId, { override = false } = {}) {
+    const settings = await this.settings();
+    const ledger = await this.all('ledger');
+    const tx = this.db.transaction(['meta', 'missions', 'contractors', 'assignments', 'log'], 'readwrite');
+    const m = await req(tx.objectStore('missions').get(missionId));
+    const c = await req(tx.objectStore('contractors').get(contractorId));
+    if (!m || m.status !== 'available') { tx.abort(); throw new Error('MISSION NOT AVAILABLE'); }
+    if (!c || c.status !== 'active') { tx.abort(); throw new Error('CONTRACTOR NOT ACTIVE'); }
+    if (m.reservedFor && m.reservedFor !== contractorId) { tx.abort(); throw new Error(`RESERVED FOR ${m.reservedFor}`); }
+    const theirs = await req(tx.objectStore('assignments').index('byContractor').getAll(contractorId));
+    const active = theirs.filter((a) => a.status === 'assigned');
+    if (active.some((a) => a.missionId === missionId)) { tx.abort(); throw new Error('ALREADY ASSIGNED TO THIS CONTRACTOR'); }
+    if (!override && active.length >= settings.maxActivePerContractor) {
+      tx.abort(); throw new Error(`ACTIVE LIMIT REACHED (${settings.maxActivePerContractor})`);
+    }
+    const reward = rewardFor(settings.economy, m.difficulty);
+    const over = budgetProblems(settings.economy, ledger, reward);
+    if (over.length && !override) { tx.abort(); throw new Error(`REWARD BUDGET EXCEEDED: ${over.join('; ')}`); }
+    const id = await this._nextId(tx, 'ASN');
+    const a = {
+      id, missionId, contractorId, status: 'assigned',
+      // Snapshot: exactly what was promised, frozen at assignment time.
+      snapshot: { ...m },
+      reward,
+      assignedAt: new Date().toISOString(),
+      history: [{ at: new Date().toISOString(), status: 'assigned' }],
+    };
+    tx.objectStore('assignments').add(a);
+    if (m.reservedFor) { m.status = 'withdrawn'; tx.objectStore('missions').put(m); }
+    this._log(tx, 'assign', { id, missionId, contractorId, override });
+    await done(tx);
+    return a;
+  }
+
+  /**
+   * decision: 'approve' | 'revise' | 'fail' | 'cancel'
+   * Approval writes the assignment AND its reward entries in ONE transaction,
+   * and reward entries use fixed IDs, so a double-tap can never pay twice.
+   */
+  async review(assignmentId, decision, note = '') {
+    if (!['approve', 'revise', 'fail', 'cancel'].includes(decision)) throw new Error('bad decision');
+    const settings = await this.settings();
+    const tx = this.db.transaction(['meta', 'assignments', 'ledger', 'missions', 'log'], 'readwrite');
+    const os = tx.objectStore('assignments');
+    const a = await req(os.get(assignmentId));
+    if (!a) { tx.abort(); throw new Error('ASSIGNMENT NOT FOUND'); }
+    if (a.status !== 'assigned') { tx.abort(); throw new Error(`ALREADY ${a.status.toUpperCase()}`); }
+    const now = new Date().toISOString();
+    let unlocked = null;
+    if (decision === 'revise') {
+      a.history.push({ at: now, status: 'revision requested', note });
+      a.lastNote = note;
+    } else {
+      a.status = { approve: 'approved', fail: 'failed', cancel: 'cancelled' }[decision];
+      a.reviewedAt = now;
+      a.history.push({ at: now, status: a.status, note });
+      a.lastNote = note;
+    }
+    if (decision === 'approve') {
+      for (const [currencyId, amount] of Object.entries(a.reward)) {
+        const cur = settings.economy.currencies.find((c) => c.id === currencyId);
+        tx.objectStore('ledger').add({
+          id: `${a.id}:${currencyId}`, assignmentId: a.id, contractorId: a.contractorId,
+          currencyId, amount, physical: cur ? cur.physical : true,
+          earnedAt: now, paidAt: null, reversed: false,
+        });
+      }
+      const ch = a.snapshot.chain;
+      if (ch && ch.step + 1 < ch.total) {
+        const next = chainStepMission(ch.id, ch.step + 1);
+        if (next) {
+          next.id = await this._nextId(tx, 'OP');
+          next.status = 'available';
+          next.reservedFor = a.contractorId;
+          next.createdAt = now;
+          tx.objectStore('missions').add(next);
+          unlocked = next;
+        }
+      }
+    }
+    os.put(a);
+    this._log(tx, 'review', { id: a.id, decision, unlocked: unlocked?.id ?? null });
+    await done(tx);
+    return { assignment: a, unlocked };
+  }
+
+  async markPaid(ledgerId) {
+    const tx = this.db.transaction(['ledger', 'log'], 'readwrite');
+    const e = await req(tx.objectStore('ledger').get(ledgerId));
+    if (!e) { tx.abort(); throw new Error('ENTRY NOT FOUND'); }
+    if (e.paidAt) { tx.abort(); throw new Error('ALREADY PAID'); }
+    e.paidAt = new Date().toISOString();
+    tx.objectStore('ledger').put(e);
+    this._log(tx, 'paid', { id: e.id });
+    await done(tx);
+    return e;
+  }
+
+  async reverseEntry(ledgerId, reason) {
+    if (!String(reason || '').trim()) throw new Error('REASON REQUIRED');
+    const tx = this.db.transaction(['ledger', 'log'], 'readwrite');
+    const e = await req(tx.objectStore('ledger').get(ledgerId));
+    if (!e || e.reversed) { tx.abort(); throw new Error('CANNOT REVERSE'); }
+    e.reversed = true; e.reversedReason = reason; e.reversedAt = new Date().toISOString();
+    tx.objectStore('ledger').put(e);
+    this._log(tx, 'reverse', { id: e.id, reason });
+    await done(tx);
+  }
+
+  // ---------- backup / restore / reset ----------
+  async exportData() {
+    // Stamp the backup time first so it is included inside the backup itself.
+    const exportedAt = new Date().toISOString();
+    const st = await this.settings();
+    st.lastBackupAt = exportedAt;
+    await this.saveSettings(st);
+    const data = {};
+    for (const s of STORES) data[s] = await this.all(s);
+    const payload = {
+      format: 'ECT-BACKUP', schemaVersion: SCHEMA_VERSION, appVersion: APP_VERSION,
+      environment: this.env, exportedAt,
+      counts: Object.fromEntries(STORES.map((s) => [s, data[s].length])),
+      data,
+    };
+    payload.checksum = await checksum(JSON.stringify(payload.data));
+    return payload;
+  }
+
+  /** Checks a backup without changing anything. Returns { ok, problems, counts }. */
+  async checkBackup(payload) {
+    const problems = [];
+    if (!payload || payload.format !== 'ECT-BACKUP') problems.push('Not an ECT backup file');
+    else {
+      if (payload.schemaVersion > SCHEMA_VERSION) problems.push('Backup is from a newer app version');
+      if (payload.environment !== this.env) problems.push(`Backup is for ${String(payload.environment).toUpperCase()}, but you are in ${this.env.toUpperCase()}`);
+      for (const s of STORES) if (!Array.isArray(payload.data?.[s])) problems.push(`Missing section: ${s}`);
+      if (!problems.length) {
+        const sum = await checksum(JSON.stringify(payload.data));
+        if (payload.checksum && sum !== payload.checksum) problems.push('File is damaged (checksum mismatch)');
+        const settings = payload.data.meta.find((m) => m.key === 'settings');
+        if (!settings) problems.push('Backup has no settings');
+        else {
+          const ep = validateEconomy(settings.value.economy);
+          if (ep.length) problems.push(...ep);
+        }
+      }
+    }
+    return { ok: problems.length === 0, problems, counts: payload?.counts ?? {} };
+  }
+
+  /** Replaces everything in this environment with the backup, all-or-nothing. */
+  async restore(payload) {
+    const check = await this.checkBackup(payload);
+    if (!check.ok) throw new Error(`RESTORE BLOCKED: ${check.problems.join('; ')}`);
+    const tx = this.db.transaction(STORES, 'readwrite');
+    for (const s of STORES) {
+      const os = tx.objectStore(s);
+      os.clear();
+      for (const row of payload.data[s]) os.put(row);
+    }
+    await done(tx);
+  }
+
+  /** Clears contractors, assignments, rewards and log. Keeps missions + settings. */
+  async startNewEvent(eventName) {
+    const tx = this.db.transaction([...EVENT_STORES, 'meta', 'missions'], 'readwrite');
+    for (const s of EVENT_STORES) tx.objectStore(s).clear();
+    const meta = tx.objectStore('meta');
+    for (const p of ['CTR', 'ASN']) meta.delete(`counter:${p}`);
+    // Chain follow-ups were reserved for old contractors; drop them.
+    const missions = await req(tx.objectStore('missions').getAll());
+    for (const m of missions) if (m.reservedFor) tx.objectStore('missions').delete(m.id);
+    const row = await req(meta.get('settings'));
+    if (eventName) row.value.eventName = eventName;
+    meta.put(row);
+    await done(tx);
+  }
+
+  async wipeAll() {
+    const tx = this.db.transaction(STORES, 'readwrite');
+    for (const s of STORES) tx.objectStore(s).clear();
+    await done(tx);
+    await this.saveSettings(defaultSettings());
+  }
+}
+
+async function checksum(text) {
+  const subtle = globalThis.crypto?.subtle;
+  if (subtle) {
+    const buf = await subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback (non-secure context): simple FNV-1a hash.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return `fnv-${(h >>> 0).toString(16)}`;
+}

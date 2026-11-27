@@ -1,0 +1,105 @@
+// Procedural mission generator. No AI: it picks a template by weight,
+// fills its {slots} from word lists, and checks the result.
+import { createRng, makeSeed } from './rng.js';
+import { TEMPLATES, POOLS, CHAINS, DIFFICULTIES } from './content.js';
+
+export const GENERATOR_VERSION = 1;
+const MAX_ATTEMPTS = 25;
+
+function fill(text, slots, rng, chosen) {
+  return text.replace(/\{(\w+)\}/g, (m, key) => {
+    if (chosen[key] !== undefined) return chosen[key];
+    const pool = slots?.[key] ?? POOLS[key];
+    if (!pool) return m; // left unresolved; validation will catch it
+    chosen[key] = rng.pick(pool);
+    return chosen[key];
+  });
+}
+
+export function validateMission(m) {
+  const problems = [];
+  for (const field of ['title', 'objective', 'deliverable', 'benefit']) {
+    if (!m[field] || !String(m[field]).trim()) problems.push(`missing ${field}`);
+  }
+  const all = [m.title, m.objective, m.deliverable, m.benefit, ...(m.verification || [])].join(' ');
+  if (/\{\w+\}/.test(all)) problems.push('unfilled placeholder');
+  if (!DIFFICULTIES.includes(m.difficulty)) problems.push('bad difficulty');
+  if (!(m.minutes > 0)) problems.push('bad duration');
+  if (!m.verification || m.verification.length === 0) problems.push('no verification checklist');
+  return problems;
+}
+
+/**
+ * Build one mission from a specific template.
+ */
+export function buildFromTemplate(template, { seed, difficulty } = {}) {
+  const s = seed ?? makeSeed();
+  const rng = createRng(s);
+  const chosen = {};
+  const diff = difficulty && template.difficulties.includes(difficulty)
+    ? difficulty : rng.pick(template.difficulties);
+  const [lo, hi] = template.minutes;
+  const minutes = Math.round(rng.int(lo, hi) / 5) * 5 || lo;
+  const mission = {
+    templateId: template.id,
+    category: template.category,
+    difficulty: diff,
+    minutes,
+    title: fill(template.title, template.slots, rng, chosen),
+    objective: fill(template.objective, template.slots, rng, chosen),
+    deliverable: fill(template.deliverable, template.slots, rng, chosen),
+    verification: template.verification.map((v) => fill(v, template.slots, rng, chosen)),
+    benefit: fill(template.benefit, template.slots, rng, chosen),
+    generation: { seed: s, generatorVersion: GENERATOR_VERSION, slots: chosen },
+  };
+  return mission;
+}
+
+/**
+ * Generate a mission proposal.
+ * options: { seed, category, difficulty, maxMinutes, recentTemplateIds, templates }
+ * Returns { mission } or { error } — never loops forever.
+ */
+export function generateMission(options = {}) {
+  const templates = options.templates ?? TEMPLATES;
+  const recent = new Set(options.recentTemplateIds ?? []);
+  const baseSeed = options.seed ?? makeSeed();
+  const rng = createRng(baseSeed);
+
+  let candidates = templates.filter((t) => (t.weight ?? 1) > 0);
+  if (options.category) candidates = candidates.filter((t) => t.category === options.category);
+  if (options.difficulty) candidates = candidates.filter((t) => t.difficulties.includes(options.difficulty));
+  if (options.maxMinutes) candidates = candidates.filter((t) => t.minutes[0] <= options.maxMinutes);
+
+  if (candidates.length === 0) {
+    return { error: 'NO MATCHING DIRECTIVES. Loosen the category, difficulty or time filter.' };
+  }
+
+  // Prefer templates not used recently; fall back to all if every one was recent.
+  const fresh = candidates.filter((t) => !recent.has(t.id));
+  const pool = fresh.length > 0 ? fresh : candidates;
+
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const template = rng.weighted(pool);
+    if (!template) break;
+    const seed = Math.floor(rng.next() * 0xffffffff) >>> 0;
+    const mission = buildFromTemplate(template, { seed, difficulty: options.difficulty });
+    if (options.maxMinutes && mission.minutes > options.maxMinutes) mission.minutes = options.maxMinutes;
+    const problems = validateMission(mission);
+    if (problems.length === 0) return { mission };
+  }
+  return { error: 'GENERATOR COULD NOT BUILD A VALID DIRECTIVE. Check the content library.' };
+}
+
+export function chainStepMission(chainId, stepIndex, seed) {
+  const chain = CHAINS.find((c) => c.id === chainId);
+  if (!chain || stepIndex < 0 || stepIndex >= chain.steps.length) return null;
+  const template = TEMPLATES.find((t) => t.id === chain.steps[stepIndex]);
+  if (!template) return null;
+  const m = buildFromTemplate(template, { seed });
+  m.title = `${chain.title} — PART ${stepIndex + 1} OF ${chain.steps.length}`;
+  m.chain = { id: chainId, step: stepIndex, total: chain.steps.length };
+  return m;
+}
+
+export { CHAINS };

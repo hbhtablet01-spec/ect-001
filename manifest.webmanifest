@@ -1,0 +1,16 @@
+{
+  "name": "Enclave Command Terminal",
+  "short_name": "ECT-001",
+  "description": "Offline mission hub for the Enclave bureau at REV.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0B140C",
+  "theme_color": "#0B140C",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

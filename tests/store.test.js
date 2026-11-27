@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { IDBFactory } from 'fake-indexeddb';
+import { Store } from '../src/store.js';
+import { generateMission, chainStepMission } from '../src/generator.js';
+import { balances } from '../src/economy.js';
+
+async function fresh(env = 'live', idb = new IDBFactory()) {
+  return { store: await new Store(env, idb).open(), idb };
+}
+const gen = (seed, difficulty = 'hard') => generateMission({ seed, difficulty }).mission;
+
+test('full lifecycle: register, create, assign, approve, pay', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'ghost' });
+  assert.equal(c.id, 'CTR-0001'); assert.equal(c.callsign, 'GHOST');
+  const m = await store.createMission(gen(1));
+  assert.equal(m.id, 'OP-0001');
+  const a = await store.assign(m.id, c.id);
+  assert.deepEqual(a.reward, { chits: 3, merit: 4, caps: 1 });
+  await store.review(a.id, 'approve', 'good work');
+  const ledger = await store.all('ledger');
+  assert.equal(ledger.length, 3);
+  const chitEntry = ledger.find((e) => e.currencyId === 'chits');
+  await store.markPaid(chitEntry.id);
+  const b = balances(await store.all('ledger'))['CTR-0001'];
+  assert.deepEqual(b.chits, { earned: 3, paid: 3, owed: 0 });
+  assert.deepEqual(b.caps, { earned: 1, paid: 0, owed: 1 });
+  assert.equal(b.merit.earned, 4);
+});
+
+test('approving twice never pays twice', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const m = await store.createMission(gen(2));
+  const a = await store.assign(m.id, c.id);
+  const results = await Promise.allSettled([store.review(a.id, 'approve'), store.review(a.id, 'approve')]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  await assert.rejects(store.review(a.id, 'approve'), /ALREADY APPROVED/);
+  const ledger = await store.all('ledger');
+  assert.equal(ledger.length, Object.keys(a.reward).length);
+});
+
+test('paying twice is blocked', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const a = await store.assign((await store.createMission(gen(3))).id, c.id);
+  await store.review(a.id, 'approve');
+  const [e] = (await store.all('ledger')).filter((x) => x.physical);
+  await store.markPaid(e.id);
+  await assert.rejects(store.markPaid(e.id), /ALREADY PAID/);
+});
+
+test('reward is frozen at assignment even if settings change later', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const a = await store.assign((await store.createMission(gen(4))).id, c.id);
+  const s = await store.settings();
+  s.economy.currencies[0].amounts.hard = 99;
+  await store.saveSettings(s);
+  await store.review(a.id, 'approve');
+  const chits = (await store.all('ledger')).find((e) => e.currencyId === 'chits');
+  assert.equal(chits.amount, 3);
+});
+
+test('active assignment limit', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  for (let i = 0; i < 2; i++) await store.assign((await store.createMission(gen(10 + i, 'easy'))).id, c.id);
+  const m3 = await store.createMission(gen(20, 'easy'));
+  await assert.rejects(store.assign(m3.id, c.id), /ACTIVE LIMIT/);
+  await store.assign(m3.id, c.id, { override: true });
+});
+
+test('caps budget blocks over-promising', async () => {
+  const { store } = await fresh();
+  const s = await store.settings(); s.economy.budget.caps = 1; s.maxActivePerContractor = 10;
+  await store.saveSettings(s);
+  const c = await store.registerContractor({ callsign: 'A' });
+  const a = await store.assign((await store.createMission(gen(30))).id, c.id);
+  await store.review(a.id, 'approve');
+  await assert.rejects(store.assign((await store.createMission(gen(31))).id, c.id), /BUDGET/);
+});
+
+test('revise keeps it active; fail and cancel close it without reward', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const a = await store.assign((await store.createMission(gen(40, 'easy'))).id, c.id);
+  const r = await store.review(a.id, 'revise', 'add a slogan');
+  assert.equal(r.assignment.status, 'assigned');
+  await store.review(a.id, 'fail');
+  assert.equal((await store.all('ledger')).length, 0);
+});
+
+test('chain approval unlocks next step reserved for that contractor', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const other = await store.registerContractor({ callsign: 'B' });
+  const m = await store.createMission(chainStepMission('bureau-voice', 0, 5));
+  const a = await store.assign(m.id, c.id);
+  const { unlocked } = await store.review(a.id, 'approve');
+  assert.equal(unlocked.chain.step, 1);
+  assert.equal(unlocked.reservedFor, c.id);
+  await assert.rejects(store.assign(unlocked.id, other.id), /RESERVED/);
+  await store.assign(unlocked.id, c.id);
+});
+
+test('live and training are fully separate', async () => {
+  const idb = new IDBFactory();
+  const live = await new Store('live', idb).open();
+  const train = await new Store('training', idb).open();
+  await train.registerContractor({ callsign: 'TEST DUMMY' });
+  assert.equal((await live.all('contractors')).length, 0);
+  assert.equal((await train.all('contractors')).length, 1);
+});
+
+test('backup round trip restores everything', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const a = await store.assign((await store.createMission(gen(50))).id, c.id);
+  await store.review(a.id, 'approve');
+  const backup = JSON.parse(JSON.stringify(await store.exportData()));
+  const { store: other } = await fresh();
+  assert.equal((await other.checkBackup(backup)).ok, true);
+  await other.restore(backup);
+  for (const s of ['contractors', 'missions', 'assignments', 'ledger']) {
+    assert.deepEqual(await other.all(s), await store.all(s), s);
+  }
+  // Counters restored too: next ID continues, not restarting at 0001.
+  assert.equal((await other.registerContractor({ callsign: 'B' })).id, 'CTR-0002');
+});
+
+test('damaged, wrong-environment or junk backups are rejected without changes', async () => {
+  const { store } = await fresh();
+  await store.registerContractor({ callsign: 'KEEP ME' });
+  const good = JSON.parse(JSON.stringify(await store.exportData()));
+  const tampered = structuredClone(good); tampered.data.contractors[0].callsign = 'HACKED';
+  await assert.rejects(store.restore(tampered), /damaged/);
+  const wrongEnv = structuredClone(good); wrongEnv.environment = 'training';
+  await assert.rejects(store.restore(wrongEnv), /TRAINING/);
+  await assert.rejects(store.restore({ hello: 1 }), /Not an ECT backup/);
+  assert.equal((await store.all('contractors'))[0].callsign, 'KEEP ME');
+});
+
+test('new event clears people and rewards but keeps mission library and settings', async () => {
+  const { store } = await fresh();
+  const s = await store.settings(); s.maxActivePerContractor = 5; await store.saveSettings(s);
+  const c = await store.registerContractor({ callsign: 'A' });
+  const m = await store.createMission(gen(60));
+  const a = await store.assign(m.id, c.id);
+  await store.review(a.id, 'approve');
+  await store.startNewEvent('REV 2027');
+  assert.equal((await store.all('contractors')).length, 0);
+  assert.equal((await store.all('ledger')).length, 0);
+  assert.equal((await store.all('assignments')).length, 0);
+  assert.equal((await store.all('missions')).length, 1);
+  const after = await store.settings();
+  assert.equal(after.maxActivePerContractor, 5);
+  assert.equal(after.eventName, 'REV 2027');
+  assert.equal((await store.registerContractor({ callsign: 'B' })).id, 'CTR-0001');
+});
+
+test('blank callsign and invalid missions are refused', async () => {
+  const { store } = await fresh();
+  await assert.rejects(store.registerContractor({ callsign: '  ' }), /CALLSIGN/);
+  await assert.rejects(store.createMission({ title: 'X' }), /MISSION REJECTED/);
+});
+
+test('stress: 500 contractors and 2000 assignments', async () => {
+  const { store } = await fresh();
+  const s = await store.settings(); s.maxActivePerContractor = 100; s.economy.budget = {}; await store.saveSettings(s);
+  const t0 = Date.now();
+  const cs = [];
+  for (let i = 0; i < 500; i++) cs.push(await store.registerContractor({ callsign: `C${i}` }));
+  const ms = [];
+  for (let i = 0; i < 40; i++) ms.push(await store.createMission(gen(1000 + i, 'easy')));
+  for (let i = 0; i < 2000; i++) await store.assign(ms[i % 40].id, cs[Math.floor(i / 4)].id);
+  assert.equal((await store.all('assignments')).length, 2000);
+  console.log(`  stress time: ${Date.now() - t0} ms`);
+});

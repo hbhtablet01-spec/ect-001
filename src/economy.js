@@ -1,0 +1,158 @@
+// Flexible reward economy. Each "currency" can be switched on or off,
+// renamed, and given an amount per difficulty. Nothing here is hard-coded
+// into missions: a mission copies (snapshots) its reward when assigned, so
+// changing settings later never changes what someone was already promised.
+
+export const PRESETS = {
+  chits: { label: 'Chits only', enabled: ['chits'] },
+  rank: { label: 'Merit / rank only', enabled: ['merit'] },
+  caps: { label: 'Caps only', enabled: ['caps'] },
+  mixed: { label: 'Mixed (chits + Merit + a few caps)', enabled: ['chits', 'merit', 'caps'] },
+};
+
+export function defaultEconomy() {
+  return {
+    preset: 'mixed',
+    currencies: [
+      // physical: true means something is physically handed over, so the
+      // ledger tracks "owed" vs "paid". false = just recorded (like Merit).
+      { id: 'chits', name: 'Requisition Chits', physical: true, enabled: true, amounts: { easy: 1, standard: 2, hard: 3 } },
+      { id: 'merit', name: 'Merit', physical: false, enabled: true, amounts: { easy: 1, standard: 2, hard: 4 } },
+      { id: 'caps', name: 'Caps', physical: true, enabled: true, amounts: { easy: 0, standard: 0, hard: 1 } },
+    ],
+    ranks: {
+      enabled: true,
+      currencyId: 'merit',
+      levels: [
+        { name: 'PROBATIONARY CONTRACTOR', min: 0 },
+        { name: 'FIELD CONTRACTOR', min: 5 },
+        { name: 'SENIOR CONTRACTOR', min: 12 },
+        { name: 'BUREAU AGENT', min: 25 },
+      ],
+    },
+    // Optional cap on how much of each physical currency the bureau can
+    // promise this event. null = no limit.
+    budget: { chits: null, caps: 10 },
+  };
+}
+
+export function applyPreset(economy, presetId) {
+  const preset = PRESETS[presetId];
+  if (!preset) throw new Error(`Unknown preset ${presetId}`);
+  const next = structuredClone(economy);
+  next.preset = presetId;
+  for (const c of next.currencies) {
+    if (['chits', 'merit', 'caps'].includes(c.id)) c.enabled = preset.enabled.includes(c.id);
+  }
+  next.ranks.enabled = preset.enabled.includes(next.ranks.currencyId);
+  return next;
+}
+
+export function addCurrency(economy, name, physical) {
+  const clean = String(name || '').trim();
+  if (!clean) throw new Error('Name required');
+  let id = clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'reward';
+  while (economy.currencies.some((c) => c.id === id)) id += '-x';
+  const next = structuredClone(economy);
+  next.currencies.push({ id, name: clean, physical: !!physical, enabled: true, amounts: { easy: 1, standard: 1, hard: 1 } });
+  next.preset = 'custom';
+  return next;
+}
+
+export function validateEconomy(e) {
+  const problems = [];
+  if (!e || !Array.isArray(e.currencies)) return ['economy missing'];
+  const ids = new Set();
+  for (const c of e.currencies) {
+    if (!c.id || ids.has(c.id)) problems.push(`duplicate or missing id: ${c.id}`);
+    ids.add(c.id);
+    for (const d of ['easy', 'standard', 'hard']) {
+      const v = c.amounts?.[d];
+      if (!Number.isInteger(v) || v < 0) problems.push(`${c.name} ${d} amount must be a whole number 0 or more`);
+    }
+  }
+  if (e.ranks?.enabled) {
+    const mins = e.ranks.levels.map((l) => l.min);
+    if (mins[0] !== 0) problems.push('first rank must start at 0');
+    for (let i = 1; i < mins.length; i++) if (!(mins[i] > mins[i - 1])) problems.push('ranks must go up in order');
+  }
+  return problems;
+}
+
+/** The reward a new assignment at this difficulty would earn. */
+export function rewardFor(economy, difficulty) {
+  const out = {};
+  for (const c of economy.currencies) {
+    if (!c.enabled) continue;
+    const amt = c.amounts?.[difficulty] ?? 0;
+    if (amt > 0) out[c.id] = amt;
+  }
+  return out;
+}
+
+export function currencyName(economy, id) {
+  return economy.currencies.find((c) => c.id === id)?.name ?? id;
+}
+
+export function isPhysical(economy, id) {
+  return economy.currencies.find((c) => c.id === id)?.physical ?? true;
+}
+
+export function formatReward(economy, reward) {
+  const parts = Object.entries(reward || {}).filter(([, v]) => v > 0)
+    .map(([id, v]) => `${v} ${currencyName(economy, id)}`);
+  return parts.length ? parts.join(' + ') : 'COMMENDATION ONLY';
+}
+
+/**
+ * Totals from ledger entries.
+ * entry: { contractorId, currencyId, amount, physical, paidAt|null, reversed? }
+ * returns { [contractorId]: { [currencyId]: { earned, paid, owed } } }
+ */
+export function balances(entries) {
+  const out = {};
+  for (const e of entries) {
+    if (e.reversed) continue;
+    const c = (out[e.contractorId] ??= {});
+    const b = (c[e.currencyId] ??= { earned: 0, paid: 0, owed: 0 });
+    b.earned += e.amount;
+    if (!e.physical) continue;
+    if (e.paidAt) b.paid += e.amount; else b.owed += e.amount;
+  }
+  return out;
+}
+
+/** Total promised (paid + owed) of each currency across everyone. */
+export function totalsPromised(entries) {
+  const out = {};
+  for (const e of entries) {
+    if (e.reversed) continue;
+    out[e.currencyId] = (out[e.currencyId] ?? 0) + e.amount;
+  }
+  return out;
+}
+
+/** Would this reward go over the event budget? Returns list of problems. */
+export function budgetProblems(economy, entries, reward) {
+  const promised = totalsPromised(entries);
+  const problems = [];
+  for (const [id, amt] of Object.entries(reward)) {
+    const limit = economy.budget?.[id];
+    if (limit == null) continue;
+    const after = (promised[id] ?? 0) + amt;
+    if (after > limit) problems.push(`${currencyName(economy, id)}: ${after} of ${limit} budget`);
+  }
+  return problems;
+}
+
+export function rankFor(economy, earnedByCurrency) {
+  if (!economy.ranks?.enabled) return null;
+  const cur = economy.currencies.find((c) => c.id === economy.ranks.currencyId);
+  if (!cur || !cur.enabled) return null;
+  const total = earnedByCurrency?.[cur.id]?.earned ?? 0;
+  let rank = economy.ranks.levels[0];
+  for (const l of economy.ranks.levels) if (total >= l.min) rank = l;
+  const idx = economy.ranks.levels.indexOf(rank);
+  const nextLevel = economy.ranks.levels[idx + 1] ?? null;
+  return { name: rank.name, total, next: nextLevel ? { name: nextLevel.name, need: nextLevel.min - total } : null };
+}
