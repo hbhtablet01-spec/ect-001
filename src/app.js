@@ -9,6 +9,9 @@ import {
   runBenchmark, formatReport, batteryLog, batterySupported, startBatteryLog, resumeBatteryLog, stopBatteryLog,
   batterySummary, formatBatteryLog,
 } from './diagnostics.js';
+import {
+  SOUND_LIST, soundSettings, saveSoundSettings, play, unlockAudioOnFirstGesture,
+} from './sound.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -54,11 +57,11 @@ const CAUTION = { dark: { caution: '#FF7EB6', danger: '#FF4D5E' }, day: { cautio
 const SCAN_LEVELS = ['off', 'light', 'heavy'];
 
 function look() {
-  const scanPref = prefs.get('scanlines', 'heavy');
+  const scanPref = prefs.get('scanlines', 'light');
   return {
     color: PALETTES[prefs.get('color', 'green')] ? prefs.get('color', 'green') : 'green',
     day: prefs.get('theme', 'dark') === 'day',
-    scan: scanPref === 'on' ? 'heavy' : (SCAN_LEVELS.includes(scanPref) ? scanPref : 'heavy'),
+    scan: scanPref === 'on' ? 'heavy' : (SCAN_LEVELS.includes(scanPref) ? scanPref : 'light'),
     curve: prefs.get('curve', 'on') === 'off' ? 'off' : 'on',
   };
 }
@@ -86,6 +89,19 @@ async function start() {
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
+  // Remember which fold-out sections are open (the "toggle" event doesn't bubble, so listen on capture).
+  document.addEventListener('toggle', (e) => {
+    const key = e.target.dataset?.fold;
+    if (key) prefs.set(`fold:${key}`, e.target.open ? 'open' : 'closed');
+  }, true);
+  // Sounds: button clicks and key clacks.
+  unlockAudioOnFirstGesture();
+  document.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button, a.btn, nav.main a, summary, select, input[type=checkbox]')) play('button');
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.target.matches?.('input, textarea') && !e.repeat) play('key');
+  }, true);
   if (prefs.get('boot', 'on') === 'on') await bootSequence();
   render();
   resumeBatteryLog();
@@ -106,21 +122,57 @@ async function bootSequence() {
     '',
     'SYSTEM READY.',
   ];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let skip = false;
+
+  // 1) "PLEASE STAND BY" test card (original artwork).
+  const card = document.createElement('div');
+  card.id = 'standby';
+  card.innerHTML = `<div class="tube">${STANDBY_SVG}</div><button class="skip">SKIP ▸</button>`;
+  document.body.appendChild(card);
+  card.addEventListener('click', () => { skip = true; });
+  play('power');
+  for (let i = 0; i < 18 && !skip; i += 1) await wait(100);
+  card.remove();
+
+  // 2) Startup text, typed out a character at a time.
   const el = document.createElement('div');
   el.id = 'boot';
-  el.innerHTML = '<span class="t"></span><button class="skip">SKIP ▸</button>';
+  el.innerHTML = '<span class="t"></span><span class="cursor">█</span><button class="skip">SKIP ▸</button>';
   document.body.appendChild(el);
-  let skip = false;
   el.addEventListener('click', () => { skip = true; });
   const t = $('.t', el);
   for (const line of lines) {
     if (skip) break;
-    t.textContent += `${line}\n`;
-    await new Promise((r) => setTimeout(r, 160));
+    for (const ch of line) {
+      if (skip) break;
+      t.textContent += ch;
+      if (ch !== ' ') play('print');
+      await wait(9);
+    }
+    t.textContent += '\n';
+    await wait(90);
   }
-  if (!skip) await new Promise((r) => setTimeout(r, 400));
+  if (!skip) await wait(500);
   el.remove();
 }
+
+// Original "please stand by" test card: rings, crosshair and calibration bars. Colors follow the chosen text color.
+const STANDBY_SVG = `<svg class="card" viewBox="0 0 400 300" role="img" aria-label="Please stand by">
+  <g fill="none" stroke="currentColor">
+    <circle cx="200" cy="140" r="118" stroke-width="5"/>
+    <circle cx="200" cy="140" r="92" stroke-width="2" opacity=".7"/>
+    <circle cx="200" cy="140" r="64" stroke-width="2" opacity=".5"/>
+    <path d="M200 22v236M82 140h236" stroke-width="2" opacity=".6"/>
+    <path d="M200 40l14 26h-28zM200 240l14-26h-28z" fill="currentColor" stroke="none" opacity=".8"/>
+  </g>
+  <g fill="currentColor">
+    ${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${28 + i * 0}" y="${46 + i * 32}" width="34" height="24" opacity="${1 - i * 0.15}"/><rect x="338" y="${46 + i * 32}" width="34" height="24" opacity="${0.25 + i * 0.15}"/>`).join('')}
+  </g>
+  <rect x="66" y="116" width="268" height="48" style="fill:var(--bg)" stroke="currentColor" stroke-width="3"/>
+  <text x="200" y="148" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="23" fill="currentColor" letter-spacing="1">PLEASE STAND BY</text>
+  <text x="200" y="286" text-anchor="middle" font-family="Courier New, monospace" font-size="12" fill="currentColor" letter-spacing="3">ENCLAVE COMMAND TERMINAL · ECT-001</text>
+</svg>`;
 
 async function switchEnv(env, { quiet } = {}) {
   store?.close();
@@ -136,6 +188,7 @@ function toast(msg, isErr = false) {
   const t = $('#toast');
   t.textContent = msg;
   t.className = `show${isErr ? ' err' : ''}`;
+  play(isErr ? 'deny' : 'confirm');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.className = ''; }, isErr ? 6000 : 3000);
 }
@@ -173,7 +226,24 @@ const INFO = {
   owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
-  layout: ['LAYOUT', 'SIMPLE hides advanced controls so bureau staff can run the terminal safely. COMPLEX shows everything. Going from SIMPLE back to COMPLEX needs the director code.'],
+  layout: ['LAYOUT', 'SIMPLE hides advanced controls so bureau staff can run the terminal safely. COMPLEX shows everything. Going from SIMPLE back to COMPLEX needs the director code.',
+    `<h3>BOTH LAYOUTS</h3><ul>
+      <li>Register contractors, view service records, write officer notes</li>
+      <li>Generate missions (any type) and start chain missions</li>
+      <li>Assign missions and read the briefing</li>
+      <li>Review: APPROVE, NEEDS REVISION, FAILED</li>
+      <li>Pay rewards (MARK PAID)</li>
+      <li>Training Simulation, display, sounds, SAVE BACKUP, event summary, help</li></ul>
+    <h3>COMPLEX ONLY</h3><ul>
+      <li>Generator filters (category, difficulty, time)</li>
+      <li>Write a mission by hand; withdraw missions from the board</li>
+      <li>Mark contractors inactive</li>
+      <li>Override active-mission and budget limits</li>
+      <li>CANCEL an assignment</li>
+      <li>Reward corrections (REVERSE)</li>
+      <li>Economy, ranks and limits setup</li>
+      <li>Restore from backup, start new event, erase training data</li>
+      <li>Diagnostics and battery log; director code setup</li></ul>`],
   environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The pink bar shows when you are in training.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
@@ -181,6 +251,8 @@ const INFO = {
   display: ['DISPLAY', 'Text color, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
   newevent: ['START NEW EVENT', 'Clears players, assignments and rewards for a fresh event, after saving a backup. Settings and the mission board are kept.'],
+  sounds: ['SOUNDS', 'Terminal sound effects. Turn everything on or off, set the volume, and switch each kind of sound on or off. TEST plays a sample. Saved on this tablet only.'],
+  summary: ['EVENT SUMMARY', 'Totals for the current event: who took part, how many missions were finished, rewards handed out, and the most active contractors. COPY SUMMARY gives you plain text to share.'],
   diagnostics: ['DIAGNOSTICS', 'Tests this tablet\'s speed and graphics automatically and builds a report you can copy and send to the developer. The battery log measures drain while the terminal sits open, so you don\'t have to watch it.'],
 };
 const q = (key) => (INFO[key] ? `<button type="button" class="qmark" data-action="info" data-key="${key}" aria-label="What is this section?">?</button>` : '');
@@ -198,15 +270,23 @@ function showMessage(title, html) {
   const m = openModal(`<h2>${esc(title)}</h2>${html}<button class="primary" data-close>CLOSE</button>`);
   m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) closeModal(); });
 }
-function showInfo(key) { const [title, text] = INFO[key]; showMessage(title, `<p>${esc(text)}</p>`); }
+// Third entry (optional) is trusted, fixed HTML written in this file, for lists.
+function showInfo(key) { const [title, text, html = ''] = INFO[key]; showMessage(title, `<p>${esc(text)}</p>${html}`); }
 
 function ask(title, text, { secret = false } = {}) {
   return new Promise((resolve) => {
     const m = openModal(`<h2>${esc(title)}</h2><p>${esc(text)}</p>
-      <form data-modal-form><input name="v" ${secret ? 'type="password" inputmode="numeric"' : ''} autocomplete="off" required>
+      <form data-modal-form><div class="row"><input class="grow" name="v" ${secret ? 'type="password" inputmode="numeric"' : ''} autocomplete="off" required>
+      ${secret ? '<button type="button" data-reveal aria-label="Show or hide the code">SHOW</button>' : ''}</div>
       <button class="primary" type="submit">OK</button><button type="button" data-close>CANCEL</button></form>`);
     const input = $('input', m);
     input.focus();
+    $('[data-reveal]', m)?.addEventListener('click', (e) => {
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      e.currentTarget.textContent = showing ? 'SHOW' : 'HIDE';
+      input.focus();
+    });
     m.addEventListener('submit', (e) => { e.preventDefault(); e.stopPropagation(); const v = input.value; closeModal(); resolve(v); });
     m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) { closeModal(); resolve(null); } });
   });
@@ -286,7 +366,7 @@ async function render() {
     <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, settings, help };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, settings, help, summary };
   await (screens[name] || home)(view, s, arg);
 }
 
@@ -314,6 +394,7 @@ async function home(view, s) {
       <a class="btn" href="#/assign">▸ ASSIGN MISSION</a>
       <a class="btn" href="#/review">✓ REVIEW PROOF (${active})</a>
       <a class="btn" href="#/ledger">¤ PAY REWARDS (${owed})</a>
+      <a class="btn" href="#/summary">▤ EVENT SUMMARY</a>
     </div>
     <div class="panel ${stale ? 'warn' : ''}">
       <h2>DATA SAFETY${q('safety')}</h2>
@@ -405,25 +486,22 @@ async function missions(view, s) {
   const easy = simple();
   view.innerHTML = `
     <h1>&gt; MISSION CONTROL${q('control')}</h1>
-    <form class="panel" data-form="generate">
-      <h2>PROCEDURAL GENERATOR${q('generator')}</h2>
+    ${fold('generator', true, `PROCEDURAL GENERATOR${q('generator')}`, `<form data-form="generate">
       ${easy ? '' : `<div class="grid">
         <div><label>CATEGORY</label><select name="category"><option value="">ANY</option>${opt(CATEGORIES, f.category)}</select></div>
         <div><label>DIFFICULTY</label><select name="difficulty"><option value="">ANY</option>${opt(DIFFICULTIES, f.difficulty)}</select></div>
         <div><label>MAX MINUTES</label><select name="maxMinutes"><option value="">ANY</option>${[10, 15, 20, 30].map((n) => `<option ${String(n) === String(f.maxMinutes) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       </div>`}
       <button class="primary" type="submit">⚙ GENERATE</button>
-    </form>
+    </form>`)}
     <div id="draft">${draft ? missionCard(draft, s.economy, `
       <button class="primary" data-action="publish-draft">✓ PUBLISH TO BOARD</button>
       <button data-action="regen">↻ REGENERATE</button>
       <button class="warn" data-action="discard-draft">✕ DISCARD</button>`) : ''}</div>
-    <div class="panel">
-      <h2>START A CHAIN MISSION${q('chains')}</h2>
+    ${fold('chains', false, `START A CHAIN MISSION${q('chains')}`, `
       <p class="muted">Publishes part 1. Each approved part unlocks the next part for that same contractor.</p>
-      ${CHAINS.map((c) => `<button data-action="start-chain" data-id="${esc(c.id)}">${esc(c.title)} (${c.steps.length} PARTS)</button>`).join('')}
-    </div>
-    ${easy ? '' : `<details class="panel"><summary><b>WRITE A MISSION BY HAND</b>${q('manual')}</summary>
+      ${CHAINS.map((c) => `<button data-action="start-chain" data-id="${esc(c.id)}">${esc(c.title)} (${c.steps.length} PARTS)</button>`).join('')}`)}
+    ${easy ? '' : fold('manual', false, `WRITE A MISSION BY HAND${q('manual')}`, `
       <form data-form="manual">
         <label>TITLE</label><input name="title" required>
         <div class="grid">
@@ -436,11 +514,16 @@ async function missions(view, s) {
         <label>VERIFICATION CHECKLIST (ONE PER LINE)</label><textarea name="verification" required></textarea>
         <label>ENCLAVE BENEFIT</label><input name="benefit">
         <button class="primary" type="submit">PUBLISH</button>
-      </form>
-    </details>`}
-    <h2>MISSION BOARD (${list.length})${q('board')}</h2>
-    ${list.map((m) => missionCard(m, s.economy, `<a class="btn" href="#/assign//${encodeURIComponent(m.id)}">▸ ASSIGN</a>
-      ${easy ? '' : `<button class="warn" data-action="withdraw" data-id="${esc(m.id)}">WITHDRAW</button>`}`)).join('') || '<p class="muted">BOARD EMPTY. GENERATE OR WRITE A MISSION.</p>'}`;
+      </form>`)}
+    ${fold('board', true, `MISSION BOARD (${list.length})${q('board')}`,
+    list.map((m) => missionCard(m, s.economy, `<a class="btn" href="#/assign//${encodeURIComponent(m.id)}">▸ ASSIGN</a>
+      ${easy ? '' : `<button class="warn" data-action="withdraw" data-id="${esc(m.id)}">WITHDRAW</button>`}`)).join('') || '<p class="muted">BOARD EMPTY. GENERATE OR WRITE A MISSION.</p>')}`;
+}
+
+// A fold-out panel with a drop-down arrow. Open/closed is remembered on this tablet.
+function fold(key, openByDefault, title, body) {
+  const open = prefs.get(`fold:${key}`, openByDefault ? 'open' : 'closed') === 'open';
+  return `<details class="panel fold" data-fold="${key}" ${open ? 'open' : ''}><summary><h2>${title}</h2></summary>${body}</details>`;
 }
 
 async function assign(view) {
@@ -533,6 +616,24 @@ function displayPanel() {
     </div>`;
 }
 
+function soundsPanel() {
+  const s = soundSettings();
+  return `<div class="panel" id="sounds"><h2>SOUNDS${q('sounds')}</h2>
+      <button class="${s.on ? 'primary' : ''}" data-action="sound-master">ALL SOUNDS: ${s.on ? 'ON' : 'OFF'}</button>
+      <label for="snd-vol">MASTER VOLUME: ${s.volume}%</label>
+      <input id="snd-vol" type="range" min="0" max="100" step="5" value="${s.volume}" data-input="sound-volume">
+      <div class="table-wrap"><table>
+        ${SOUND_LIST.map(([id, name, desc]) => `<tr>
+          <td><b>${name}</b><div class="muted">${desc}</div></td>
+          <td style="white-space:nowrap"><button data-action="sound-toggle" data-id="${id}" class="${s[id] ? 'selected' : ''}">${s[id] ? 'ON' : 'OFF'}</button>
+            ${id === 'hum' ? '' : `<button data-action="sound-test" data-id="${id}">▶ TEST</button>`}</td></tr>`).join('')}
+      </table></div>
+      <label for="snd-hum">HUM VOLUME: ${s.humVolume}%</label>
+      <input id="snd-hum" type="range" min="0" max="100" step="5" value="${s.humVolume}" data-input="sound-hum">
+      <p class="muted">Sounds are made by the terminal itself (no recordings). The tablet's own volume buttons also apply. Sound starts after the first tap on the screen.</p>
+    </div>`;
+}
+
 function diagnosticsPanel() {
   const last = (() => { try { return JSON.parse(prefs.get('lastbench', 'null')); } catch { return null; } })();
   const log = batteryLog();
@@ -574,7 +675,7 @@ async function settings(view, s) {
   if (easy) {
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
-      ${layoutPanel}${environmentPanel}${displayPanel()}
+      ${layoutPanel}${environmentPanel}${displayPanel()}${soundsPanel()}
       <div class="panel"><h2>BACKUP${q('backup')}</h2>
         <p>LAST BACKUP: ${s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER'}. Saves a file to the tablet's Downloads folder.</p>
         <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE</button>
@@ -609,7 +710,7 @@ async function settings(view, s) {
       <label>EVENT NAME</label><input name="eventName" value="${esc(s.eventName)}">
       <button class="primary" type="submit">SAVE SETTINGS</button>
     </form>
-    ${displayPanel()}
+    ${displayPanel()}${soundsPanel()}
     <div class="panel"><h2>BACKUP AND RESTORE${q('backup')}</h2>
       <p>LAST BACKUP: ${s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER'}. A backup is a file saved to the tablet's Downloads folder. Copy it off the tablet too.</p>
       <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE</button>
@@ -618,12 +719,102 @@ async function settings(view, s) {
       <div id="restore-preview"></div>
     </div>
     <div class="panel warn"><h2>START NEW EVENT${q('newevent')}</h2>
-      <p>Saves a backup first, then clears contractors, assignments and rewards. Keeps the mission board and all settings.</p>
+      <p>Saves a backup first, then clears contractors, assignments and rewards. Keeps the mission board and all settings.
+        Look at the <a href="#/summary">EVENT SUMMARY</a> first. It's cleared too.</p>
       <button class="warn" data-action="new-event">START NEW EVENT…</button>
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}
     </div>
     <div id="diagnostics">${diagnosticsPanel()}</div>
     <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
+}
+
+// ---------------- end-of-event summary ----------------
+async function eventStats(s) {
+  const [cs, ms, as, ls] = await Promise.all(['contractors', 'missions', 'assignments', 'ledger'].map((n) => store.all(n)));
+  const count = (st) => as.filter((a) => a.status === st).length;
+  const approved = as.filter((a) => a.status === 'approved');
+  const callsign = Object.fromEntries(cs.map((c) => [c.id, c.callsign]));
+  const tally = (list, keyFn) => {
+    const t = {};
+    for (const x of list) { const k = keyFn(x); t[k] = (t[k] || 0) + 1; }
+    return Object.entries(t).sort((a, b) => b[1] - a[1]);
+  };
+  const minutes = approved.filter((a) => a.reviewedAt)
+    .map((a) => (new Date(a.reviewedAt) - new Date(a.assignedAt)) / 60000);
+  const decided = approved.length + count('failed');
+  const given = totalsPromised(ls);
+  const owed = {};
+  for (const e of ls) if (e.physical && !e.paidAt && !e.reversed) owed[e.currencyId] = (owed[e.currencyId] || 0) + e.amount;
+  return {
+    event: s.eventName,
+    contractors: cs.length,
+    tookPart: new Set(as.map((a) => a.contractorId)).size,
+    finishedOne: new Set(approved.map((a) => a.contractorId)).size,
+    published: ms.length,
+    generated: ms.filter((m) => m.generation && !m.chain).length,
+    written: ms.filter((m) => !m.generation && !m.chain).length,
+    chainParts: ms.filter((m) => m.chain).length,
+    assignments: as.length,
+    approved: approved.length,
+    failed: count('failed'),
+    canceled: count('cancelled'),
+    active: count('assigned'),
+    successRate: decided ? Math.round((approved.length / decided) * 100) : null,
+    avgMinutes: minutes.length ? Math.round(minutes.reduce((a, b) => a + b, 0) / minutes.length) : null,
+    chainsFinished: approved.filter((a) => a.snapshot.chain && a.snapshot.chain.step + 1 === a.snapshot.chain.total).length,
+    rewards: s.economy.currencies.filter((c) => given[c.id] || owed[c.id])
+      .map((c) => ({ name: c.name, given: given[c.id] || 0, owed: owed[c.id] || 0, physical: c.physical })),
+    byCategory: tally(approved, (a) => a.snapshot.category),
+    byDay: tally(approved.filter((a) => a.reviewedAt), (a) => new Date(a.reviewedAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })),
+    top: tally(approved, (a) => a.contractorId).slice(0, 5).map(([id, n]) => [callsign[id] ?? id, n]),
+  };
+}
+
+function summaryText(st) {
+  return [
+    `ENCLAVE COMMAND TERMINAL: EVENT SUMMARY (${st.event})`,
+    `Generated ${new Date().toLocaleString()}`,
+    '',
+    `Contractors registered: ${st.contractors} (${st.tookPart} took a mission, ${st.finishedOne} completed at least one)`,
+    `Missions published: ${st.published} (${st.generated} generated, ${st.written} hand-written, ${st.chainParts} chain parts)`,
+    `Assignments: ${st.assignments} (completed ${st.approved}, failed ${st.failed}, canceled ${st.canceled}, still active ${st.active})`,
+    `Success rate: ${st.successRate ?? '—'}%   Average time to complete: ${st.avgMinutes ?? '—'} min   Chain stories finished: ${st.chainsFinished}`,
+    '',
+    'Rewards:',
+    ...(st.rewards.length ? st.rewards.map((r) => `  ${r.name}: ${r.given} given${r.physical ? `, ${r.owed} still owed` : ' (recorded only)'}`) : ['  none']),
+    '',
+    `Completed by category: ${st.byCategory.map(([k, n]) => `${k} ${n}`).join(', ') || '—'}`,
+    `Completed by day: ${st.byDay.map(([k, n]) => `${k} ${n}`).join(', ') || '—'}`,
+    `Most active contractors: ${st.top.map(([k, n]) => `${k} (${n})`).join(', ') || '—'}`,
+  ].join('\n');
+}
+
+async function summary(view, s) {
+  const st = await eventStats(s);
+  const stat = (n, label) => `<div class="stat"><div class="n">${n}</div>${label}</div>`;
+  const list = (rows, empty) => (rows.length ? `<ul>${rows.map(([k, n]) => `<li>${esc(k)}: <b>${n}</b></li>`).join('')}</ul>` : `<p class="muted">${empty}</p>`);
+  view.innerHTML = `
+    <h1>&gt; EVENT SUMMARY: ${esc(st.event)}${q('summary')}</h1>
+    <div class="grid">
+      ${stat(st.contractors, 'CONTRACTORS REGISTERED')}
+      ${stat(st.approved, 'MISSIONS COMPLETED')}
+      ${stat(st.successRate == null ? '—' : `${st.successRate}%`, 'SUCCESS RATE')}
+      ${stat(st.avgMinutes == null ? '—' : `${st.avgMinutes}m`, 'AVG TIME TO COMPLETE')}
+    </div>
+    <div class="panel"><h2>PARTICIPATION</h2><ul>
+      <li>${st.tookPart} of ${st.contractors} contractors took a mission; ${st.finishedOne} completed at least one.</li>
+      <li>Missions published: <b>${st.published}</b> (${st.generated} generated, ${st.written} hand-written, ${st.chainParts} chain parts).</li>
+      <li>Assignments: <b>${st.assignments}</b>: completed ${st.approved}, failed ${st.failed}, canceled ${st.canceled}, still active ${st.active}.</li>
+      <li>Chain stories finished: <b>${st.chainsFinished}</b>.</li></ul></div>
+    <div class="panel"><h2>REWARDS</h2>
+      ${st.rewards.length ? `<ul>${st.rewards.map((r) => `<li>${esc(r.name)}: <b>${r.given}</b> given${r.physical ? (r.owed ? ` · <span class="caution">${r.owed} STILL OWED</span>` : ' · all handed over') : ' (recorded only)'}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}</div>
+    <div class="grid">
+      <div class="panel"><h2>COMPLETED BY CATEGORY</h2>${list(st.byCategory, 'NONE YET.')}</div>
+      <div class="panel"><h2>COMPLETED BY DAY</h2>${list(st.byDay, 'NONE YET.')}</div>
+      <div class="panel"><h2>MOST ACTIVE</h2>${list(st.top, 'NONE YET.')}</div>
+    </div>
+    <button class="primary" data-action="copy-summary">COPY SUMMARY</button>
+    <button data-action="save-summary">SAVE SUMMARY FILE</button>`;
 }
 
 async function help(view) {
@@ -717,6 +908,14 @@ function downloadFile(name, text, type = 'text/plain') {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
+// Re-draw the screen but keep the panel the user was working in at the same spot.
+async function rerenderKeep(sel) {
+  const before = $(sel)?.getBoundingClientRect().top;
+  await render();
+  const el = $(sel);
+  if (el && before != null) window.scrollBy(0, el.getBoundingClientRect().top - before);
+}
+
 // ---------------- events ----------------
 async function onSubmit(ev) {
   const form = ev.target.closest('form[data-form]');
@@ -807,6 +1006,13 @@ async function saveEconomy(form) {
 async function onChange(ev) {
   const t = ev.target;
   if (t.dataset.input === 'csearch') { prefs.set('csearch', t.value); render(); }
+  if (t.dataset.input === 'sound-volume' || t.dataset.input === 'sound-hum') {
+    const ss = soundSettings();
+    ss[t.dataset.input === 'sound-volume' ? 'volume' : 'humVolume'] = Number(t.value);
+    saveSoundSettings(ss);
+    if (t.dataset.input === 'sound-volume') play('confirm', { force: true });
+    rerenderKeep('#sounds');
+  }
   if (t.dataset.input === 'restore' && t.files[0]) {
     await guard(async () => {
       let payload;
@@ -898,6 +1104,18 @@ async function onClick(ev) {
         case 'recover-code': return recoverCode();
         case 'set-code': if (await setDirectorCode()) toast('DIRECTOR CODE SAVED.'); return render();
         case 'bench': return doBenchmark();
+        case 'copy-summary': return copyText(summaryText(await eventStats(s)));
+        case 'save-summary': {
+          const stamp = new Date().toISOString().slice(0, 10);
+          downloadFile(`ECT_${s.eventName.replace(/\W+/g, '')}_SUMMARY_${stamp}.txt`, summaryText(await eventStats(s)));
+          toast('SUMMARY SAVED TO DOWNLOADS.'); return undefined;
+        }
+        case 'sound-master': { const ss = soundSettings(); ss.on = !ss.on; saveSoundSettings(ss); if (ss.on) play('confirm'); return rerenderKeep('#sounds'); }
+        case 'sound-toggle': { const ss = soundSettings(); ss[id] = !ss[id]; saveSoundSettings(ss); return rerenderKeep('#sounds'); }
+        case 'sound-test': {
+          const name = { keys: 'key', buttons: 'button', boot: 'power', confirm: 'confirm', deny: 'deny' }[id];
+          play(name, { force: true }); return undefined;
+        }
         case 'copy-report': return copyText(reportText(id));
         case 'save-report': {
           const stamp = new Date().toISOString().replace(/[:]/g, '').replace(/\..+/, '').replace('T', '_');
