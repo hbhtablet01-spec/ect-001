@@ -23,7 +23,15 @@ const prefs = {
   set(k, v) { try { localStorage.setItem(`ect:${k}`, v); } catch { /* private mode */ } },
   del(k) { try { localStorage.removeItem(`ect:${k}`); } catch { /* ignore */ } },
 };
-const simple = () => prefs.get('layout', 'complex') === 'simple';
+// Access tiers. BASIC and COMPLEX are just layouts (no code). DEVELOPER needs the director code.
+const TIERS = { basic: 'BASIC', complex: 'COMPLEX', developer: 'DEVELOPER' };
+const tier = () => {
+  const v = prefs.get('layout', 'complex');
+  if (v === 'simple') return 'basic'; // older versions called it SIMPLE
+  return TIERS[v] ? v : 'complex';
+};
+const basic = () => tier() === 'basic';
+const dev = () => tier() === 'developer';
 
 let store;
 let draft = null; // generated mission waiting for approval
@@ -67,7 +75,7 @@ function look() {
 }
 const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}`; };
 
-// ---------------- defaults (set by the director in COMPLEX) ----------------
+// ---------------- defaults (set by the director in DEVELOPER mode) ----------------
 const FACTORY_LOOK = { color: 'green', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on' };
 function savedDefaults() {
   try {
@@ -249,27 +257,29 @@ const INFO = {
   owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
-  layout: ['LAYOUT', 'SIMPLE hides advanced controls so bureau staff can run the terminal safely. COMPLEX shows everything. Going from SIMPLE back to COMPLEX needs the director code.',
-    `<h3>BOTH LAYOUTS</h3><ul>
+  layout: ['ACCESS LEVEL', 'BASIC and COMPLEX are two layouts anyone can switch between: BASIC is mostly big buttons, COMPLEX adds more fields and options. DEVELOPER can change or erase records and needs the director code.',
+    `<h3>ALL LEVELS</h3><ul>
       <li>Register contractors, view service records, write officer notes</li>
       <li>Generate missions (any type) and start chain missions</li>
       <li>Assign missions and read the briefing</li>
       <li>Review: APPROVE, NEEDS REVISION, FAILED</li>
       <li>Pay rewards (MARK PAID)</li>
       <li>Training Simulation, display, sounds, reset to default, SAVE BACKUP, event summary, help</li></ul>
-    <h3>COMPLEX ONLY</h3><ul>
+    <h3>COMPLEX ADDS (NO CODE)</h3><ul>
       <li>Generator filters (category, difficulty, time)</li>
       <li>Write a mission by hand; withdraw missions from the board</li>
-      <li>Mark contractors inactive; delete contractors</li>
-      <li>Set the default look &amp; sound</li>
+      <li>Mark contractors inactive or active</li>
+      <li>CANCEL an assignment</li></ul>
+    <h3>DEVELOPER ADDS (DIRECTOR CODE)</h3><ul>
+      <li>Delete contractors</li>
       <li>Override active-mission and budget limits</li>
-      <li>CANCEL an assignment</li>
       <li>Reward corrections (REVERSE)</li>
       <li>Economy, ranks and limits setup</li>
+      <li>Set the default look &amp; sound</li>
       <li>Restore from backup, start new event, erase training data</li>
-      <li>Diagnostics and battery log; director code setup</li>
+      <li>Diagnostics and battery log; change the director code</li>
       <li>Where data is stored (Android and Apple)</li></ul>
-    <p class="muted">While COMPLEX is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`],
+    <p class="muted">While DEVELOPER is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`],
   environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The pink bar shows when you are in training.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
@@ -353,7 +363,7 @@ function ask(title, text, { secret = false } = {}) {
   });
 }
 
-// ---------------- director code (guards the COMPLEX layout) ----------------
+// ---------------- director code (guards DEVELOPER mode) ----------------
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 async function sha(text, salt) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${text}`))));
@@ -365,7 +375,7 @@ function makeRecoveryKey() {
 const codeRecord = () => { try { return JSON.parse(prefs.get('dcode', 'null')); } catch { return null; } };
 
 async function setDirectorCode() {
-  const code = await ask('SET DIRECTOR CODE', 'Choose a code of 4 to 8 digits. It is needed to leave the SIMPLE layout. Do not share it with staff.', { secret: true });
+  const code = await ask('SET DIRECTOR CODE', 'Choose a code of 4 to 8 digits. It is needed to enter DEVELOPER mode. Do not share it with staff.', { secret: true });
   if (code == null) return false;
   if (!/^\d{4,8}$/.test(code)) { toast('CODE MUST BE 4 TO 8 DIGITS.', true); return false; }
   const again = await ask('CONFIRM DIRECTOR CODE', 'Enter the same code again.', { secret: true });
@@ -374,42 +384,43 @@ async function setDirectorCode() {
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   const rsalt = hex(crypto.getRandomValues(new Uint8Array(16)));
   prefs.set('dcode', JSON.stringify({ salt, hash: await sha(code, salt), rsalt, rhash: await sha(key, rsalt) }));
-  showMessage('WRITE THIS RECOVERY KEY DOWN', `<p>If the director code is ever forgotten, this key unlocks the COMPLEX layout. It is shown <b>only once</b>.</p>
+  showMessage('WRITE THIS RECOVERY KEY DOWN', `<p>If the director code is ever forgotten, this key unlocks DEVELOPER mode. It is shown <b>only once</b>.</p>
     <p style="font-size:1.6rem;letter-spacing:.15em"><b>${key}</b></p><p class="caution">Keep it somewhere other than the tablet, e.g. your phone or wallet.</p>`);
   return true;
 }
 
-async function toSimple() {
-  if (!codeRecord()) {
-    toast('FIRST, SET A DIRECTOR CODE.');
-    if (!(await setDirectorCode())) return;
-  }
-  prefs.set('layout', 'simple');
-  toast('SIMPLE LAYOUT ACTIVE. READY FOR STAFF.');
+// BASIC and COMPLEX: free to switch, no code.
+function toLayout(t) {
+  prefs.set('layout', t);
+  toast(t === 'basic' ? 'BASIC LAYOUT ACTIVE.' : 'COMPLEX LAYOUT ACTIVE.');
   render();
 }
-async function toComplex() {
+// DEVELOPER: needs the director code (set one first if there is none yet).
+async function toDeveloper() {
   const rec = codeRecord();
-  if (rec) {
-    const code = await ask('DIRECTOR CODE REQUIRED', 'Enter the director code to show all controls.', { secret: true });
+  if (!rec) {
+    toast('FIRST, SET A DIRECTOR CODE.');
+    if (!(await setDirectorCode())) return;
+  } else {
+    const code = await ask('DIRECTOR CODE REQUIRED', 'Enter the director code to enter DEVELOPER mode.', { secret: true });
     if (code == null) return;
     if (await sha(code, rec.salt) !== rec.hash) { toast('ACCESS DENIED. INCORRECT CODE.', true); return; }
   }
-  prefs.set('layout', 'complex');
-  toast('COMPLEX LAYOUT ACTIVE. ALL CONTROLS SHOWN.');
+  prefs.set('layout', 'developer');
+  toast('DEVELOPER MODE ACTIVE. ALL CONTROLS UNLOCKED.');
   render();
 }
 async function recoverCode() {
   const rec = codeRecord();
-  if (!rec) { prefs.set('layout', 'complex'); return render(); }
+  if (!rec) { prefs.set('layout', 'developer'); return render(); }
   const key = await ask('RECOVERY KEY', 'Enter the recovery key that was shown when the director code was set (dashes optional).');
   if (key == null) return undefined;
   const norm = key.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const formatted = `${norm.slice(0, 4)}-${norm.slice(4, 8)}-${norm.slice(8)}`;
   if (await sha(formatted, rec.rsalt) !== rec.rhash) { toast('RECOVERY KEY NOT RECOGNIZED.', true); return undefined; }
   prefs.del('dcode');
-  prefs.set('layout', 'complex');
-  toast('UNLOCKED. DIRECTOR CODE CLEARED: SET A NEW ONE BEFORE USING SIMPLE AGAIN.');
+  prefs.set('layout', 'developer');
+  toast('UNLOCKED. DIRECTOR CODE CLEARED: SET A NEW ONE NOW (SETTINGS → ACCESS LEVEL).');
   return render();
 }
 
@@ -419,13 +430,13 @@ async function render() {
   const s = await store.settings();
   const training = store.env === 'training';
   const banners = [
-    simple() ? '' : '<div class="dev-bar">◆ DEVELOPER MODE — ALL CONTROLS UNLOCKED ◆</div>',
+    dev() ? '<div class="dev-bar">◆ DEVELOPER MODE — ALL CONTROLS UNLOCKED ◆</div>' : '',
     training ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : '',
   ].join('');
   $('#app').innerHTML = `
     ${banners ? `<div class="banners">${banners}</div>` : ''}
     <header class="top">
-      <div class="brand">ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}${simple() ? '<span class="layout-tag">STAFF</span>' : ''}</div>
+      <div class="brand">ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}</div>
       <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
     </header>
     <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}</nav>
@@ -442,8 +453,6 @@ async function home(view, s) {
   const active = assignments.filter((a) => a.status === 'assigned').length;
   const done = assignments.filter((a) => a.status === 'approved').length;
   const owed = ledgerList.filter((e) => e.physical && !e.paidAt && !e.reversed).length;
-  const lastBackup = s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER';
-  const stale = !s.lastBackupAt || Date.now() - new Date(s.lastBackupAt) > 2 * 3600e3;
   view.innerHTML = `
     <h1>&gt; COMMAND OVERVIEW${q('overview')}</h1>
     <div class="grid">
@@ -460,11 +469,18 @@ async function home(view, s) {
       <a class="btn" href="#/review">✓ REVIEW PROOF (${active})</a>
       <a class="btn" href="#/ledger">¤ PAY REWARDS (${owed})</a>
       <a class="btn" href="#/summary">▤ EVENT SUMMARY</a>
-    </div>
-    <div class="panel ${stale ? 'warn' : ''}">
+    </div>`;
+}
+
+// Last-backup status and the SAVE button (SETTINGS screen, every access level).
+function dataSafetyPanel(s) {
+  const lastBackup = s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER';
+  const stale = !s.lastBackupAt || Date.now() - new Date(s.lastBackupAt) > 2 * 3600e3;
+  return `<div class="panel ${stale ? 'warn' : ''}">
       <h2>DATA SAFETY${q('safety')}</h2>
       <p>LAST BACKUP: <b class="${stale ? 'caution' : ''}">${lastBackup}</b>${stale ? ' — BACKUP RECOMMENDED (EVERY 2 HOURS)' : ''}</p>
-      <button data-action="backup">⬇ SAVE BACKUP FILE NOW</button>
+      <p class="muted">A backup is a file saved to the tablet's Downloads folder. Copy it off the tablet too.</p>
+      <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE NOW</button>
     </div>`;
 }
 
@@ -517,8 +533,8 @@ async function contractor(view, s, id) {
       <h3>REWARDS</h3>
       ${Object.keys(mine).length ? `<ul>${Object.entries(mine).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="caution">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
       <a class="btn primary" href="#/assign/${encodeURIComponent(c.id)}">▸ ASSIGN MISSION</a>
-      ${simple() ? '' : `<button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>
-        <button class="danger" data-action="delete-contractor" data-id="${esc(c.id)}">DELETE CONTRACTOR…</button>`}
+      ${basic() ? '' : `<button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>`}
+      ${dev() ? `<button class="danger" data-action="delete-contractor" data-id="${esc(c.id)}">DELETE CONTRACTOR…</button>` : ''}
     </div>
     <form class="panel" data-form="contractor-notes" data-id="${esc(c.id)}">
       <label for="notes">OFFICER NOTES</label>
@@ -549,7 +565,7 @@ async function missions(view, s) {
   const list = (await store.all('missions')).filter((m) => m.status === 'available').reverse();
   const opt = (vals, sel) => vals.map((v) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v.toUpperCase())}</option>`).join('');
   const f = JSON.parse(prefs.get('genfilter', '{}'));
-  const easy = simple();
+  const easy = basic();
   view.innerHTML = `
     <h1>&gt; MISSION CONTROL${q('control')}</h1>
     ${fold('generator', true, `PROCEDURAL GENERATOR${q('generator')}`, `<form data-form="generate">
@@ -605,7 +621,7 @@ async function assign(view) {
       <label>MISSION</label>
       <select name="missionId" required><option value="">— SELECT —</option>
         ${ms.map((m) => `<option value="${esc(m.id)}" ${m.id === preMission ? 'selected' : ''}>${esc(m.id)} · ${esc(m.title)} · ${esc(m.difficulty.toUpperCase())}${m.reservedFor ? ` (FOR ${esc(m.reservedFor)})` : ''}</option>`).join('')}</select>
-      ${simple() ? '' : '<label><input type="checkbox" name="override"> OVERRIDE LIMITS (ACTIVE LIMIT / BUDGET)</label>'}
+      ${!dev() ? '' : '<label><input type="checkbox" name="override"> OVERRIDE LIMITS (ACTIVE LIMIT / BUDGET)</label>'}
       <button class="primary" type="submit">▸ CONFIRM ASSIGNMENT</button>
       ${!cs.length ? '<p class="caution">NO CONTRACTORS. <a href="#/contractors">REGISTER ONE FIRST.</a></p>' : ''}
       ${!ms.length ? '<p class="caution">NO MISSIONS ON BOARD. <a href="#/missions">GENERATE ONE FIRST.</a></p>' : ''}
@@ -639,7 +655,7 @@ async function review(view, s) {
         <button class="primary" data-action="review" data-decision="approve" data-id="${esc(a.id)}">✓ APPROVE</button>
         <button data-action="review" data-decision="revise" data-id="${esc(a.id)}">↺ NEEDS REVISION</button>
         <button class="warn" data-action="review" data-decision="fail" data-id="${esc(a.id)}">✕ FAILED</button>
-        ${simple() ? '' : `<button class="danger" data-action="review" data-decision="cancel" data-id="${esc(a.id)}">CANCEL</button>`}
+        ${basic() ? '' : `<button class="danger" data-action="review" data-decision="cancel" data-id="${esc(a.id)}">CANCEL</button>`}
       </div></div>`).join('') || '<p class="muted">NO ACTIVE ASSIGNMENTS AWAITING REVIEW.</p>'}`;
 }
 
@@ -661,7 +677,7 @@ async function ledger(view, s) {
       ${owed.map((e) => `<tr><td>${esc(name[e.contractorId] ?? e.contractorId)}</td><td><b>${e.amount} ${esc(currencyName(s.economy, e.currencyId))}</b></td><td>${esc(e.assignmentId)}</td>
         <td><button class="primary" data-action="paid" data-id="${esc(e.id)}">MARK PAID</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">NOTHING OWED.</td></tr>'}
       </table></div></div>
-    ${simple() ? '' : `<details class="panel"><summary><b>RECENT ENTRIES / CORRECTIONS</b>${q('corrections')}</summary>
+    ${!dev() ? '' : `<details class="panel"><summary><b>RECENT ENTRIES / CORRECTIONS</b>${q('corrections')}</summary>
       <div class="table-wrap"><table><tr><th>WHEN</th><th>CONTRACTOR</th><th>REWARD</th><th>STATE</th><th></th></tr>
       ${recent.map((e) => `<tr><td>${fmtTime(e.earnedAt)}</td><td>${esc(name[e.contractorId] ?? e.contractorId)}</td><td>${e.amount} ${esc(currencyName(s.economy, e.currencyId))}</td>
         <td>${e.reversed ? `REVERSED: ${esc(e.reversedReason)}` : e.physical ? (e.paidAt ? `PAID ${fmtTime(e.paidAt)}` : 'OWED') : 'RECORDED'}</td>
@@ -793,33 +809,30 @@ function diagnosticsPanel() {
 async function settings(view, s) {
   const e = s.economy;
   const training = store.env === 'training';
-  const easy = simple();
+  const t = tier();
   const environmentPanel = `<div class="panel ${training ? 'warn' : ''}"><h2>ENVIRONMENT${q('environment')}</h2>
       <p>NOW IN: <b>${training ? 'TRAINING SIMULATION' : 'LIVE EVENT'}</b>. The two have completely separate records.</p>
       <button class="${training ? 'primary' : 'warn'}" data-action="env" data-env="${training ? 'live' : 'training'}">${training ? 'RETURN TO LIVE' : 'ENTER TRAINING SIMULATION'}</button>
     </div>`;
-  const layoutPanel = `<div class="panel"><h2>LAYOUT: ${easy ? 'SIMPLE (STAFF)' : 'COMPLEX (DIRECTOR)'}${q('layout')}</h2>
-      ${easy
-        ? `<button data-action="to-complex">SWITCH TO COMPLEX…</button>
-           <button data-action="recover-code">FORGOT CODE? USE RECOVERY KEY</button>`
-        : `<p class="muted">SIMPLE hides: generator filters, hand-written missions, withdraw, limit overrides, cancel, reward corrections, rewards setup, restore, new event and diagnostics.</p>
-           <button class="primary" data-action="to-simple">SWITCH TO SIMPLE (STAFF)</button>
-           <button data-action="set-code">${codeRecord() ? 'CHANGE DIRECTOR CODE' : 'SET DIRECTOR CODE'}</button>`}
+  const tierBtn = (id) => `<button data-action="${id === 'developer' ? 'to-developer' : 'to-layout'}" data-id="${id}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id === 'developer' && t !== id ? ' 🔒' : ''}</button>`;
+  const layoutPanel = `<div class="panel"><h2>ACCESS LEVEL: ${TIERS[t]}${q('layout')}</h2>
+      <p class="muted">BASIC = big buttons. COMPLEX = more fields and options. DEVELOPER = record changes, setup and erasing (director code).</p>
+      <div>${Object.keys(TIERS).map(tierBtn).join('')}</div>
+      ${t === 'developer'
+        ? `<button data-action="set-code">${codeRecord() ? 'CHANGE DIRECTOR CODE' : 'SET DIRECTOR CODE'}</button>`
+        : (codeRecord() ? '<button data-action="recover-code">FORGOT CODE? USE RECOVERY KEY</button>' : '')}
     </div>`;
-  if (easy) {
+  const common = `${layoutPanel}${environmentPanel}${dataSafetyPanel(s)}${displayPanel()}${soundsPanel()}`;
+  if (t !== 'developer') {
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
-      ${layoutPanel}${environmentPanel}${displayPanel()}${soundsPanel()}
-      <div class="panel"><h2>BACKUP${q('backup')}</h2>
-        <p>LAST BACKUP: ${s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER'}. Saves a file to the tablet's Downloads folder.</p>
-        <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE</button>
-      </div>
+      ${common}
       <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
     return;
   }
   view.innerHTML = `
     <h1>&gt; SETTINGS${q('settings')}</h1>
-    ${layoutPanel}${environmentPanel}
+    ${common}
     <form class="panel" data-form="economy">
       <h2>ECONOMY${q('economy')}</h2>
       <p class="muted">Quick switch (changes which rewards are ON). Amounts and names stay as you set them below.</p>
@@ -844,10 +857,8 @@ async function settings(view, s) {
       <label>EVENT NAME</label><input name="eventName" value="${esc(s.eventName)}">
       <button class="primary" type="submit">SAVE SETTINGS</button>
     </form>
-    ${displayPanel()}${soundsPanel()}${defaultsPanel()}
-    <div class="panel"><h2>BACKUP AND RESTORE${q('backup')}</h2>
-      <p>LAST BACKUP: ${s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER'}. A backup is a file saved to the tablet's Downloads folder. Copy it off the tablet too.</p>
-      <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE</button>
+    ${defaultsPanel()}
+    <div class="panel"><h2>RESTORE FROM BACKUP${q('backup')}</h2>
       <label>RESTORE FROM A BACKUP FILE (REPLACES ${training ? 'TRAINING' : 'LIVE'} RECORDS)</label>
       <input type="file" accept=".json,application/json" data-input="restore">
       <div id="restore-preview"></div>
@@ -978,7 +989,7 @@ async function help(view) {
         <li><b>Chain mission</b> — a story in parts; finishing one part unlocks the next for that player.</li>
         <li><b>Owed</b> — earned but not yet physically handed over.</li>
         <li><b>Recorded only</b> — a reward like Merit that is tracked, not handed over.</li>
-        <li><b>Simple / Complex layout</b> — Simple shows only the everyday controls for staff; Complex shows everything and needs the director code to unlock.</li>
+        <li><b>Access level</b> — BASIC (big buttons) and COMPLEX (more fields) are free to switch. DEVELOPER can change or erase records and needs the director code.</li>
       </ul></div>`;
 }
 
@@ -1071,7 +1082,7 @@ async function onSubmit(ev) {
       return;
     }
     if (kind === 'generate') {
-      if (simple()) return doGenerate({});
+      if (basic()) return doGenerate({});
       prefs.set('genfilter', JSON.stringify(fd));
       return doGenerate(fd);
     }
@@ -1081,7 +1092,7 @@ async function onSubmit(ev) {
       return render();
     }
     if (kind === 'assign') {
-      const a = await store.assign(fd.missionId, fd.contractorId, { override: !simple() && !!fd.override });
+      const a = await store.assign(fd.missionId, fd.contractorId, { override: dev() && !!fd.override });
       const c = await store.get('contractors', a.contractorId);
       await render();
       $('#briefing').innerHTML = briefingHtml(a, c, (await store.settings()).economy);
@@ -1187,7 +1198,7 @@ async function onClick(ev) {
       const s = await store.settings();
       switch (action) {
         case 'backup': await downloadBackup(); return render();
-        case 'regen': return doGenerate(simple() ? {} : JSON.parse(prefs.get('genfilter', '{}')));
+        case 'regen': return doGenerate(basic() ? {} : JSON.parse(prefs.get('genfilter', '{}')));
         case 'discard-draft': draft = null; return render();
         case 'publish-draft': {
           const m = await store.createMission(draft);
@@ -1229,7 +1240,7 @@ async function onClick(ev) {
           if (!ok) return undefined;
           prefs.del('defaults'); toast('FACTORY DEFAULT RESTORED.'); return rerenderKeep('#defaults');
         }
-        case 'delete-contractor': if (!simple()) await deleteContractorFlow(id); return undefined;
+        case 'delete-contractor': if (dev()) await deleteContractorFlow(id); return undefined;
         case 'env': await switchEnv(b.dataset.env); location.hash = '#/home'; return render();
         case 'preset': s.economy = applyPreset(s.economy, id); await store.saveSettings(s); toast(`ECONOMY: ${PRESETS[id].label.toUpperCase()}`); return render();
         case 'add-currency': {
@@ -1245,8 +1256,8 @@ async function onClick(ev) {
         }
         case 'curve': prefs.set('curve', look().curve === 'on' ? 'off' : 'on'); applyLook(); return render();
         case 'bootpref': prefs.set('boot', prefs.get('boot', 'on') === 'on' ? 'off' : 'on'); return render();
-        case 'to-simple': return toSimple();
-        case 'to-complex': return toComplex();
+        case 'to-layout': return toLayout(id);
+        case 'to-developer': return toDeveloper();
         case 'recover-code': return recoverCode();
         case 'set-code': if (await setDirectorCode()) toast('DIRECTOR CODE SAVED.'); return render();
         case 'bench': return doBenchmark();

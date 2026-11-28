@@ -18,13 +18,13 @@ features for files opened that way, so always use the start script.
 
 | Tab | What you do there |
 |---|---|
-| COMMAND | Overview: missions on the board, active, completed, rewards owed, last backup |
+| COMMAND | Overview: missions on the board, active, completed, rewards owed |
 | CONTRACTORS | Register a player by callsign (gets an ID like CTR-0001), see their service record and rank |
 | MISSIONS | Generate a mission, regenerate, publish. Write one by hand. Start a 3-part chain mission |
 | ASSIGN | Pick player + mission, confirm, read them the briefing |
 | REVIEW | Check their deliverable against the list: Approve, Needs revision, Failed, Cancel |
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
-| SETTINGS | Layout (Simple/Complex), training mode, economy, ranks, limits, display, backup/restore, new event, diagnostics |
+| SETTINGS | Access level (Basic/Complex/Developer), training mode, data safety (backup), display, sounds; in Developer: economy, ranks, limits, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 
 Every section heading has a **?** button that pops up a one-line explanation.
@@ -46,13 +46,13 @@ Under SETTINGS → SOUNDS:
 - **Startup:** the app opens on a "PLEASE STAND BY" test card, then types out the startup text. Tap to skip.
 - **Event summary:** COMMAND → EVENT SUMMARY shows registrations, completions, success rate, average time, rewards and the most active contractors. It can be copied or saved as a text file.
 
-### Simple and Complex layouts
-- **Simple (staff):** hides the generator filters, hand-written missions, withdraw, limit overrides, cancel, reward corrections, rewards setup, restore, new event and diagnostics.
-- **Complex (director):** shows everything.
-- Leaving Simple needs the **director code**, set the first time you switch. A one-time **recovery key** is shown when the code is set. Write it down off the tablet.
+### Access levels: Basic, Complex, Developer
+- **Basic:** big buttons, the everyday jobs only. No code.
+- **Complex:** adds generator filters, hand-written missions, withdraw, mark inactive and cancel. No code: switch freely between Basic and Complex.
+- **Developer:** adds deleting contractors, limit overrides, reward corrections, economy/ranks/limits setup, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **director code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
 
 ### Diagnostics
-SETTINGS → DIAGNOSTICS (Complex layout only):
+SETTINGS → DIAGNOSTICS (Developer only):
 - **Run test:** about 20 seconds. Measures graphics frame rate at each scanline level, generator, database and screen-drawing speed, plus device info. **COPY REPORT** puts the results on the clipboard to send to the developer.
 - **Battery log:** reads the battery every 5 minutes while the terminal stays open (it keeps the screen on), then estimates full-battery runtime.
 

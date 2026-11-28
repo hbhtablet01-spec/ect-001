@@ -36,9 +36,9 @@ h1 { font-size: 1.3rem; } h2 { font-size: 1.15rem; } h3 { font-size: 1rem; }
 #crt .roll {
   bottom: auto; height: 22vh;
   background: linear-gradient(to bottom, transparent, var(--glow) 50%, transparent);
-  opacity: .18; animation: crt-roll 8s linear infinite; will-change: transform;
+  opacity: .3; animation: crt-roll 8s linear infinite; will-change: transform;
 }
-:root[data-scan="heavy"] #crt .roll { opacity: .32; }
+:root[data-scan="heavy"] #crt .roll { opacity: .4; }
 :root[data-theme="day"] #crt .roll { display: none; }
 @keyframes crt-roll { from { transform: translateY(-25vh); } to { transform: translateY(105vh); } }
 
@@ -71,7 +71,6 @@ header.top {
 header.top .brand { font-weight: bold; letter-spacing: .1em; }
 .env { padding: 4px 10px; border: 2px solid var(--phosphor); font-weight: bold; }
 .env.training { background: var(--caution); color: #000; border-color: var(--caution); text-shadow: none; }
-.layout-tag { font-size: .8rem; border: 1px solid var(--green); padding: 2px 6px; margin-left: 8px; }
 .sim-bar { background: var(--caution); color: #000; text-align: center; font-weight: bold; padding: 6px; letter-spacing: .15em; text-shadow: none; }
 .dev-bar { background: #C8102E; color: #fff; text-align: center; font-weight: bold; padding: 6px; letter-spacing: .15em; text-shadow: none; }
 :root[data-theme="day"] .dev-bar { background: #A00020; }

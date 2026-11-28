@@ -4,6 +4,22 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-8 (2026-11-28)
+
+**Changed**
+- **Three access levels: BASIC, COMPLEX and DEVELOPER** (SETTINGS → ACCESS LEVEL).
+  - BASIC (was "Simple") and COMPLEX are just layouts. Switch between them freely, no code.
+  - DEVELOPER is the only level that needs the director code. It holds everything that changes or erases records: delete contractor, limit overrides, reward corrections, economy setup, defaults, restore, new event, diagnostics, data locations.
+  - The existing director code and recovery key keep working.
+  - The red DEVELOPER MODE banner now shows only in DEVELOPER.
+- **DATA SAFETY moved** from the COMMAND screen to SETTINGS, at every access level.
+- **Light scanlines** now show the slow rolling band clearly, like Heavy does.
+
+**Removed**
+- The "STAFF" tag at the top of the screen.
+
+---
+
 ## 1.0.0-dev-7 (2026-11-28)
 
 **New**
