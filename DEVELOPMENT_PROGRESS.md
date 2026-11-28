@@ -33,6 +33,18 @@
 - Browser reports Chrome 127 (old: update Chrome and Android System WebView from the Play Store). Viewport 689x1030
   portrait, DPR 1.16. Storage persistent = YES.
 
+## 1.0.0-dev-6 (2026-11-27)
+- Delete contractor (Complex): confirm popup; store.deleteContractor cancels active assignments, withdraws reserved
+  chain parts, keeps history and ledger under the bare ID. New unit test; **33/33 tests pass** (Node now available).
+- Sound "crunch": WaveShaper (tanh drive + bit-depth quantize, no oversampling) → highpass → peaking 1.8 kHz → lowpass.
+  Slider 0–100, default 65.
+- Default look & sound: director saves current as default (localStorage `ect:defaults`); reset in both layouts;
+  factory restore.
+- Stand-by card ~3.5 s. CHANGELOG.md added for the GitHub page.
+- Verified in a desktop preview: delete (cancel + confirm), defaults save/reset, crunch slider, version label, 375 px
+  phone layout renders (cramped but usable). e2e (Playwright) not run: it needs Playwright installed and updating for
+  the stand-by screen.
+
 ## 1.0.0-dev-5 (2026-11-27)
 - Scanlines default LIGHT (existing tablet setting kept).
 - Missions screen: generator / chains / write-by-hand / board are fold-out panels with arrows; open state remembered.

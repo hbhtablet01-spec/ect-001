@@ -178,3 +178,24 @@ test('stress: 500 contractors and 2000 assignments', async () => {
   assert.equal((await store.all('assignments')).length, 2000);
   console.log(`  stress time: ${Date.now() - t0} ms`);
 });
+
+test('deleting a contractor removes their record, cancels active work, keeps history and owed rewards', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'gone', notes: 'private note' });
+  const keep = await store.registerContractor({ callsign: 'stays' });
+  const m1 = await store.createMission(gen(11));
+  const m2 = await store.createMission(gen(12));
+  const done1 = await store.assign(m1.id, c.id);
+  await store.review(done1.id, 'approve');
+  const active = await store.assign(m2.id, c.id);
+  await store.assign(m2.id, keep.id);
+  const r = await store.deleteContractor(c.id);
+  assert.equal(r.canceled, 1);
+  assert.equal(await store.get('contractors', c.id), undefined);
+  assert.ok(await store.get('contractors', keep.id));
+  const as = await store.all('assignments');
+  assert.equal(as.find((a) => a.id === active.id).status, 'cancelled');
+  assert.equal(as.find((a) => a.id === done1.id).status, 'approved');
+  assert.ok((await store.all('ledger')).some((e) => e.contractorId === c.id), 'ledger entries kept');
+  await assert.rejects(store.deleteContractor(c.id), /NOT FOUND/);
+});

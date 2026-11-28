@@ -1,0 +1,4 @@
+# Store text files with LF line endings everywhere; images are binary.
+* text=auto eol=lf
+*.png binary
+*.zip binary

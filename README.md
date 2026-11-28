@@ -1,6 +1,8 @@
 # Enclave Command Terminal (ECT-001)
 
 An offline mission hub for the Enclave bureau at REV (Dec 14–15, 2026).
+
+**What's new:** see [CHANGELOG.md](CHANGELOG.md).
 It runs in a web browser, installs like an app, and then works with **no internet**.
 
 ## Try it on your PC

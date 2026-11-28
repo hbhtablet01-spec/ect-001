@@ -10,7 +10,7 @@ import {
   batterySummary, formatBatteryLog,
 } from './diagnostics.js';
 import {
-  SOUND_LIST, soundSettings, saveSoundSettings, play, unlockAudioOnFirstGesture,
+  SOUND_LIST, SOUND_DEFAULTS, soundSettings, saveSoundSettings, play, unlockAudioOnFirstGesture,
 } from './sound.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -66,6 +66,29 @@ function look() {
   };
 }
 const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}`; };
+
+// ---------------- defaults (set by the director in COMPLEX) ----------------
+const FACTORY_LOOK = { color: 'green', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on' };
+function savedDefaults() {
+  try {
+    const d = JSON.parse(prefs.get('defaults', 'null'));
+    if (d?.look && d?.sound) return { ...d, custom: true };
+  } catch { /* fall through */ }
+  return { look: FACTORY_LOOK, sound: SOUND_DEFAULTS, custom: false };
+}
+function currentLookPrefs() {
+  const l = look();
+  return { color: l.color, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on') };
+}
+function describeDefaults(d) {
+  const s = d.sound;
+  return `${PALETTES[d.look.color]?.label ?? d.look.color} text · ${d.look.theme === 'day' ? 'daylight' : 'night'} mode · scanlines ${String(d.look.scanlines).toUpperCase()} · curve ${String(d.look.curve).toUpperCase()} · startup text ${String(d.look.boot).toUpperCase()} · sounds ${s.on ? `ON ${s.volume}%, crunch ${s.crunch}%` : 'OFF'}${s.hum ? `, hum ${s.humVolume}%` : ''}`;
+}
+function applyDefaults(d = savedDefaults()) {
+  for (const [k, v] of Object.entries(d.look)) prefs.set(k, v);
+  saveSoundSettings({ ...SOUND_DEFAULTS, ...d.sound });
+  applyLook();
+}
 
 function applyLook(override = {}) {
   const l = { ...look(), ...override };
@@ -132,7 +155,7 @@ async function bootSequence() {
   document.body.appendChild(card);
   card.addEventListener('click', () => { skip = true; });
   play('power');
-  for (let i = 0; i < 18 && !skip; i += 1) await wait(100);
+  for (let i = 0; i < 35 && !skip; i += 1) await wait(100); // ~3.5 s
   card.remove();
 
   // 2) Startup text, typed out a character at a time.
@@ -233,11 +256,12 @@ const INFO = {
       <li>Assign missions and read the briefing</li>
       <li>Review: APPROVE, NEEDS REVISION, FAILED</li>
       <li>Pay rewards (MARK PAID)</li>
-      <li>Training Simulation, display, sounds, SAVE BACKUP, event summary, help</li></ul>
+      <li>Training Simulation, display, sounds, reset to default, SAVE BACKUP, event summary, help</li></ul>
     <h3>COMPLEX ONLY</h3><ul>
       <li>Generator filters (category, difficulty, time)</li>
       <li>Write a mission by hand; withdraw missions from the board</li>
-      <li>Mark contractors inactive</li>
+      <li>Mark contractors inactive; delete contractors</li>
+      <li>Set the default look &amp; sound</li>
       <li>Override active-mission and budget limits</li>
       <li>CANCEL an assignment</li>
       <li>Reward corrections (REVERSE)</li>
@@ -251,6 +275,7 @@ const INFO = {
   display: ['DISPLAY', 'Text color, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
   newevent: ['START NEW EVENT', 'Clears players, assignments and rewards for a fresh event, after saving a backup. Settings and the mission board are kept.'],
+  defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
   sounds: ['SOUNDS', 'Terminal sound effects. Turn everything on or off, set the volume, and switch each kind of sound on or off. TEST plays a sample. Saved on this tablet only.'],
   summary: ['EVENT SUMMARY', 'Totals for the current event: who took part, how many missions were finished, rewards handed out, and the most active contractors. COPY SUMMARY gives you plain text to share.'],
   diagnostics: ['DIAGNOSTICS', 'Tests this tablet\'s speed and graphics automatically and builds a report you can copy and send to the developer. The battery log measures drain while the terminal sits open, so you don\'t have to watch it.'],
@@ -272,6 +297,39 @@ function showMessage(title, html) {
 }
 // Third entry (optional) is trusted, fixed HTML written in this file, for lists.
 function showInfo(key) { const [title, text, html = ''] = INFO[key]; showMessage(title, `<p>${esc(text)}</p>${html}`); }
+
+// Yes/no warning box. Resolves true only if the confirm button is pressed.
+function confirmBox(title, html, confirmLabel) {
+  return new Promise((resolve) => {
+    const m = openModal(`<h2 class="danger">${esc(title)}</h2>${html}
+      <button class="danger" data-yes>${esc(confirmLabel)}</button><button class="primary" data-close>CANCEL</button>`);
+    play('deny');
+    m.addEventListener('click', (e) => {
+      if (e.target.closest('[data-yes]')) { closeModal(); resolve(true); } else if (e.target === m || e.target.closest('[data-close]')) { closeModal(); resolve(false); }
+    });
+  });
+}
+
+async function deleteContractorFlow(id) {
+  const c = await store.get('contractors', id);
+  if (!c) return;
+  const [as, ls] = await Promise.all([store.all('assignments'), store.all('ledger')]);
+  const active = as.filter((a) => a.contractorId === id && a.status === 'assigned').length;
+  const owed = ls.filter((e) => e.contractorId === id && e.physical && !e.paidAt && !e.reversed).length;
+  const ok = await confirmBox(`DELETE ${c.callsign}?`, `
+    <p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p>
+    <ul>
+      <li>${esc(c.callsign)}'s record (callsign, affiliation and officer notes) is erased permanently.</li>
+      ${active ? `<li>${active} active assignment${active > 1 ? 's' : ''} will be canceled.</li>` : ''}
+      <li>Completed missions and rewards stay in the event totals, listed only as <b>${esc(c.id)}</b>.</li>
+      ${owed ? `<li class="caution">${owed} reward${owed > 1 ? 's are' : ' is'} still OWED and will stay on the REWARDS screen under ${esc(c.id)}.</li>` : ''}
+      <li>Older backup files still contain the record. Delete those separately if needed.</li>
+    </ul>`, 'DELETE PERMANENTLY');
+  if (!ok) { toast('DELETION CANCELED. NOTHING CHANGED.'); return; }
+  await store.deleteContractor(id);
+  toast(`CONTRACTOR ${id} DELETED.`);
+  location.hash = '#/contractors';
+}
 
 function ask(title, text, { secret = false } = {}) {
   return new Promise((resolve) => {
@@ -452,7 +510,8 @@ async function contractor(view, s, id) {
       <h3>REWARDS</h3>
       ${Object.keys(mine).length ? `<ul>${Object.entries(mine).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="caution">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
       <a class="btn primary" href="#/assign/${encodeURIComponent(c.id)}">▸ ASSIGN MISSION</a>
-      ${simple() ? '' : `<button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>`}
+      ${simple() ? '' : `<button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>
+        <button class="danger" data-action="delete-contractor" data-id="${esc(c.id)}">DELETE CONTRACTOR…</button>`}
     </div>
     <form class="panel" data-form="contractor-notes" data-id="${esc(c.id)}">
       <label for="notes">OFFICER NOTES</label>
@@ -613,6 +672,21 @@ function displayPanel() {
       <button data-action="scanlines">SCANLINES: ${l.scan.toUpperCase()}</button>
       <button data-action="curve">CURVED SCREEN: ${l.curve.toUpperCase()}</button>
       <button data-action="bootpref">STARTUP TEXT: ${prefs.get('boot', 'on').toUpperCase()}</button>
+      <label>RESET</label>
+      <button class="warn" data-action="defaults-apply">↺ RESET DISPLAY &amp; SOUNDS TO DEFAULT</button>
+    </div>`;
+}
+
+function defaultsPanel() {
+  const d = savedDefaults();
+  return `<div class="panel" id="defaults"><h2>DEFAULT LOOK &amp; SOUND${q('defaults')}</h2>
+      <p>CURRENT DEFAULT${d.custom ? ' (SET BY DIRECTOR)' : ' (FACTORY)'}:</p>
+      <p class="muted">${esc(describeDefaults(d))}</p>
+      <p>NOW SHOWING:</p>
+      <p class="muted">${esc(describeDefaults({ look: currentLookPrefs(), sound: soundSettings() }))}</p>
+      <button class="primary" data-action="defaults-save">SAVE CURRENT AS DEFAULT</button>
+      <button data-action="defaults-apply">↺ RESET TO DEFAULT NOW</button>
+      ${d.custom ? '<button class="warn" data-action="defaults-factory">RESTORE FACTORY DEFAULT</button>' : ''}
     </div>`;
 }
 
@@ -628,6 +702,9 @@ function soundsPanel() {
           <td style="white-space:nowrap"><button data-action="sound-toggle" data-id="${id}" class="${s[id] ? 'selected' : ''}">${s[id] ? 'ON' : 'OFF'}</button>
             ${id === 'hum' ? '' : `<button data-action="sound-test" data-id="${id}">▶ TEST</button>`}</td></tr>`).join('')}
       </table></div>
+      <label for="snd-crunch">CRUNCH / DISTORTION: ${s.crunch}%</label>
+      <input id="snd-crunch" type="range" min="0" max="100" step="5" value="${s.crunch}" data-input="sound-crunch">
+      <p class="muted">0% is clean. Higher sounds like a small, gritty terminal speaker.</p>
       <label for="snd-hum">HUM VOLUME: ${s.humVolume}%</label>
       <input id="snd-hum" type="range" min="0" max="100" step="5" value="${s.humVolume}" data-input="sound-hum">
       <p class="muted">Sounds are made by the terminal itself (no recordings). The tablet's own volume buttons also apply. Sound starts after the first tap on the screen.</p>
@@ -710,7 +787,7 @@ async function settings(view, s) {
       <label>EVENT NAME</label><input name="eventName" value="${esc(s.eventName)}">
       <button class="primary" type="submit">SAVE SETTINGS</button>
     </form>
-    ${displayPanel()}${soundsPanel()}
+    ${displayPanel()}${soundsPanel()}${defaultsPanel()}
     <div class="panel"><h2>BACKUP AND RESTORE${q('backup')}</h2>
       <p>LAST BACKUP: ${s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER'}. A backup is a file saved to the tablet's Downloads folder. Copy it off the tablet too.</p>
       <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE</button>
@@ -1006,11 +1083,12 @@ async function saveEconomy(form) {
 async function onChange(ev) {
   const t = ev.target;
   if (t.dataset.input === 'csearch') { prefs.set('csearch', t.value); render(); }
-  if (t.dataset.input === 'sound-volume' || t.dataset.input === 'sound-hum') {
+  const soundKey = { 'sound-volume': 'volume', 'sound-hum': 'humVolume', 'sound-crunch': 'crunch' }[t.dataset.input];
+  if (soundKey) {
     const ss = soundSettings();
-    ss[t.dataset.input === 'sound-volume' ? 'volume' : 'humVolume'] = Number(t.value);
+    ss[soundKey] = Number(t.value);
     saveSoundSettings(ss);
-    if (t.dataset.input === 'sound-volume') play('confirm', { force: true });
+    if (soundKey !== 'humVolume') play('confirm', { force: true });
     rerenderKeep('#sounds');
   }
   if (t.dataset.input === 'restore' && t.files[0]) {
@@ -1084,6 +1162,16 @@ async function onClick(ev) {
           await store.updateContractor(id, { status: c.status === 'active' ? 'inactive' : 'active' });
           return render();
         }
+        case 'defaults-save':
+          prefs.set('defaults', JSON.stringify({ look: currentLookPrefs(), sound: soundSettings() }));
+          toast('CURRENT LOOK AND SOUND SAVED AS THE DEFAULT.'); return rerenderKeep('#defaults');
+        case 'defaults-apply': applyDefaults(); toast('DISPLAY AND SOUNDS RESET TO DEFAULT.'); return render();
+        case 'defaults-factory': {
+          const ok = await confirmBox('RESTORE FACTORY DEFAULT?', '<p>Your saved default is replaced by the original factory look and sound. Current screen settings are not changed until you press RESET TO DEFAULT NOW.</p>', 'RESTORE FACTORY DEFAULT');
+          if (!ok) return undefined;
+          prefs.del('defaults'); toast('FACTORY DEFAULT RESTORED.'); return rerenderKeep('#defaults');
+        }
+        case 'delete-contractor': if (!simple()) await deleteContractorFlow(id); return undefined;
         case 'env': await switchEnv(b.dataset.env); location.hash = '#/home'; return render();
         case 'preset': s.economy = applyPreset(s.economy, id); await store.saveSettings(s); toast(`ECONOMY: ${PRESETS[id].label.toUpperCase()}`); return render();
         case 'add-currency': {

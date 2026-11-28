@@ -11,18 +11,46 @@ export const SOUND_LIST = [
   ['hum', 'BACKGROUND HUM', 'A low, steady CRT hum while the terminal is open. Uses a little more battery.'],
 ];
 
-const DEFAULTS = { on: true, volume: 60, keys: true, buttons: true, boot: true, confirm: true, deny: true, hum: false, humVolume: 30 };
+export const SOUND_DEFAULTS = { on: true, volume: 60, crunch: 65, keys: true, buttons: true, boot: true, confirm: true, deny: true, hum: false, humVolume: 30 };
+const DEFAULTS = SOUND_DEFAULTS;
 
 export function soundSettings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEFAULTS }; }
 }
 export function saveSoundSettings(s) {
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* full */ }
+  applyCrunch();
   syncHum();
+}
+
+// Crunch 0 = clean; 100 = heavily clipped, bit-crushed sound through a tiny tinny speaker,
+// like a Pip-Boy or terminal speaker.
+function crunchCurve(crunch) {
+  const n = 4096;
+  const curve = new Float32Array(n);
+  const drive = 1 + (crunch / 100) * 9;
+  const bits = 9 - Math.round((crunch / 100) * 5); // 9 bits (clean) down to 4 bits (crushed)
+  const steps = 2 ** (bits - 1);
+  for (let i = 0; i < n; i += 1) {
+    const x = (i * 2) / n - 1;
+    const y = Math.tanh(drive * x) / Math.tanh(drive);
+    curve[i] = Math.round(y * steps) / steps;
+  }
+  return curve;
+}
+function applyCrunch() {
+  if (!fx) return;
+  const c = soundSettings().crunch / 100;
+  fx.shaper.curve = crunchCurve(c * 100);
+  fx.hp.frequency.value = 80 + c * 420; // thin out the bass
+  fx.mid.gain.value = c * 7; // nasal "small speaker" bump
+  fx.lp.frequency.value = 12000 - c * 8000; // roll off the highs
+  fx.out.gain.value = 1 - c * 0.45; // clipping makes things louder; compensate
 }
 
 let ctx = null;
 let master = null;
+let fx = null; // the "crunch" chain: drive -> bit-crush/clip -> small-speaker filters
 let noiseBuf = null;
 let humNodes = null;
 
@@ -32,7 +60,19 @@ function audio() {
     if (!AC) return null;
     ctx = new AC();
     master = ctx.createGain();
-    master.connect(ctx.destination);
+    fx = {
+      shaper: ctx.createWaveShaper(),
+      hp: ctx.createBiquadFilter(),
+      mid: ctx.createBiquadFilter(),
+      lp: ctx.createBiquadFilter(),
+      out: ctx.createGain(),
+    };
+    fx.shaper.oversample = 'none'; // aliasing on purpose: it adds grit
+    fx.hp.type = 'highpass';
+    fx.mid.type = 'peaking'; fx.mid.frequency.value = 1800; fx.mid.Q.value = 0.9;
+    fx.lp.type = 'lowpass';
+    master.connect(fx.shaper).connect(fx.hp).connect(fx.mid).connect(fx.lp).connect(fx.out).connect(ctx.destination);
+    applyCrunch();
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i += 1) d[i] = Math.random() * 2 - 1;

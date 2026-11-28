@@ -5,7 +5,7 @@ import { defaultEconomy, rewardFor, budgetProblems, validateEconomy } from './ec
 import { chainStepMission, validateMission } from './generator.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-5';
+export const APP_VERSION = '1.0.0-dev-6';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -127,6 +127,38 @@ export class Store {
     this._log(tx, 'contractor-edit', { id });
     await done(tx);
     return c;
+  }
+
+  /**
+   * Permanently deletes a contractor's record (callsign, affiliation, notes).
+   * In the same transaction: their active assignments are canceled and chain parts reserved for them are withdrawn.
+   * Completed history and ledger entries stay (under the bare ID, with no callsign) so event totals and owed
+   * rewards remain correct.
+   */
+  async deleteContractor(id) {
+    const tx = this.db.transaction(['contractors', 'assignments', 'missions', 'log'], 'readwrite');
+    const c = await req(tx.objectStore('contractors').get(id));
+    if (!c) { tx.abort(); throw new Error('CONTRACTOR NOT FOUND'); }
+    const now = new Date().toISOString();
+    const theirs = await req(tx.objectStore('assignments').index('byContractor').getAll(id));
+    let canceled = 0;
+    for (const a of theirs) {
+      if (a.status !== 'assigned') continue;
+      a.status = 'cancelled';
+      a.reviewedAt = now;
+      a.history.push({ at: now, status: 'cancelled', note: 'contractor deleted' });
+      tx.objectStore('assignments').put(a);
+      canceled += 1;
+    }
+    const missions = await req(tx.objectStore('missions').getAll());
+    let withdrawn = 0;
+    for (const m of missions) {
+      if (m.reservedFor === id && m.status === 'available') { m.status = 'withdrawn'; tx.objectStore('missions').put(m); withdrawn += 1; }
+    }
+    tx.objectStore('contractors').delete(id);
+    this._log(tx, 'contractor-delete', { id, canceled, withdrawn });
+    await done(tx);
+    return { canceled, withdrawn };
   }
 
   // ---------- missions (the library / board) ----------
