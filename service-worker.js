@@ -1,11 +1,11 @@
 // Offline support: keeps a copy of every app file on the tablet so the
 // app opens with no internet. Bump VERSION whenever app files change so
 // tablets pick up the update the next time they're online.
-const VERSION = 'ect-v1.0.0-dev-8'; // keep equal to APP_VERSION in src/store.js
+const VERSION = 'ect-v1.0.0-dev-9'; // keep equal to APP_VERSION in src/store.js
 const FILES = [
   './', './index.html', './manifest.webmanifest', './styles/terminal.css',
   './src/app.js', './src/store.js', './src/generator.js', './src/economy.js', './src/content.js', './src/rng.js',
-  './src/diagnostics.js', './src/sound.js',
+  './src/diagnostics.js', './src/sound.js', './src/fieldmap.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
 ];
 

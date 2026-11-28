@@ -212,3 +212,20 @@ input[type=range] { padding: 0; min-height: 40px; accent-color: var(--phosphor);
   :root[data-curve="on"] #crt .glass { border-radius: 32px / 28px; }
   :root[data-curve="on"] #app { padding: 10px 12px 0; }
 }
+
+/* Solid padlock on the DEVELOPER button: drawn in the current text color. */
+svg.lock { width: .9em; height: 1em; vertical-align: -.1em; margin-left: 4px; }
+
+/* Reward sheet under each mission. */
+details.sheet summary { cursor: pointer; list-style: none; }
+details.sheet summary::before { content: '▸ '; }
+details.sheet[open] summary::before { content: '▾ '; }
+
+/* Field map: scroll/drag inside a framed window. */
+.map-tools { align-items: center; }
+.map-wrap {
+  max-height: 72vh; overflow: auto; border: 1px solid var(--phosphor);
+  background: var(--bg); touch-action: none; cursor: grab;
+}
+.map-wrap:active { cursor: grabbing; }
+.map-wrap canvas { display: block; max-width: none; height: auto; }

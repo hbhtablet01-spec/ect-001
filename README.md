@@ -24,7 +24,8 @@ features for files opened that way, so always use the start script.
 | ASSIGN | Pick player + mission, confirm, read them the briefing |
 | REVIEW | Check their deliverable against the list: Approve, Needs revision, Failed, Cancel |
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
-| SETTINGS | Access level (Basic/Complex/Developer), training mode, data safety (backup), display, sounds; in Developer: economy, ranks, limits, restore, new event, diagnostics |
+| MAP | Ballahack field map in the terminal's colors, stored for offline use |
+| SETTINGS | Access mode (Base/Developer), training mode, data safety (backup), display, sounds; in Developer: economy, ranks, limits, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 
 Every section heading has a **?** button that pops up a one-line explanation.
@@ -46,10 +47,16 @@ Under SETTINGS → SOUNDS:
 - **Startup:** the app opens on a "PLEASE STAND BY" test card, then types out the startup text. Tap to skip.
 - **Event summary:** COMMAND → EVENT SUMMARY shows registrations, completions, success rate, average time, rewards and the most active contractors. It can be copied or saved as a text file.
 
-### Access levels: Basic, Complex, Developer
-- **Basic:** big buttons, the everyday jobs only. No code.
-- **Complex:** adds generator filters, hand-written missions, withdraw, mark inactive and cancel. No code: switch freely between Basic and Complex.
-- **Developer:** adds deleting contractors, limit overrides, reward corrections, economy/ranks/limits setup, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **director code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
+### Access modes: Base and Developer
+- **Base:** everything needed to run the bureau, including generator filters, hand-written missions, withdraw, mark inactive, cancel, and deleting a contractor made by mistake. No code.
+- **Developer:** adds limit overrides, reward corrections, economy/ranks/limits and scored-reward setup, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **director code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
+
+### Always-finishable missions and scored rewards
+- Missions that depend on the field (event caps, game items, a trade partner, active trading, posted notices) show **DEPENDS ON** and an **IF NOT POSSIBLE** task the player can always do instead, for the same reward. The generator refuses any such mission without one. Tick **ALWAYS FINISHABLE ONLY** to skip them.
+- **Scored rewards** (on by default): Merit = difficulty + risk + strategic value + initiative, each 0–2 (total 0–2 → 1, 3–4 → 2, 5–6 → 3, 7–8 → 5). Credits (Requisition Chits) by benefit: minor 1, useful 2, major 3, critical 5. Each mission shows its reward sheet. Hand-written missions and other reward types use the per-difficulty table.
+
+### Field map
+MAP tab: press **GET MAP** once while on Wi-Fi. It downloads Ballahack Airsoft's field map from their website, stores it on the tablet only (not in the app files or backups), and redraws it in the terminal's colors. Zoom with − / + and drag to move.
 
 ### Diagnostics
 SETTINGS → DIAGNOSTICS (Developer only):

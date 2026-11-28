@@ -1,8 +1,9 @@
 // Screens and buttons. Everything that saves data goes through store.js.
 import { Store, APP_VERSION } from './store.js';
 import { generateMission, chainStepMission, CHAINS } from './generator.js';
-import { CATEGORIES, DIFFICULTIES } from './content.js';
+import { CATEGORIES, DIFFICULTIES, NEEDS } from './content.js';
 import {
+  scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
   PRESETS, applyPreset, addCurrency, formatReward, balances, rankFor, currencyName, totalsPromised, rewardFor,
 } from './economy.js';
 import {
@@ -12,6 +13,9 @@ import {
 import {
   SOUND_LIST, SOUND_DEFAULTS, soundSettings, saveSoundSettings, play, unlockAudioOnFirstGesture,
 } from './sound.js';
+import {
+  loadMap, saveMap, removeMap, downloadBallahackMap, drawThemedMap, BALLAHACK_MAP_PAGE,
+} from './fieldmap.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,15 +27,13 @@ const prefs = {
   set(k, v) { try { localStorage.setItem(`ect:${k}`, v); } catch { /* private mode */ } },
   del(k) { try { localStorage.removeItem(`ect:${k}`); } catch { /* ignore */ } },
 };
-// Access tiers. BASIC and COMPLEX are just layouts (no code). DEVELOPER needs the director code.
-const TIERS = { basic: 'BASIC', complex: 'COMPLEX', developer: 'DEVELOPER' };
-const tier = () => {
-  const v = prefs.get('layout', 'complex');
-  if (v === 'simple') return 'basic'; // older versions called it SIMPLE
-  return TIERS[v] ? v : 'complex';
-};
-const basic = () => tier() === 'basic';
+// Access modes. BASE needs no code. DEVELOPER needs the director code.
+// (Older versions stored 'simple', 'basic' or 'complex': all of those are BASE now.)
+const TIERS = { base: 'BASE', developer: 'DEVELOPER' };
+const tier = () => (prefs.get('layout', 'base') === 'developer' ? 'developer' : 'base');
 const dev = () => tier() === 'developer';
+// Solid padlock drawn in the current text color, so it follows the display palette.
+const LOCK_ICON = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path fill="currentColor" d="M3 8V5.5a5 5 0 0 1 10 0V8h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h1Zm2.5 0h5V5.5a2.5 2.5 0 0 0-5 0V8Z"/></svg>';
 
 let store;
 let draft = null; // generated mission waiting for approval
@@ -232,7 +234,7 @@ function route() {
 }
 const NAV = [
   ['home', 'COMMAND'], ['contractors', 'CONTRACTORS'], ['missions', 'MISSIONS'],
-  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['settings', 'SETTINGS'], ['help', 'HELP'],
+  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['settings', 'SETTINGS'], ['help', 'HELP'],
 ];
 
 // ---------------- pop-ups ----------------
@@ -246,7 +248,7 @@ const INFO = {
   record: ['SERVICE RECORD', "One player's file: rank, rewards earned and owed, officer notes and mission history."],
   history: ['ASSIGNMENT HISTORY', 'Every mission this player has been given and how it ended.'],
   control: ['MISSION CONTROL', 'Where missions are made: generate one automatically, start a story chain, or write your own.'],
-  generator: ['PROCEDURAL GENERATOR', 'Builds a new mission from the terminal\'s mission library. Nothing goes on the board until you press PUBLISH. Don\'t like it? Press REGENERATE.'],
+  generator: ['PROCEDURAL GENERATOR', 'Builds a new mission from the terminal\'s mission library. Nothing goes on the board until you press PUBLISH. Don\'t like it? Press REGENERATE. Missions that depend on caps, items or trading always come with an IF NOT POSSIBLE task the player can do instead. Tick ALWAYS FINISHABLE ONLY to skip them.'],
   chains: ['CHAIN MISSIONS', "Multi-part story missions. Starting one posts part 1. When a player's part is approved, the next part unlocks just for that player."],
   manual: ['WRITE A MISSION BY HAND', 'Write your own mission. It goes straight onto the board when you press PUBLISH.'],
   board: ['MISSION BOARD', 'Missions posted and waiting for a player. ASSIGN hands one out.'],
@@ -257,21 +259,19 @@ const INFO = {
   owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
-  layout: ['ACCESS LEVEL', 'BASIC and COMPLEX are two layouts anyone can switch between: BASIC is mostly big buttons, COMPLEX adds more fields and options. DEVELOPER can change or erase records and needs the director code.',
-    `<h3>ALL LEVELS</h3><ul>
+  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. DEVELOPER can change setup or erase records and needs the director code.',
+    `<h3>BASE MODE</h3><ul>
       <li>Register contractors, view service records, write officer notes</li>
       <li>Generate missions (any type) and start chain missions</li>
       <li>Assign missions and read the briefing</li>
       <li>Review: APPROVE, NEEDS REVISION, FAILED</li>
       <li>Pay rewards (MARK PAID)</li>
-      <li>Training Simulation, display, sounds, reset to default, SAVE BACKUP, event summary, help</li></ul>
-    <h3>COMPLEX ADDS (NO CODE)</h3><ul>
-      <li>Generator filters (category, difficulty, time)</li>
+      <li>Generator filters (category, difficulty, time, always finishable)</li>
       <li>Write a mission by hand; withdraw missions from the board</li>
-      <li>Mark contractors inactive or active</li>
-      <li>CANCEL an assignment</li></ul>
+      <li>Mark contractors inactive or active; delete a contractor made by mistake</li>
+      <li>CANCEL an assignment</li>
+      <li>Field map, Training Simulation, display, sounds, reset to default, SAVE BACKUP, event summary, help</li></ul>
     <h3>DEVELOPER ADDS (DIRECTOR CODE)</h3><ul>
-      <li>Delete contractors</li>
       <li>Override active-mission and budget limits</li>
       <li>Reward corrections (REVERSE)</li>
       <li>Economy, ranks and limits setup</li>
@@ -282,6 +282,8 @@ const INFO = {
     <p class="muted">While DEVELOPER is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`],
   environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The pink bar shows when you are in training.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
+  scoring: ['SCORED REWARDS', 'Each generated mission has a reward sheet. Merit is worked out from four scores of 0 to 2 (difficulty, risk, strategic value, initiative). Credits depend on how much the mission benefits the Enclave: minor 1, useful 2, major 3, critical 5. The reward is locked in when the mission is assigned.'],
+  map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
   ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
   display: ['DISPLAY', 'Text color, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
@@ -389,10 +391,10 @@ async function setDirectorCode() {
   return true;
 }
 
-// BASIC and COMPLEX: free to switch, no code.
-function toLayout(t) {
-  prefs.set('layout', t);
-  toast(t === 'basic' ? 'BASIC LAYOUT ACTIVE.' : 'COMPLEX LAYOUT ACTIVE.');
+// BASE: no code needed.
+function toBase() {
+  prefs.set('layout', 'base');
+  toast('BASE MODE ACTIVE.');
   render();
 }
 // DEVELOPER: needs the director code (set one first if there is none yet).
@@ -420,7 +422,7 @@ async function recoverCode() {
   if (await sha(formatted, rec.rsalt) !== rec.rhash) { toast('RECOVERY KEY NOT RECOGNIZED.', true); return undefined; }
   prefs.del('dcode');
   prefs.set('layout', 'developer');
-  toast('UNLOCKED. DIRECTOR CODE CLEARED: SET A NEW ONE NOW (SETTINGS → ACCESS LEVEL).');
+  toast('UNLOCKED. DIRECTOR CODE CLEARED: SET A NEW ONE NOW (SETTINGS → ACCESS MODE).');
   return render();
 }
 
@@ -442,7 +444,7 @@ async function render() {
     <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, settings, help, summary };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, settings, help, summary };
   await (screens[name] || home)(view, s, arg);
 }
 
@@ -533,8 +535,8 @@ async function contractor(view, s, id) {
       <h3>REWARDS</h3>
       ${Object.keys(mine).length ? `<ul>${Object.entries(mine).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="caution">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
       <a class="btn primary" href="#/assign/${encodeURIComponent(c.id)}">▸ ASSIGN MISSION</a>
-      ${basic() ? '' : `<button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>`}
-      ${dev() ? `<button class="danger" data-action="delete-contractor" data-id="${esc(c.id)}">DELETE CONTRACTOR…</button>` : ''}
+      <button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>
+      <button class="danger" data-action="delete-contractor" data-id="${esc(c.id)}">DELETE CONTRACTOR…</button>
     </div>
     <form class="panel" data-form="contractor-notes" data-id="${esc(c.id)}">
       <label for="notes">OFFICER NOTES</label>
@@ -556,24 +558,43 @@ function missionCard(m, economy, extra = '') {
     <p><b>OBJECTIVE:</b> ${esc(m.objective)}</p>
     <p><b>DELIVERABLE:</b> ${esc(m.deliverable)}</p>
     <p><b>VERIFICATION:</b></p><ul class="check">${m.verification.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
-    <p><b>ENCLAVE BENEFIT:</b> ${esc(m.benefit)}</p>
-    <p><b>REWARD (CURRENT SETTINGS):</b> ${esc(formatReward(economy, rewardFor(economy, m.difficulty)))}</p>
+    ${fallbackHtml(m)}
+    <p><b>ENCLAVE BENEFIT:</b> ${esc(m.benefit)}${m.tier ? ` <span class="tag">${esc(m.tier.toUpperCase())}</span>` : ''}</p>
+    <p><b>REWARD (CURRENT SETTINGS):</b> ${esc(formatReward(economy, rewardFor(economy, m.difficulty, m)))}</p>
+    ${rewardSheetHtml(m, economy)}
     ${extra}</div>`;
+}
+
+// "Always finishable": what the mission depends on, and what to accept instead.
+function fallbackHtml(m) {
+  if (!m.needs?.length) return '<p class="muted">✓ ALWAYS FINISHABLE: needs nothing from the field.</p>';
+  return `<p><b>DEPENDS ON:</b> ${m.needs.map((n) => `<span class="tag caution">${esc(NEEDS[n] ?? n)}</span>`).join('')}</p>
+    <p><b>IF NOT POSSIBLE:</b> ${esc(m.fallback)} <span class="muted">(Accept this instead, for the same reward.)</span></p>`;
+}
+
+// How the Merit and Credits were worked out (scored rewards).
+function rewardSheetHtml(m, economy) {
+  const sheet = scoringOn(economy) ? scoreMission(m) : null;
+  if (!sheet) return '';
+  const meritName = currencyName(economy, economy.scoring?.meritId ?? 'merit').toUpperCase();
+  const creditName = currencyName(economy, economy.scoring?.creditsId ?? 'chits').toUpperCase();
+  return `<details class="sheet"><summary class="muted">REWARD SHEET: SCORE ${sheet.total}/8 → ${sheet.merit} ${esc(meritName)} · ${esc(sheet.tier.toUpperCase())} BENEFIT → ${sheet.credits} ${esc(creditName)}</summary>
+    <p class="muted">${SCORE_PARTS.map(([k, label]) => `${label} ${sheet.parts[k]}`).join(' · ')}</p></details>`;
 }
 
 async function missions(view, s) {
   const list = (await store.all('missions')).filter((m) => m.status === 'available').reverse();
   const opt = (vals, sel) => vals.map((v) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v.toUpperCase())}</option>`).join('');
   const f = JSON.parse(prefs.get('genfilter', '{}'));
-  const easy = basic();
   view.innerHTML = `
     <h1>&gt; MISSION CONTROL${q('control')}</h1>
     ${fold('generator', true, `PROCEDURAL GENERATOR${q('generator')}`, `<form data-form="generate">
-      ${easy ? '' : `<div class="grid">
+      <div class="grid">
         <div><label>CATEGORY</label><select name="category"><option value="">ANY</option>${opt(CATEGORIES, f.category)}</select></div>
         <div><label>DIFFICULTY</label><select name="difficulty"><option value="">ANY</option>${opt(DIFFICULTIES, f.difficulty)}</select></div>
         <div><label>MAX MINUTES</label><select name="maxMinutes"><option value="">ANY</option>${[10, 15, 20, 30].map((n) => `<option ${String(n) === String(f.maxMinutes) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      </div>`}
+      </div>
+      <label><input type="checkbox" name="selfContained" ${f.selfContained ? 'checked' : ''}> ALWAYS FINISHABLE ONLY (NOTHING THAT NEEDS CAPS, ITEMS OR TRADING)</label>
       <button class="primary" type="submit">⚙ GENERATE</button>
     </form>`)}
     <div id="draft">${draft ? missionCard(draft, s.economy, `
@@ -583,7 +604,7 @@ async function missions(view, s) {
     ${fold('chains', false, `START A CHAIN MISSION${q('chains')}`, `
       <p class="muted">Publishes part 1. Each approved part unlocks the next part for that same contractor.</p>
       ${CHAINS.map((c) => `<button data-action="start-chain" data-id="${esc(c.id)}">${esc(c.title)} (${c.steps.length} PARTS)</button>`).join('')}`)}
-    ${easy ? '' : fold('manual', false, `WRITE A MISSION BY HAND${q('manual')}`, `
+    ${fold('manual', false, `WRITE A MISSION BY HAND${q('manual')}`, `
       <form data-form="manual">
         <label>TITLE</label><input name="title" required>
         <div class="grid">
@@ -599,7 +620,7 @@ async function missions(view, s) {
       </form>`)}
     ${fold('board', true, `MISSION BOARD (${list.length})${q('board')}`,
     list.map((m) => missionCard(m, s.economy, `<a class="btn" href="#/assign//${encodeURIComponent(m.id)}">▸ ASSIGN</a>
-      ${easy ? '' : `<button class="warn" data-action="withdraw" data-id="${esc(m.id)}">WITHDRAW</button>`}`)).join('') || '<p class="muted">BOARD EMPTY. GENERATE OR WRITE A MISSION.</p>')}`;
+      <button class="warn" data-action="withdraw" data-id="${esc(m.id)}">WITHDRAW</button>`)).join('') || '<p class="muted">BOARD EMPTY. GENERATE OR WRITE A MISSION.</p>')}`;
 }
 
 // A fold-out panel with a drop-down arrow. Open/closed is remembered on this tablet.
@@ -648,6 +669,7 @@ async function review(view, s) {
       <div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(a.id)} · ${esc(name[a.contractorId] ?? a.contractorId)}</span></div>
       <p><b>DELIVERABLE:</b> ${esc(a.snapshot.deliverable)}</p>
       <p><b>CHECK:</b></p><ul class="check">${a.snapshot.verification.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
+      ${a.snapshot.fallback ? `<p><b>OR ACCEPT INSTEAD:</b> ${esc(a.snapshot.fallback)}</p>` : ''}
       <p><b>REWARD ON APPROVAL:</b> ${esc(formatReward(s.economy, a.reward))}</p>
       ${a.lastNote ? `<p class="caution">LAST NOTE: ${esc(a.lastNote)}</p>` : ''}
       <input data-note="${esc(a.id)}" placeholder="NOTE (OPTIONAL)">
@@ -655,7 +677,7 @@ async function review(view, s) {
         <button class="primary" data-action="review" data-decision="approve" data-id="${esc(a.id)}">✓ APPROVE</button>
         <button data-action="review" data-decision="revise" data-id="${esc(a.id)}">↺ NEEDS REVISION</button>
         <button class="warn" data-action="review" data-decision="fail" data-id="${esc(a.id)}">✕ FAILED</button>
-        ${basic() ? '' : `<button class="danger" data-action="review" data-decision="cancel" data-id="${esc(a.id)}">CANCEL</button>`}
+        <button class="danger" data-action="review" data-decision="cancel" data-id="${esc(a.id)}">CANCEL</button>
       </div></div>`).join('') || '<p class="muted">NO ACTIVE ASSIGNMENTS AWAITING REVIEW.</p>'}`;
 }
 
@@ -683,6 +705,52 @@ async function ledger(view, s) {
         <td>${e.reversed ? `REVERSED: ${esc(e.reversedReason)}` : e.physical ? (e.paidAt ? `PAID ${fmtTime(e.paidAt)}` : 'OWED') : 'RECORDED'}</td>
         <td>${e.reversed ? '' : `<button class="warn" data-action="reverse" data-id="${esc(e.id)}">REVERSE</button>`}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">NO ENTRIES.</td></tr>'}
       </table></div></details>`}`;
+}
+
+// ---------------- field map ----------------
+let mapZoom = 1;
+async function fieldMap(view) {
+  const saved = await loadMap().catch(() => null);
+  view.innerHTML = `
+    <h1>&gt; FIELD MAP${q('map')}</h1>
+    ${saved ? `<div class="panel map-panel">
+        <div class="row map-tools">
+          <button data-action="map-zoom" data-id="-1" aria-label="Zoom out">−</button>
+          <button data-action="map-zoom" data-id="0">FIT</button>
+          <button data-action="map-zoom" data-id="1" aria-label="Zoom in">+</button>
+          <span class="muted">ZOOM ${Math.round(mapZoom * 100)}%</span>
+        </div>
+        <div class="map-wrap" id="map-wrap"><canvas id="map-canvas" style="width:${mapZoom * 100}%"></canvas></div>
+        <p class="muted">MAP: BALLAHACK AIRSOFT (${esc(saved.source)}). Saved on this tablet ${fmtTime(saved.savedAt)}. Grid squares are A–J across, 1–16 down.</p>
+      </div>` : `<div class="panel">
+        <p>NO MAP STORED ON THIS TABLET YET.</p>
+        <p class="muted">Connect to Wi-Fi, then press GET MAP. It downloads Ballahack Airsoft's field map from their website once and keeps it for offline use.</p>
+      </div>`}
+    <div class="panel"><h2>MAP FILE</h2>
+      <button class="primary" data-action="map-download">⬇ ${saved ? 'RE-DOWNLOAD' : 'GET'} MAP FROM BALLAHACK (NEEDS WI-FI)</button>
+      <label>OR LOAD A MAP IMAGE FROM THIS TABLET</label>
+      <input type="file" accept="image/*" data-input="mapfile">
+      ${saved ? '<button class="warn" data-action="map-remove">REMOVE MAP FROM THIS TABLET</button>' : ''}
+      <p class="muted">Source: ${esc(BALLAHACK_MAP_PAGE)}. The map is stored only on this tablet and is not part of backups.</p>
+    </div>`;
+  if (saved) {
+    await drawThemedMap($('#map-canvas'), saved.blob);
+    enableMapDrag($('#map-wrap'));
+  }
+}
+
+// Drag with a mouse or finger to move around a zoomed map.
+function enableMapDrag(wrap) {
+  let start = null;
+  wrap.addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; wrap.setPointerCapture(e.pointerId); });
+  wrap.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    wrap.scrollLeft = start.l - (e.clientX - start.x);
+    wrap.scrollTop = start.t - (e.clientY - start.y);
+  });
+  const stop = () => { start = null; };
+  wrap.addEventListener('pointerup', stop);
+  wrap.addEventListener('pointercancel', stop);
 }
 
 function displayPanel() {
@@ -814,9 +882,9 @@ async function settings(view, s) {
       <p>NOW IN: <b>${training ? 'TRAINING SIMULATION' : 'LIVE EVENT'}</b>. The two have completely separate records.</p>
       <button class="${training ? 'primary' : 'warn'}" data-action="env" data-env="${training ? 'live' : 'training'}">${training ? 'RETURN TO LIVE' : 'ENTER TRAINING SIMULATION'}</button>
     </div>`;
-  const tierBtn = (id) => `<button data-action="${id === 'developer' ? 'to-developer' : 'to-layout'}" data-id="${id}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id === 'developer' && t !== id ? ' 🔒' : ''}</button>`;
-  const layoutPanel = `<div class="panel"><h2>ACCESS LEVEL: ${TIERS[t]}${q('layout')}</h2>
-      <p class="muted">BASIC = big buttons. COMPLEX = more fields and options. DEVELOPER = record changes, setup and erasing (director code).</p>
+  const tierBtn = (id) => `<button data-action="${id === 'developer' ? 'to-developer' : 'to-base'}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id === 'developer' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
+  const layoutPanel = `<div class="panel"><h2>ACCESS MODE: ${TIERS[t]}${q('layout')}</h2>
+      <p class="muted">BASE = everyday running, no code. DEVELOPER = setup, record corrections and erasing (director code).</p>
       <div>${Object.keys(TIERS).map(tierBtn).join('')}</div>
       ${t === 'developer'
         ? `<button data-action="set-code">${codeRecord() ? 'CHANGE DIRECTOR CODE' : 'SET DIRECTOR CODE'}</button>`
@@ -847,6 +915,14 @@ async function settings(view, s) {
           <td><input class="num" type="number" min="0" step="1" name="budget-${i}" value="${e.budget?.[c.id] ?? ''}" placeholder="NONE"></td></tr>`).join('')}
       </table></div>
       <div class="row"><input class="grow" name="newCurrency" placeholder="NEW REWARD TYPE, E.G. ENCLAVE PATCH"><button type="button" data-action="add-currency">+ ADD</button></div>
+      <h3>SCORED REWARDS${q('scoring')}</h3>
+      <label><input type="checkbox" name="scoringOn" ${scoringOn(e) ? 'checked' : ''}> MERIT AND CREDITS COME FROM EACH MISSION'S REWARD SHEET</label>
+      <div class="grid">
+        <div><label>MERIT REWARD TYPE</label><select name="meritId">${e.currencies.map((c) => `<option value="${esc(c.id)}" ${c.id === (e.scoring?.meritId ?? 'merit') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+        <div><label>CREDITS REWARD TYPE</label><select name="creditsId">${e.currencies.map((c) => `<option value="${esc(c.id)}" ${c.id === (e.scoring?.creditsId ?? 'chits') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+      </div>
+      <p class="muted">MERIT: difficulty + risk + strategic value + initiative (0–2 each). Total ${MERIT_TABLE.map(([min, m], i) => `${min}${MERIT_TABLE[i + 1] ? `–${MERIT_TABLE[i + 1][0] - 1}` : '+'} → ${m}`).join(', ')}.
+        CREDITS: ${Object.entries(BENEFIT_TIERS).map(([k, v]) => `${k} ${v}`).join(', ')}. Hand-written missions and other reward types use the table above.</p>
       <h3>RANKS${q('ranks')}</h3>
       <label><input type="checkbox" name="ranksOn" ${e.ranks.enabled ? 'checked' : ''}> RANKS ON, BASED ON
         <select name="rankCurrency" style="width:auto">${e.currencies.map((c) => `<option value="${esc(c.id)}" ${c.id === e.ranks.currencyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
@@ -989,7 +1065,7 @@ async function help(view) {
         <li><b>Chain mission</b> — a story in parts; finishing one part unlocks the next for that player.</li>
         <li><b>Owed</b> — earned but not yet physically handed over.</li>
         <li><b>Recorded only</b> — a reward like Merit that is tracked, not handed over.</li>
-        <li><b>Access level</b> — BASIC (big buttons) and COMPLEX (more fields) are free to switch. DEVELOPER can change or erase records and needs the director code.</li>
+        <li><b>Access mode</b> — BASE is the everyday mode, no code. DEVELOPER can change setup or erase records and needs the director code.</li>
       </ul></div>`;
 }
 
@@ -1082,7 +1158,6 @@ async function onSubmit(ev) {
       return;
     }
     if (kind === 'generate') {
-      if (basic()) return doGenerate({});
       prefs.set('genfilter', JSON.stringify(fd));
       return doGenerate(fd);
     }
@@ -1110,6 +1185,7 @@ async function doGenerate(fd) {
     category: fd.category || undefined,
     difficulty: fd.difficulty || undefined,
     maxMinutes: fd.maxMinutes ? Number(fd.maxMinutes) : undefined,
+    selfContained: !!fd.selfContained,
     recentTemplateIds: s.recentTemplateIds,
   });
   if (r.error) { toast(r.error, true); return; }
@@ -1130,6 +1206,7 @@ async function saveEconomy(form) {
     const b = String(fd.get(`budget-${i}`) ?? '').trim();
     e.budget[c.id] = b === '' ? null : Number(b);
   });
+  e.scoring = { enabled: fd.get('scoringOn') === 'on', meritId: fd.get('meritId'), creditsId: fd.get('creditsId') };
   e.ranks.enabled = fd.get('ranksOn') === 'on';
   e.ranks.currencyId = fd.get('rankCurrency');
   e.ranks.levels = String(fd.get('ranks')).split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -1159,6 +1236,16 @@ async function onChange(ev) {
     saveSoundSettings(ss);
     if (soundKey !== 'humVolume') play('confirm', { force: true });
     rerenderKeep('#sounds');
+  }
+  if (t.dataset.input === 'mapfile' && t.files[0]) {
+    await guard(async () => {
+      const f = t.files[0];
+      if (!f.type.startsWith('image/')) throw new Error('THAT FILE IS NOT AN IMAGE.');
+      await saveMap(f, `file: ${f.name}`);
+      toast('MAP SAVED ON THIS TABLET.');
+      await render();
+    });
+    return;
   }
   if (t.dataset.input === 'restore' && t.files[0]) {
     await guard(async () => {
@@ -1198,7 +1285,7 @@ async function onClick(ev) {
       const s = await store.settings();
       switch (action) {
         case 'backup': await downloadBackup(); return render();
-        case 'regen': return doGenerate(basic() ? {} : JSON.parse(prefs.get('genfilter', '{}')));
+        case 'regen': return doGenerate(JSON.parse(prefs.get('genfilter', '{}')));
         case 'discard-draft': draft = null; return render();
         case 'publish-draft': {
           const m = await store.createMission(draft);
@@ -1240,7 +1327,7 @@ async function onClick(ev) {
           if (!ok) return undefined;
           prefs.del('defaults'); toast('FACTORY DEFAULT RESTORED.'); return rerenderKeep('#defaults');
         }
-        case 'delete-contractor': if (dev()) await deleteContractorFlow(id); return undefined;
+        case 'delete-contractor': await deleteContractorFlow(id); return undefined;
         case 'env': await switchEnv(b.dataset.env); location.hash = '#/home'; return render();
         case 'preset': s.economy = applyPreset(s.economy, id); await store.saveSettings(s); toast(`ECONOMY: ${PRESETS[id].label.toUpperCase()}`); return render();
         case 'add-currency': {
@@ -1256,11 +1343,37 @@ async function onClick(ev) {
         }
         case 'curve': prefs.set('curve', look().curve === 'on' ? 'off' : 'on'); applyLook(); return render();
         case 'bootpref': prefs.set('boot', prefs.get('boot', 'on') === 'on' ? 'off' : 'on'); return render();
-        case 'to-layout': return toLayout(id);
+        case 'to-base': return toBase();
         case 'to-developer': return toDeveloper();
         case 'recover-code': return recoverCode();
         case 'set-code': if (await setDirectorCode()) toast('DIRECTOR CODE SAVED.'); return render();
         case 'bench': return doBenchmark();
+        case 'map-download':
+          toast('DOWNLOADING MAP…');
+          await downloadBallahackMap().catch((err) => { throw new Error(`COULD NOT GET THE MAP. CHECK WI-FI. (${err.message})`); });
+          toast('MAP SAVED ON THIS TABLET. IT NOW WORKS OFFLINE.');
+          return render();
+        case 'map-remove':
+          if (!(await confirmBox('REMOVE MAP?', '<p>The map is deleted from this tablet. You can download it again while online.</p>', 'REMOVE MAP'))) return undefined;
+          await removeMap();
+          toast('MAP REMOVED.');
+          return render();
+        case 'map-zoom': {
+          const steps = [0.5, 0.75, 1, 1.5, 2, 3, 4];
+          const i = steps.indexOf(mapZoom);
+          const d = Number(id);
+          const old = mapZoom;
+          mapZoom = d === 0 ? 1 : steps[Math.max(0, Math.min(steps.length - 1, (i < 0 ? 2 : i) + d))];
+          // Resize in place (no redraw) and keep the same spot in the middle of the view.
+          const wrap = $('#map-wrap');
+          const cx = (wrap.scrollLeft + wrap.clientWidth / 2) / old;
+          const cy = (wrap.scrollTop + wrap.clientHeight / 2) / old;
+          $('#map-canvas').style.width = `${mapZoom * 100}%`;
+          wrap.scrollLeft = cx * mapZoom - wrap.clientWidth / 2;
+          wrap.scrollTop = cy * mapZoom - wrap.clientHeight / 2;
+          $('.map-tools .muted').textContent = `ZOOM ${Math.round(mapZoom * 100)}%`;
+          return undefined;
+        }
         case 'copy-summary': return copyText(summaryText(await eventStats(s)));
         case 'save-summary': {
           const stamp = new Date().toISOString().slice(0, 10);

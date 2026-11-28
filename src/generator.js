@@ -21,11 +21,13 @@ export function validateMission(m) {
   for (const field of ['title', 'objective', 'deliverable', 'benefit']) {
     if (!m[field] || !String(m[field]).trim()) problems.push(`missing ${field}`);
   }
-  const all = [m.title, m.objective, m.deliverable, m.benefit, ...(m.verification || [])].join(' ');
+  const all = [m.title, m.objective, m.deliverable, m.benefit, m.fallback, ...(m.verification || [])].join(' ');
   if (/\{\w+\}/.test(all)) problems.push('unfilled placeholder');
   if (!DIFFICULTIES.includes(m.difficulty)) problems.push('bad difficulty');
   if (!(m.minutes > 0)) problems.push('bad duration');
   if (!m.verification || m.verification.length === 0) problems.push('no verification checklist');
+  // Always finishable: anything that depends on the field needs a fallback.
+  if (m.needs?.length && !String(m.fallback || '').trim()) problems.push('depends on the field but has no fallback');
   return problems;
 }
 
@@ -50,6 +52,9 @@ export function buildFromTemplate(template, { seed, difficulty } = {}) {
     deliverable: fill(template.deliverable, template.slots, rng, chosen),
     verification: template.verification.map((v) => fill(v, template.slots, rng, chosen)),
     benefit: fill(template.benefit, template.slots, rng, chosen),
+    ...(template.needs?.length ? { needs: [...template.needs] } : {}),
+    ...(template.fallback ? { fallback: fill(template.fallback, template.slots, rng, chosen) } : {}),
+    ...(template.score ? { score: { ...template.score }, tier: template.tier } : {}),
     generation: { seed: s, generatorVersion: GENERATOR_VERSION, slots: chosen },
   };
   return mission;
@@ -57,7 +62,8 @@ export function buildFromTemplate(template, { seed, difficulty } = {}) {
 
 /**
  * Generate a mission proposal.
- * options: { seed, category, difficulty, maxMinutes, recentTemplateIds, templates }
+ * options: { seed, category, difficulty, maxMinutes, selfContained, recentTemplateIds, templates }
+ * selfContained: only templates that never depend on the field (no `needs`).
  * Returns { mission } or { error } — never loops forever.
  */
 export function generateMission(options = {}) {
@@ -70,6 +76,7 @@ export function generateMission(options = {}) {
   if (options.category) candidates = candidates.filter((t) => t.category === options.category);
   if (options.difficulty) candidates = candidates.filter((t) => t.difficulties.includes(options.difficulty));
   if (options.maxMinutes) candidates = candidates.filter((t) => t.minutes[0] <= options.maxMinutes);
+  if (options.selfContained) candidates = candidates.filter((t) => !t.needs?.length);
 
   if (candidates.length === 0) {
     return { error: 'NO MATCHING DIRECTIVES. Loosen the category, difficulty or time filter.' };

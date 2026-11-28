@@ -4,6 +4,21 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-9 (2026-11-28)
+
+**New**
+- **Enclave CDC directives:** 11 new mission types and 3 new chains, themed on the Bureau's twisted "disease control" work. Highlights: public-health levy (caps), specimen intake (game items), market surveillance, outbreak zone survey (field map), pathology reports, miracle-cure ads. The library is now 25 missions and 6 chains.
+- **Always finishable:** any mission that depends on the field (caps, game items, a trade partner, trading, posted notices) shows **DEPENDS ON** plus an **IF NOT POSSIBLE** task the player can always do instead, for the same reward. REVIEW shows it as "OR ACCEPT INSTEAD". The generator refuses such a mission without one. New generator option: **ALWAYS FINISHABLE ONLY**.
+- **Scored rewards:** Merit comes from each mission's reward sheet (difficulty + risk + strategic value + initiative, 0–2 each). Credits (Requisition Chits) come from its benefit to the Enclave: minor 1, useful 2, major 3, critical 5. Each mission card shows the sheet. Developer → ECONOMY can switch it off or pick which reward types it uses.
+- **MAP tab:** Ballahack Airsoft's field map, redrawn in the terminal's colors and screen effects. GET MAP downloads it once over Wi-Fi and keeps it on the tablet for offline use. Zoom with − / + and drag to move.
+
+**Changed**
+- **Two access modes: BASE and DEVELOPER.** BASE replaces Basic and Complex and includes all the old Complex controls. Only DEVELOPER needs the director code.
+- **Delete contractor** now works in BASE, for contractors made by mistake. It still shows the "cannot be undone" warning.
+- The DEVELOPER button's lock is now a solid icon in the display's text color.
+
+---
+
 ## 1.0.0-dev-8 (2026-11-28)
 
 **Changed**

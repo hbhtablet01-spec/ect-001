@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultEconomy, applyPreset, rewardFor, balances, rankFor, budgetProblems, validateEconomy, addCurrency } from '../src/economy.js';
+import { scoreMission, meritForTotal, defaultEconomy, applyPreset, rewardFor, balances, rankFor, budgetProblems, validateEconomy, addCurrency } from '../src/economy.js';
 
 test('default economy is valid', () => assert.deepEqual(validateEconomy(defaultEconomy()), []));
 
@@ -51,4 +51,34 @@ test('budget limit is enforced', () => {
 test('bad amounts are rejected', () => {
   const e = defaultEconomy(); e.currencies[0].amounts.easy = -1;
   assert.ok(validateEconomy(e).length > 0);
+});
+
+test('merit table follows the scoring sheet', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map(meritForTotal), [1, 1, 1, 2, 2, 3, 3, 5, 5]);
+});
+
+test('scored mission: merit from the sheet, credits from the benefit tier', () => {
+  const m = { difficulty: 'hard', score: { risk: 1, value: 2, initiative: 1 }, tier: 'major' };
+  const sheet = scoreMission(m);
+  assert.equal(sheet.total, 6);
+  assert.equal(sheet.merit, 3);
+  assert.equal(sheet.credits, 3);
+  const r = rewardFor(defaultEconomy(), 'hard', m);
+  assert.equal(r.merit, 3);
+  assert.equal(r.chits, 3);
+  assert.equal(r.caps, 1, 'caps still use the difficulty table');
+});
+
+test('scoring off, or no sheet, falls back to the difficulty table', () => {
+  const e = defaultEconomy();
+  const m = { difficulty: 'easy', score: { risk: 2, value: 2, initiative: 2 }, tier: 'critical' };
+  assert.equal(rewardFor({ ...e, scoring: { enabled: false } }, 'easy', m).chits, 1);
+  assert.equal(rewardFor(e, 'easy', { difficulty: 'easy' }).chits, 1);
+  assert.equal(scoreMission({ difficulty: 'easy' }), null);
+});
+
+test('scored rewards respect switched-off currencies', () => {
+  const m = { difficulty: 'standard', score: { risk: 0, value: 0, initiative: 0 }, tier: 'useful' };
+  const r = rewardFor(applyPreset(defaultEconomy(), 'rank'), 'standard', m);
+  assert.deepEqual(Object.keys(r), ['merit']);
 });

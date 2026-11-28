@@ -33,7 +33,46 @@ export function defaultEconomy() {
     // Optional cap on how much of each physical currency the bureau can
     // promise this event. null = no limit.
     budget: { chits: null, caps: 10 },
+    // Scored rewards: Merit comes from the mission's scoring sheet and
+    // Credits from how much it benefits the Enclave (see scoreMission).
+    scoring: { enabled: true, meritId: 'merit', creditsId: 'chits' },
   };
+}
+
+// ---------- scored rewards ----------
+// Merit sheet: four scores of 0-2 each, added up, then looked up in MERIT_TABLE.
+export const DIFFICULTY_SCORE = { easy: 0, standard: 1, hard: 2 };
+export const SCORE_PARTS = [
+  ['difficulty', 'DIFFICULTY'], ['risk', 'RISK'], ['value', 'STRATEGIC VALUE'], ['initiative', 'INITIATIVE'],
+];
+// [lowest total, Merit awarded]. A total of 0 still earns 1 Merit.
+export const MERIT_TABLE = [[0, 1], [3, 2], [5, 3], [7, 5]];
+// Credits by benefit to the Enclave.
+export const BENEFIT_TIERS = { minor: 1, useful: 2, major: 3, critical: 5 };
+
+export const scoringOn = (economy) => economy?.scoring?.enabled !== false;
+
+export function meritForTotal(total) {
+  let merit = MERIT_TABLE[0][1];
+  for (const [min, m] of MERIT_TABLE) if (total >= min) merit = m;
+  return merit;
+}
+
+/**
+ * The scoring sheet for a mission, or null if it has none (hand-written missions).
+ * mission: { difficulty, score: { risk, value, initiative }, tier }
+ */
+export function scoreMission(mission) {
+  if (!mission?.score || !BENEFIT_TIERS[mission.tier]) return null;
+  const clamp = (v) => Math.max(0, Math.min(2, Math.round(Number(v) || 0)));
+  const parts = {
+    difficulty: DIFFICULTY_SCORE[mission.difficulty] ?? 1,
+    risk: clamp(mission.score.risk),
+    value: clamp(mission.score.value),
+    initiative: clamp(mission.score.initiative),
+  };
+  const total = parts.difficulty + parts.risk + parts.value + parts.initiative;
+  return { parts, total, merit: meritForTotal(total), tier: mission.tier, credits: BENEFIT_TIERS[mission.tier] };
 }
 
 export function applyPreset(economy, presetId) {
@@ -79,12 +118,21 @@ export function validateEconomy(e) {
   return problems;
 }
 
-/** The reward a new assignment at this difficulty would earn. */
-export function rewardFor(economy, difficulty) {
+/**
+ * The reward a new assignment would earn. With scored rewards on and a
+ * mission that has a scoring sheet, Merit and Credits come from the sheet;
+ * every other reward type uses the per-difficulty table.
+ */
+export function rewardFor(economy, difficulty, mission = null) {
+  const sheet = scoringOn(economy) ? scoreMission(mission) : null;
+  const scored = sheet ? {
+    [economy.scoring?.meritId ?? 'merit']: sheet.merit,
+    [economy.scoring?.creditsId ?? 'chits']: sheet.credits,
+  } : {};
   const out = {};
   for (const c of economy.currencies) {
     if (!c.enabled) continue;
-    const amt = c.amounts?.[difficulty] ?? 0;
+    const amt = scored[c.id] ?? c.amounts?.[difficulty] ?? 0;
     if (amt > 0) out[c.id] = amt;
   }
   return out;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMission, buildFromTemplate, validateMission, chainStepMission, CHAINS } from '../src/generator.js';
-import { TEMPLATES, CATEGORIES } from '../src/content.js';
+import { TEMPLATES, CATEGORIES, NEEDS } from '../src/content.js';
 
 test('every template builds a valid mission', () => {
   for (const t of TEMPLATES) {
@@ -74,4 +74,32 @@ test('chains reference real templates and build each step', () => {
 test('no Warhammer terms in content', () => {
   const text = JSON.stringify(TEMPLATES).toLowerCase();
   for (const w of ['warhammer', 'nurgle', 'death guard', 'night lords', '40k']) assert.ok(!text.includes(w), w);
+});
+
+test('every template that depends on the field has a fallback', () => {
+  for (const t of TEMPLATES) {
+    for (const n of t.needs ?? []) assert.ok(NEEDS[n], `${t.id}: unknown need ${n}`);
+    if (t.needs?.length) assert.ok(t.fallback && t.fallback.trim(), `${t.id} needs a fallback`);
+  }
+});
+
+test('a dependent mission without a fallback is rejected', () => {
+  const m = buildFromTemplate(TEMPLATES.find((t) => t.needs?.length), { seed: 1 });
+  assert.deepEqual(validateMission(m), []);
+  delete m.fallback;
+  assert.ok(validateMission(m).some((p) => p.includes('fallback')));
+});
+
+test('self-contained filter never picks a dependent template', () => {
+  for (let s = 0; s < 200; s++) {
+    const m = generateMission({ seed: s, selfContained: true }).mission;
+    assert.ok(!m.needs, m.templateId);
+  }
+});
+
+test('every template has a reward sheet', () => {
+  for (const t of TEMPLATES) {
+    assert.ok(['minor', 'useful', 'major', 'critical'].includes(t.tier), `${t.id} tier`);
+    for (const k of ['risk', 'value', 'initiative']) assert.ok([0, 1, 2].includes(t.score?.[k]), `${t.id} ${k}`);
+  }
 });

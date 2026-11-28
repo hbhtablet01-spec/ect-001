@@ -5,7 +5,7 @@ import { defaultEconomy, rewardFor, budgetProblems, validateEconomy } from './ec
 import { chainStepMission, validateMission } from './generator.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-8';
+export const APP_VERSION = '1.0.0-dev-9';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -222,7 +222,7 @@ export class Store {
     if (!override && active.length >= settings.maxActivePerContractor) {
       tx.abort(); throw new Error(`ACTIVE LIMIT REACHED (${settings.maxActivePerContractor})`);
     }
-    const reward = rewardFor(settings.economy, m.difficulty);
+    const reward = rewardFor(settings.economy, m.difficulty, m);
     const over = budgetProblems(settings.economy, ledger, reward);
     if (over.length && !override) { tx.abort(); throw new Error(`REWARD BUDGET EXCEEDED: ${over.join('; ')}`); }
     const id = await this._nextId(tx, 'ASN');
