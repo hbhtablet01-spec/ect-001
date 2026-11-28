@@ -267,7 +267,9 @@ const INFO = {
       <li>Reward corrections (REVERSE)</li>
       <li>Economy, ranks and limits setup</li>
       <li>Restore from backup, start new event, erase training data</li>
-      <li>Diagnostics and battery log; director code setup</li></ul>`],
+      <li>Diagnostics and battery log; director code setup</li>
+      <li>Where data is stored (Android and Apple)</li></ul>
+    <p class="muted">While COMPLEX is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`],
   environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The pink bar shows when you are in training.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
@@ -275,6 +277,7 @@ const INFO = {
   display: ['DISPLAY', 'Text color, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
   newevent: ['START NEW EVENT', 'Clears players, assignments and rewards for a fresh event, after saving a backup. Settings and the mission board are kept.'],
+  datamap: ['WHERE DATA IS STORED', 'Exactly what the terminal saves and where it sits on Android and Apple devices, plus how to view or erase it. Developer Mode only. The section for the device you are using is marked THIS DEVICE.'],
   defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
   sounds: ['SOUNDS', 'Terminal sound effects. Turn everything on or off, set the volume, and switch each kind of sound on or off. TEST plays a sample. Saved on this tablet only.'],
   summary: ['EVENT SUMMARY', 'Totals for the current event: who took part, how many missions were finished, rewards handed out, and the most active contractors. COPY SUMMARY gives you plain text to share.'],
@@ -415,8 +418,12 @@ async function render() {
   const { name, arg } = route();
   const s = await store.settings();
   const training = store.env === 'training';
+  const banners = [
+    simple() ? '' : '<div class="dev-bar">◆ DEVELOPER MODE — ALL CONTROLS UNLOCKED ◆</div>',
+    training ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : '',
+  ].join('');
   $('#app').innerHTML = `
-    ${training ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : ''}
+    ${banners ? `<div class="banners">${banners}</div>` : ''}
     <header class="top">
       <div class="brand">ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}${simple() ? '<span class="layout-tag">STAFF</span>' : ''}</div>
       <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
@@ -711,6 +718,55 @@ function soundsPanel() {
     </div>`;
 }
 
+function deviceKind() {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'apple';
+  if (/Android/.test(ua)) return 'android';
+  return 'other';
+}
+
+function dataLocationsPanel() {
+  const kind = deviceKind();
+  const site = location.host || 'this site';
+  const here = (k) => (kind === k ? ' <span class="tag caution">THIS DEVICE</span>' : '');
+  return `<details class="panel fold" data-fold="datamap" ${prefs.get('fold:datamap', 'closed') === 'open' ? 'open' : ''}>
+    <summary><h2>WHERE DATA IS STORED${q('datamap')}</h2></summary>
+    <h3>WHAT THE TERMINAL SAVES</h3>
+    <div class="table-wrap"><table>
+      <tr><th>DATA</th><th>STORED AS</th></tr>
+      <tr><td>Live records: contractors, missions, assignments, rewards, activity log</td><td>Browser database <b>ect-live</b> (IndexedDB)</td></tr>
+      <tr><td>Training records</td><td>Browser database <b>ect-training</b> (IndexedDB)</td></tr>
+      <tr><td>Display, sounds, layout, saved defaults, open panels, director-code fingerprint, last diagnostics, battery log</td><td>Browser key-value store (localStorage), keys starting <b>ect:</b></td></tr>
+      <tr><td>Offline copy of the app itself (no player data)</td><td>Browser cache <b>ect-v${esc(APP_VERSION)}</b></td></tr>
+      <tr><td>Backups, diagnostics reports, event summaries</td><td>Ordinary files: <b>.json</b> (backups) and <b>.txt</b></td></tr>
+    </table></div>
+    <p class="muted">All browser data is filed under the web address <b>${esc(site)}</b>. Nothing is ever sent to the internet.</p>
+
+    <h3>ANDROID: INSTALLED FROM CHROME${here('android')}</h3>
+    <ul>
+      <li><b>Records, settings, app copy:</b> inside Chrome's private storage on the tablet. You can't browse it in the Files app.</li>
+      <li><b>Backup and report files:</b> Files app → <b>Downloads</b>.</li>
+      <li><b>Erase everything:</b> Chrome → ⋮ → Settings → Site settings → All sites → <b>${esc(site)}</b> → Delete data. <span class="caution">Erases ALL records and settings. Save a backup first.</span></li>
+      <li><b>Erase part of it:</b> in this terminal: DELETE CONTRACTOR, START NEW EVENT (live), ERASE ALL TRAINING DATA.</li>
+      <li><b>View or edit raw records:</b> USB cable to a PC with Chrome → <b>chrome://inspect</b> → this terminal → Application → IndexedDB / Local Storage. Needs USB debugging on.</li>
+    </ul>
+    <h3>ANDROID: INSIDE A KIOSK APP (FreeKiosk, Webview Kiosk…)</h3>
+    <ul>
+      <li><b>Records and settings:</b> a <b>separate</b> copy inside that kiosk app's own storage, not Chrome's.</li>
+      <li><b>Erase everything:</b> Android Settings → Apps → (kiosk app) → Storage → <b>Clear storage</b>. This also resets the kiosk app's own settings.</li>
+      <li><b>Backup files:</b> Files app → <b>Downloads</b>, if the kiosk app allows downloads.</li>
+    </ul>
+    <h3>APPLE: IPHONE / IPAD, ADDED TO HOME SCREEN FROM SAFARI${here('apple')}</h3>
+    <ul>
+      <li><b>Records, settings, app copy:</b> inside the Home Screen app's own private storage (separate from Safari's).</li>
+      <li><b>Backup and report files:</b> Files app → wherever you chose to save (usually On My iPhone/iPad → <b>Downloads</b>).</li>
+      <li><b>Erase everything:</b> delete the terminal's Home Screen icon (this removes its stored data). If it was used in Safari itself: Settings → Apps → Safari → Advanced → Website Data → <b>${esc(site)}</b> → Delete.</li>
+      <li><b>View or edit raw records:</b> needs a Mac: Safari → Develop menu → the device → Web Inspector → Storage.</li>
+    </ul>
+    <p class="caution">Old backup files keep whatever was in them. To erase a player completely, also delete or replace backups made before the deletion.</p>
+  </details>`;
+}
+
 function diagnosticsPanel() {
   const last = (() => { try { return JSON.parse(prefs.get('lastbench', 'null')); } catch { return null; } })();
   const log = batteryLog();
@@ -722,7 +778,8 @@ function diagnosticsPanel() {
       ${last ? `<pre class="report">${esc(formatReport(last))}</pre>
         <button data-action="copy-report" data-id="bench">COPY REPORT</button>
         <button data-action="save-report" data-id="bench">SAVE REPORT FILE</button>` : ''}
-      <h3>BATTERY LOG</h3>
+      <h3>BATTERY LOG <span class="tag caution">ANDROID ONLY</span></h3>
+      <p class="muted">Apple devices don't let apps read the battery level, so this log won't work on an iPhone or iPad.</p>
       ${batterySupported() ? `<p class="muted">Unplug the charger, set the brightness you'd use on the field, press START, and leave the terminal open. The screen stays on by itself. The log reads the battery every 5 minutes. Stop it after 1–2 hours.</p>
         ${log?.active ? `<p class="caution">LOG RUNNING SINCE ${new Date(log.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${log.samples.length} READINGS${log.samples.length ? ` · NOW ${log.samples[log.samples.length - 1].level}%` : ''}</p>
           <button class="warn" data-action="bat-stop">■ STOP BATTERY LOG</button>`
@@ -802,6 +859,7 @@ async function settings(view, s) {
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}
     </div>
     <div id="diagnostics">${diagnosticsPanel()}</div>
+    ${dataLocationsPanel()}
     <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
 }
 

@@ -4,6 +4,19 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-7 (2026-11-28)
+
+**New**
+- **Red DEVELOPER MODE banner** across the top whenever the Complex layout is on. It stacks with the pink Training banner and follows the curved-screen effect.
+- **Where data is stored** (SETTINGS, Developer Mode only): a fold-out guide to every kind of data the terminal saves and where it sits.
+  - Covers Android in Chrome, Android in a kiosk app, and iPhone/iPad, with how to view or erase each.
+  - The section for the device in use is marked THIS DEVICE.
+
+**Changed**
+- The Battery Log is labeled **ANDROID ONLY**, with a note that Apple devices can't report battery level.
+
+---
+
 ## 1.0.0-dev-6 (2026-11-27)
 
 **New**

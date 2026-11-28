@@ -33,6 +33,13 @@
 - Browser reports Chrome 127 (old: update Chrome and Android System WebView from the Play Store). Viewport 689x1030
   portrait, DPR 1.16. Storage persistent = YES.
 
+## 1.0.0-dev-7 (2026-11-28)
+- Red DEVELOPER MODE banner (Complex). Banners are wrapped in `.banners`, and the curve style now applies to the wrapper.
+- SETTINGS → WHERE DATA IS STORED (Complex): IndexedDB ect-live/ect-training, localStorage `ect:*`, cache
+  `ect-v<version>`, and .json/.txt files. Erase/view steps for Android Chrome, Android kiosk app, and iOS Home Screen.
+- Battery log labeled ANDROID ONLY.
+- 33/33 unit tests pass; checked in the desktop preview.
+
 ## 1.0.0-dev-6 (2026-11-27)
 - Delete contractor (Complex): confirm popup; store.deleteContractor cancels active assignments, withdraws reserved
   chain parts, keeps history and ledger under the bare ID. New unit test; **33/33 tests pass** (Node now available).
