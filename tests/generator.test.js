@@ -31,19 +31,19 @@ test('500 generated missions are all valid and varied', () => {
     titles.add(r.mission.objective); templates.add(r.mission.templateId);
   }
   assert.equal(templates.size, TEMPLATES.length, 'all templates get used');
-  assert.ok(titles.size > 100, `only ${titles.size} distinct objectives`);
+  assert.ok(titles.size > 80, `only ${titles.size} distinct objectives`);
 });
 
 test('filters are respected', () => {
   for (let s = 0; s < 100; s++) {
-    const m = generateMission({ seed: s, category: 'Technical Research', difficulty: 'hard' }).mission;
-    assert.equal(m.category, 'Technical Research');
+    const m = generateMission({ seed: s, category: 'Specimen Requisition', difficulty: 'hard' }).mission;
+    assert.equal(m.category, 'Specimen Requisition');
     assert.equal(m.difficulty, 'hard');
   }
 });
 
 test('impossible filter returns an error instead of looping', () => {
-  const r = generateMission({ seed: 1, category: 'Technical Research', difficulty: 'easy' });
+  const r = generateMission({ seed: 1, category: 'Dead Drop Recovery', difficulty: 'easy' });
   assert.ok(r.error);
 });
 
@@ -102,4 +102,22 @@ test('every template has a reward sheet', () => {
     assert.ok(['minor', 'useful', 'major', 'critical'].includes(t.tier), `${t.id} tier`);
     for (const k of ['risk', 'value', 'initiative']) assert.ok([0, 1, 2].includes(t.score?.[k]), `${t.id} ${k}`);
   }
+});
+
+test('every mission hands over something physical (no write/draw missions)', () => {
+  for (const t of TEMPLATES) {
+    const text = `${t.objective} ${t.deliverable} ${t.fallback ?? ''}`.toLowerCase();
+    assert.ok(!/\b(write|draw|sketch|design|describe)\b/.test(text), `${t.id} asks for made-up work`);
+    assert.ok(/caps|item|token|sample|supplies|chems|scrap|components/.test(t.deliverable.toLowerCase()), `${t.id} deliverable is not tangible`);
+  }
+});
+
+test('difficulty scaling covers every difficulty a template offers', () => {
+  for (const t of TEMPLATES) {
+    if (!t.scale) continue;
+    for (const d of t.difficulties) assert.ok(t.scale[d], `${t.id} has no scale for ${d}`);
+  }
+  const levy = TEMPLATES.find((t) => t.id === 'cap-levy');
+  assert.match(buildFromTemplate(levy, { seed: 1, difficulty: 'easy' }).deliverable, /^5 /);
+  assert.match(buildFromTemplate(levy, { seed: 1, difficulty: 'hard' }).deliverable, /^15 /);
 });

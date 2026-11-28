@@ -5,7 +5,7 @@ import { defaultEconomy, rewardFor, budgetProblems, validateEconomy } from './ec
 import { chainStepMission, validateMission } from './generator.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-9';
+export const APP_VERSION = '1.0.0-dev-10';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -207,7 +207,7 @@ export class Store {
   }
 
   // ---------- assignments ----------
-  async assign(missionId, contractorId, { override = false } = {}) {
+  async assign(missionId, contractorId, { override = false, bounty = false } = {}) {
     const settings = await this.settings();
     const ledger = await this.all('ledger');
     const tx = this.db.transaction(['meta', 'missions', 'contractors', 'assignments', 'log'], 'readwrite');
@@ -219,7 +219,7 @@ export class Store {
     const theirs = await req(tx.objectStore('assignments').index('byContractor').getAll(contractorId));
     const active = theirs.filter((a) => a.status === 'assigned');
     if (active.some((a) => a.missionId === missionId)) { tx.abort(); throw new Error('ALREADY ASSIGNED TO THIS CONTRACTOR'); }
-    if (!override && active.length >= settings.maxActivePerContractor) {
+    if (!override && !bounty && active.length >= settings.maxActivePerContractor) {
       tx.abort(); throw new Error(`ACTIVE LIMIT REACHED (${settings.maxActivePerContractor})`);
     }
     const reward = rewardFor(settings.economy, m.difficulty, m);
@@ -231,6 +231,7 @@ export class Store {
       // Snapshot: exactly what was promised, frozen at assignment time.
       snapshot: { ...m },
       reward,
+      ...(bounty ? { bounty: true } : {}),
       assignedAt: new Date().toISOString(),
       history: [{ at: new Date().toISOString(), status: 'assigned' }],
     };
@@ -245,15 +246,26 @@ export class Store {
    * decision: 'approve' | 'revise' | 'fail' | 'cancel'
    * Approval writes the assignment AND its reward entries in ONE transaction,
    * and reward entries use fixed IDs, so a double-tap can never pay twice.
+   * completedBy: on approval, the contractor who actually brought the
+   * deliverable in (e.g. took it from the original contractor). They get paid
+   * and any next chain part. Defaults to the assigned contractor.
    */
-  async review(assignmentId, decision, note = '') {
+  async review(assignmentId, decision, note = '', { completedBy = null } = {}) {
     if (!['approve', 'revise', 'fail', 'cancel'].includes(decision)) throw new Error('bad decision');
     const settings = await this.settings();
-    const tx = this.db.transaction(['meta', 'assignments', 'ledger', 'missions', 'log'], 'readwrite');
+    const tx = this.db.transaction(['meta', 'assignments', 'ledger', 'missions', 'contractors', 'log'], 'readwrite');
     const os = tx.objectStore('assignments');
     const a = await req(os.get(assignmentId));
     if (!a) { tx.abort(); throw new Error('ASSIGNMENT NOT FOUND'); }
     if (a.status !== 'assigned') { tx.abort(); throw new Error(`ALREADY ${a.status.toUpperCase()}`); }
+    let payee = a.contractorId;
+    if (decision === 'approve' && completedBy && completedBy !== a.contractorId) {
+      const who = await req(tx.objectStore('contractors').get(completedBy));
+      if (!who) { tx.abort(); throw new Error('COMPLETING CONTRACTOR NOT FOUND'); }
+      payee = completedBy;
+      a.completedBy = completedBy;
+      note = [`COMPLETED BY ${who.callsign} (${who.id})`, note].filter(Boolean).join(' · ');
+    }
     const now = new Date().toISOString();
     let unlocked = null;
     if (decision === 'revise') {
@@ -269,7 +281,7 @@ export class Store {
       for (const [currencyId, amount] of Object.entries(a.reward)) {
         const cur = settings.economy.currencies.find((c) => c.id === currencyId);
         tx.objectStore('ledger').add({
-          id: `${a.id}:${currencyId}`, assignmentId: a.id, contractorId: a.contractorId,
+          id: `${a.id}:${currencyId}`, assignmentId: a.id, contractorId: payee,
           currencyId, amount, physical: cur ? cur.physical : true,
           earnedAt: now, paidAt: null, reversed: false,
         });
@@ -280,7 +292,7 @@ export class Store {
         if (next) {
           next.id = await this._nextId(tx, 'OP');
           next.status = 'available';
-          next.reservedFor = a.contractorId;
+          next.reservedFor = payee;
           next.createdAt = now;
           tx.objectStore('missions').add(next);
           unlocked = next;
@@ -288,9 +300,19 @@ export class Store {
       }
     }
     os.put(a);
-    this._log(tx, 'review', { id: a.id, decision, unlocked: unlocked?.id ?? null });
+    this._log(tx, 'review', { id: a.id, decision, completedBy: payee, unlocked: unlocked?.id ?? null });
     await done(tx);
     return { assignment: a, unlocked };
+  }
+
+  /**
+   * Open bounty: whoever brings the deliverable for a mission on the board
+   * gets paid on the spot, with no assignment beforehand. The active-mission
+   * limit does not apply; the reward budget still does.
+   */
+  async cashIn(missionId, contractorId, note = '') {
+    const a = await this.assign(missionId, contractorId, { bounty: true });
+    return this.review(a.id, 'approve', ['BOUNTY CASH-IN', note].filter(Boolean).join(' · '));
   }
 
   async markPaid(ledgerId) {

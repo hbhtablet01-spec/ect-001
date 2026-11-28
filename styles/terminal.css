@@ -229,3 +229,20 @@ details.sheet[open] summary::before { content: '▾ '; }
 }
 .map-wrap:active { cursor: grabbing; }
 .map-wrap canvas { display: block; max-width: none; height: auto; }
+
+/* Waypoint markers sit on top of the map, positioned in % of the map. */
+.map-stage { position: relative; }
+.map-stage canvas { width: 100%; }
+.map-wrap.placing { cursor: crosshair; outline: 2px dashed var(--caution); }
+.wp {
+  position: absolute; width: 30px; height: 30px; transform: translate(-50%, -50%) rotate(45deg);
+  border: 3px solid var(--caution); background: rgba(0, 0, 0, .6); pointer-events: none;
+  box-shadow: 0 0 8px var(--caution);
+}
+.wp span {
+  display: block; transform: rotate(-45deg); text-align: center; line-height: 24px;
+  color: var(--caution); font-weight: bold; text-shadow: none;
+}
+
+/* Immersion filter: hide real-world details entirely. */
+:root[data-immersion="on"] .real-only { display: none; }

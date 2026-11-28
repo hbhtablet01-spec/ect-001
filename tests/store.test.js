@@ -96,7 +96,7 @@ test('chain approval unlocks next step reserved for that contractor', async () =
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'A' });
   const other = await store.registerContractor({ callsign: 'B' });
-  const m = await store.createMission(chainStepMission('bureau-voice', 0, 5));
+  const m = await store.createMission(chainStepMission('health-levy', 0, 5));
   const a = await store.assign(m.id, c.id);
   const { unlocked } = await store.review(a.id, 'approve');
   assert.equal(unlocked.chain.step, 1);
@@ -198,4 +198,42 @@ test('deleting a contractor removes their record, cancels active work, keeps his
   assert.equal(as.find((a) => a.id === done1.id).status, 'approved');
   assert.ok((await store.all('ledger')).some((e) => e.contractorId === c.id), 'ledger entries kept');
   await assert.rejects(store.deleteContractor(c.id), /NOT FOUND/);
+});
+
+test('someone else can complete a mission and gets paid instead', async () => {
+  const { store } = await fresh();
+  const courier = await store.registerContractor({ callsign: 'COURIER' });
+  const thief = await store.registerContractor({ callsign: 'THIEF' });
+  const m = await store.createMission(chainStepMission('health-levy', 0, 5));
+  const a = await store.assign(m.id, courier.id);
+  const { assignment, unlocked } = await store.review(a.id, 'approve', '', { completedBy: thief.id });
+  assert.equal(assignment.completedBy, thief.id);
+  const ledger = await store.all('ledger');
+  assert.ok(ledger.length > 0);
+  assert.ok(ledger.every((e) => e.contractorId === thief.id));
+  assert.equal(unlocked.reservedFor, thief.id);
+  await assert.rejects(store.review(a.id, 'approve', '', { completedBy: 'CTR-9999' }), /ALREADY/);
+});
+
+test('unknown completing contractor is rejected and nothing is paid', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const m = await store.createMission(generateMission({ seed: 3 }).mission);
+  const a = await store.assign(m.id, c.id);
+  await assert.rejects(store.review(a.id, 'approve', '', { completedBy: 'CTR-9999' }), /NOT FOUND/);
+  assert.equal((await store.all('ledger')).length, 0);
+  assert.equal((await store.get('assignments', a.id)).status, 'assigned');
+});
+
+test('bounty cash-in pays whoever delivers, ignoring the active limit', async () => {
+  const { store } = await fresh();
+  const s = await store.settings(); s.maxActivePerContractor = 1; await store.saveSettings(s);
+  const c = await store.registerContractor({ callsign: 'HUNTER' });
+  const busy = await store.createMission(generateMission({ seed: 4 }).mission);
+  await store.assign(busy.id, c.id);
+  const m = await store.createMission(generateMission({ seed: 5 }).mission);
+  const { assignment } = await store.cashIn(m.id, c.id);
+  assert.equal(assignment.status, 'approved');
+  assert.equal(assignment.bounty, true);
+  assert.ok((await store.all('ledger')).some((e) => e.assignmentId === assignment.id));
 });

@@ -55,14 +55,37 @@ function rgbOf(color) {
   return (v.match(/\d+/g) || [0, 0, 0]).slice(0, 3).map(Number);
 }
 
+// Where the A-J / 1-16 grid sits inside Ballahack's 2000 x 2920 map image,
+// as fractions of the image (measured from the published file).
+export const BALLAHACK_GRID = { x0: 192 / 2000, x1: 1832 / 2000, y0: 117 / 2920, y1: 2752 / 2920, cols: 'ABCDEFGHIJ', rows: 16 };
+
+/** Grid square like "D-7" for a point given as fractions of the image, or null if off the grid. */
+export function gridRef(fx, fy, g = BALLAHACK_GRID) {
+  const cx = (fx - g.x0) / (g.x1 - g.x0);
+  const cy = (fy - g.y0) / (g.y1 - g.y0);
+  if (cx < 0 || cx >= 1 || cy < 0 || cy >= 1) return null;
+  return `${g.cols[Math.floor(cx * g.cols.length)]}-${Math.floor(cy * g.rows) + 1}`;
+}
+
+// The last recolored map, so redrawing the page (zoom, waypoints) is instant.
+let cache = null;
+
 /**
  * Draw the map into `canvas`, recolored: dark parts of the image become the
  * screen background, bright parts become the text color (Pip-Boy style).
+ * `version` identifies the stored file (its saved time) for the cache.
  */
-export async function drawThemedMap(canvas, blob) {
+export async function drawThemedMap(canvas, blob, version = '') {
   const css = getComputedStyle(document.documentElement);
   const bg = rgbOf(css.getPropertyValue('--bg').trim() || '#000');
   const fg = rgbOf(css.getPropertyValue('--phosphor').trim() || '#0f0');
+  const key = `${version}|${bg}|${fg}`;
+  if (cache?.key === key) {
+    canvas.width = cache.canvas.width;
+    canvas.height = cache.canvas.height;
+    canvas.getContext('2d').drawImage(cache.canvas, 0, 0);
+    return;
+  }
   const img = await createImageBitmap(blob);
   canvas.width = img.width;
   canvas.height = img.height;
@@ -82,4 +105,9 @@ export async function drawThemedMap(canvas, blob) {
     px[i] = lut[l * 3]; px[i + 1] = lut[l * 3 + 1]; px[i + 2] = lut[l * 3 + 2];
   }
   ctx.putImageData(data, 0, 0);
+  const copy = document.createElement('canvas');
+  copy.width = canvas.width;
+  copy.height = canvas.height;
+  copy.getContext('2d').drawImage(canvas, 0, 0);
+  cache = { key, canvas: copy };
 }

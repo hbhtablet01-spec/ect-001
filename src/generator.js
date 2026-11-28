@@ -21,7 +21,7 @@ export function validateMission(m) {
   for (const field of ['title', 'objective', 'deliverable', 'benefit']) {
     if (!m[field] || !String(m[field]).trim()) problems.push(`missing ${field}`);
   }
-  const all = [m.title, m.objective, m.deliverable, m.benefit, m.fallback, ...(m.verification || [])].join(' ');
+  const all = [m.title, m.objective, m.deliverable, m.benefit, m.fallback, m.prep, ...(m.verification || [])].join(' ');
   if (/\{\w+\}/.test(all)) problems.push('unfilled placeholder');
   if (!DIFFICULTIES.includes(m.difficulty)) problems.push('bad difficulty');
   if (!(m.minutes > 0)) problems.push('bad duration');
@@ -37,9 +37,10 @@ export function validateMission(m) {
 export function buildFromTemplate(template, { seed, difficulty } = {}) {
   const s = seed ?? makeSeed();
   const rng = createRng(s);
-  const chosen = {};
   const diff = difficulty && template.difficulties.includes(difficulty)
     ? difficulty : rng.pick(template.difficulties);
+  // Quantities that grow with difficulty (e.g. 5 / 10 / 15 caps) are fixed first.
+  const chosen = { ...(template.scale?.[diff] ?? {}) };
   const [lo, hi] = template.minutes;
   const minutes = Math.round(rng.int(lo, hi) / 5) * 5 || lo;
   const mission = {
@@ -54,6 +55,7 @@ export function buildFromTemplate(template, { seed, difficulty } = {}) {
     benefit: fill(template.benefit, template.slots, rng, chosen),
     ...(template.needs?.length ? { needs: [...template.needs] } : {}),
     ...(template.fallback ? { fallback: fill(template.fallback, template.slots, rng, chosen) } : {}),
+    ...(template.prep ? { prep: fill(template.prep, template.slots, rng, chosen) } : {}),
     ...(template.score ? { score: { ...template.score }, tier: template.tier } : {}),
     generation: { seed: s, generatorVersion: GENERATOR_VERSION, slots: chosen },
   };

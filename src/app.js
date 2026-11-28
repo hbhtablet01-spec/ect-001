@@ -14,7 +14,7 @@ import {
   SOUND_LIST, SOUND_DEFAULTS, soundSettings, saveSoundSettings, play, unlockAudioOnFirstGesture,
 } from './sound.js';
 import {
-  loadMap, saveMap, removeMap, downloadBallahackMap, drawThemedMap, BALLAHACK_MAP_PAGE,
+  loadMap, saveMap, removeMap, downloadBallahackMap, drawThemedMap, gridRef, BALLAHACK_MAP_PAGE,
 } from './fieldmap.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -113,9 +113,82 @@ function applyLook(override = {}) {
   $('meta[name=theme-color]')?.setAttribute('content', pal.bg);
 }
 
+// ---------------- immersion filter ----------------
+// When on, real-world words on screen are swapped for in-world ones
+// ("Ballahack Airsoft" -> "the Wasteland"). Only what is SHOWN changes:
+// stored records, typed fields and backups are never altered.
+// Order matters: longer phrases first.
+const IMMERSION_WORDS = [
+  [/\bBallahack Airsoft's\b/gi, "the Wasteland's"],
+  [/\bBallahack Airsoft\b/gi, 'the Wasteland'],
+  [/\bBallahack\b/gi, 'the Wasteland'],
+  [/\bairsoft\b/gi, 'combat'],
+  [/\bofficial event caps\b/gi, 'official caps'],
+  [/\bevent caps\b/gi, 'caps'],
+  [/\bevent-issued\b/gi, 'official'],
+  [/\bin-game\b/gi, 'wasteland'],
+  [/\bgame items\b/gi, 'salvage items'],
+  [/\bgame item\b/gi, 'salvage item'],
+  [/\bevent rules\b/gi, 'laws of the wasteland'],
+  [/\bevents\b/gi, 'campaigns'],
+  [/\bevent\b/gi, 'campaign'],
+  [/\bplayers\b/gi, 'wastelanders'],
+  [/\bplayer\b/gi, 'wastelander'],
+  [/\btablets\b/gi, 'terminals'],
+  [/\btablet\b/gi, 'terminal'],
+  [/\bWi-Fi\b/gi, 'uplink'],
+  [/\bwebsite\b/gi, 'archive'],
+  [/\bDownloads folder\b/gi, 'data vault'],
+  [/\bapp\b/gi, 'terminal'],
+];
+const immersionOn = () => prefs.get('immersion', 'off') === 'on';
+
+// Keep the original word's capitals: ALL CAPS, Capitalized, or lower case.
+function matchCase(src, word) {
+  if (src === src.toUpperCase() && /[A-Z]/.test(src)) return word.toUpperCase();
+  if (word.startsWith('the ')) return word; // "Ballahack" mid-sentence -> "the Wasteland", not "The"
+  if (src[0] === src[0].toUpperCase() && /[A-Z]/.test(src[0])) return word[0].toUpperCase() + word.slice(1);
+  return word;
+}
+function immerseText(text) {
+  let out = text;
+  for (const [re, word] of IMMERSION_WORDS) out = out.replace(re, (m) => matchCase(m, word));
+  return out;
+}
+const SKIP_TAGS = new Set(['TEXTAREA', 'SCRIPT', 'STYLE', 'INPUT', 'SELECT', 'OPTION']);
+function immerse(node) {
+  if (!immersionOn() || !node) return;
+  if (node.nodeType === Node.TEXT_NODE) {
+    const parent = node.parentElement;
+    if (!parent || SKIP_TAGS.has(parent.tagName) || parent.closest('.no-immerse')) return;
+    const next = immerseText(node.nodeValue);
+    if (next !== node.nodeValue) node.nodeValue = next;
+    return;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE || SKIP_TAGS.has(node.tagName)) return;
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) immerse(n);
+  for (const el of node.querySelectorAll?.('[placeholder]') ?? []) el.placeholder = immerseText(el.placeholder);
+}
+function startImmersionWatch() {
+  new MutationObserver((records) => {
+    if (!immersionOn()) return;
+    for (const r of records) {
+      if (r.type === 'characterData') immerse(r.target);
+      else r.addedNodes.forEach(immerse);
+    }
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+function applyImmersion() {
+  document.documentElement.dataset.immersion = immersionOn() ? 'on' : 'off';
+  immerse(document.body);
+}
+
 // ---------------- boot ----------------
 async function start() {
   applyLook();
+  applyImmersion();
+  startImmersionWatch();
   const env = prefs.get('env', 'live');
   await switchEnv(env, { quiet: true });
   window.addEventListener('hashchange', render);
@@ -251,9 +324,9 @@ const INFO = {
   generator: ['PROCEDURAL GENERATOR', 'Builds a new mission from the terminal\'s mission library. Nothing goes on the board until you press PUBLISH. Don\'t like it? Press REGENERATE. Missions that depend on caps, items or trading always come with an IF NOT POSSIBLE task the player can do instead. Tick ALWAYS FINISHABLE ONLY to skip them.'],
   chains: ['CHAIN MISSIONS', "Multi-part story missions. Starting one posts part 1. When a player's part is approved, the next part unlocks just for that player."],
   manual: ['WRITE A MISSION BY HAND', 'Write your own mission. It goes straight onto the board when you press PUBLISH.'],
-  board: ['MISSION BOARD', 'Missions posted and waiting for a player. ASSIGN hands one out.'],
+  board: ['MISSION BOARD', 'Missions posted and waiting for a player. ASSIGN hands one out to a contractor. CASH IN (BOUNTY) treats it as an open bounty: whoever brings the deliverable in is paid on the spot, no assignment needed.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
-  review: ['COMPLETION REVIEW', 'Players currently out on missions. When one returns, check their deliverable against the list. APPROVE pays them, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
+  review: ['COMPLETION REVIEW', 'Players currently out on missions. When a deliverable comes in, check it against the list. If someone other than the assigned contractor brought it (for example, they took it from them), pick them under COMPLETED BY: they get paid instead. APPROVE pays, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
   ledger: ['REWARD LEDGER', 'Tracks every reward earned, owed and handed over.'],
   totals: ['TOTALS THIS EVENT', 'How much of each reward type has been given out this event, compared with any budget that was set.'],
   owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
@@ -283,6 +356,8 @@ const INFO = {
   environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The pink bar shows when you are in training.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   scoring: ['SCORED REWARDS', 'Each generated mission has a reward sheet. Merit is worked out from four scores of 0 to 2 (difficulty, risk, strategic value, initiative). Credits depend on how much the mission benefits the Enclave: minor 1, useful 2, major 3, critical 5. The reward is locked in when the mission is assigned.'],
+  immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
+  waypoints: ['WAYPOINTS', 'Up to three numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1, 2 or 3. Removing one renumbers the rest.'],
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
   ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
@@ -311,7 +386,11 @@ function showMessage(title, html) {
   m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) closeModal(); });
 }
 // Third entry (optional) is trusted, fixed HTML written in this file, for lists.
-function showInfo(key) { const [title, text, html = ''] = INFO[key]; showMessage(title, `<p>${esc(text)}</p>${html}`); }
+function showInfo(key) {
+  const [title, text, html = ''] = INFO[key];
+  // The immersion help explains the real words, so it is never filtered itself.
+  showMessage(title, `<div class="${key === 'immersion' ? 'no-immerse' : ''}"><p>${esc(text)}</p>${html}</div>`);
+}
 
 // Yes/no warning box. Resolves true only if the confirm button is pressed.
 function confirmBox(title, html, confirmLabel) {
@@ -344,6 +423,20 @@ async function deleteContractorFlow(id) {
   await store.deleteContractor(id);
   toast(`CONTRACTOR ${id} DELETED.`);
   location.hash = '#/contractors';
+}
+
+// Pick a registered, active contractor. Resolves the ID or null.
+async function pickContractor(title, text) {
+  const cs = (await store.all('contractors')).filter((c) => c.status === 'active');
+  if (!cs.length) { toast('NO ACTIVE CONTRACTORS. REGISTER ONE FIRST.', true); return null; }
+  return new Promise((resolve) => {
+    const m = openModal(`<h2>${esc(title)}</h2><p>${esc(text)}</p>
+      <form data-modal-form><select name="who" required><option value="">— SELECT —</option>
+        ${cs.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} · ${esc(c.callsign)}</option>`).join('')}</select>
+      <button class="primary" type="submit">✓ CONFIRM</button><button type="button" data-close>CANCEL</button></form>`);
+    m.addEventListener('submit', (e) => { e.preventDefault(); e.stopPropagation(); const v = $('select', m).value; closeModal(); resolve(v || null); });
+    m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) { closeModal(); resolve(null); } });
+  });
 }
 
 function ask(title, text, { secret = false } = {}) {
@@ -525,7 +618,7 @@ async function contractor(view, s, id) {
   const [ledgerList, assignments] = await Promise.all([store.all('ledger'), store.all('assignments')]);
   const mine = balances(ledgerList)[id] || {};
   const rank = rankFor(s.economy, mine);
-  const theirs = assignments.filter((a) => a.contractorId === id).reverse();
+  const theirs = assignments.filter((a) => a.contractorId === id || a.completedBy === id).reverse();
   view.innerHTML = `
     <h1>&gt; SERVICE RECORD: ${esc(c.callsign)}${q('record')}</h1>
     <div class="panel">
@@ -544,8 +637,12 @@ async function contractor(view, s, id) {
       <button type="submit">SAVE NOTES</button>
     </form>
     <div class="panel"><h2>ASSIGNMENT HISTORY${q('history')}</h2>
-      ${theirs.map((a) => `<div class="card"><div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(statusLabel(a.status))}</span></div>
-        <div class="muted">${esc(a.id)} · ${fmtTime(a.assignedAt)} · ${esc(formatReward(s.economy, a.reward))}</div></div>`).join('') || '<p class="muted">NO ASSIGNMENTS.</p>'}
+      ${theirs.map((a) => {
+        const took = a.completedBy && a.completedBy !== a.contractorId;
+        const tag = !took ? '' : a.completedBy === id ? ' · <span class="caution">COMPLETED IN PLACE OF ANOTHER CONTRACTOR</span>' : ` · <span class="caution">COMPLETED BY ${esc(a.completedBy)}</span>`;
+        return `<div class="card"><div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(statusLabel(a.status))}${a.bounty ? ' · BOUNTY' : ''}</span></div>
+        <div class="muted">${esc(a.id)} · ${fmtTime(a.assignedAt)} · ${esc(formatReward(s.economy, a.reward))}${tag}</div></div>`;
+      }).join('') || '<p class="muted">NO ASSIGNMENTS.</p>'}
     </div>`;
 }
 
@@ -555,6 +652,7 @@ function missionCard(m, economy, extra = '') {
     <div><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.difficulty.toUpperCase())}</span><span class="tag">~${m.minutes} MIN</span>
       ${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
       ${m.reservedFor ? `<span class="tag caution">RESERVED: ${esc(m.reservedFor)}</span>` : ''}</div>
+    ${m.prep ? `<p class="caution"><b>BUREAU PREP:</b> ${esc(m.prep)}</p>` : ''}
     <p><b>OBJECTIVE:</b> ${esc(m.objective)}</p>
     <p><b>DELIVERABLE:</b> ${esc(m.deliverable)}</p>
     <p><b>VERIFICATION:</b></p><ul class="check">${m.verification.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
@@ -620,6 +718,7 @@ async function missions(view, s) {
       </form>`)}
     ${fold('board', true, `MISSION BOARD (${list.length})${q('board')}`,
     list.map((m) => missionCard(m, s.economy, `<a class="btn" href="#/assign//${encodeURIComponent(m.id)}">▸ ASSIGN</a>
+      <button data-action="cash-in" data-id="${esc(m.id)}">¤ CASH IN (BOUNTY)</button>
       <button class="warn" data-action="withdraw" data-id="${esc(m.id)}">WITHDRAW</button>`)).join('') || '<p class="muted">BOARD EMPTY. GENERATE OR WRITE A MISSION.</p>')}`;
 }
 
@@ -663,6 +762,12 @@ async function review(view, s) {
   const [as, cs] = await Promise.all([store.all('assignments'), store.all('contractors')]);
   const name = Object.fromEntries(cs.map((c) => [c.id, c.callsign]));
   const active = as.filter((a) => a.status === 'assigned');
+  const live = cs.filter((c) => c.status === 'active');
+  const completer = (a) => `<label>COMPLETED BY</label>
+      <select data-completer="${esc(a.id)}">
+        <option value="${esc(a.contractorId)}">${esc(name[a.contractorId] ?? a.contractorId)} (ASSIGNED CONTRACTOR)</option>
+        ${live.filter((c) => c.id !== a.contractorId).map((c) => `<option value="${esc(c.id)}">${esc(c.id)} · ${esc(c.callsign)}</option>`).join('')}
+      </select>`;
   view.innerHTML = `
     <h1>&gt; COMPLETION REVIEW (${active.length})${q('review')}</h1>
     ${active.map((a) => `<div class="card">
@@ -672,6 +777,7 @@ async function review(view, s) {
       ${a.snapshot.fallback ? `<p><b>OR ACCEPT INSTEAD:</b> ${esc(a.snapshot.fallback)}</p>` : ''}
       <p><b>REWARD ON APPROVAL:</b> ${esc(formatReward(s.economy, a.reward))}</p>
       ${a.lastNote ? `<p class="caution">LAST NOTE: ${esc(a.lastNote)}</p>` : ''}
+      ${completer(a)}
       <input data-note="${esc(a.id)}" placeholder="NOTE (OPTIONAL)">
       <div>
         <button class="primary" data-action="review" data-decision="approve" data-id="${esc(a.id)}">✓ APPROVE</button>
@@ -709,8 +815,17 @@ async function ledger(view, s) {
 
 // ---------------- field map ----------------
 let mapZoom = 1;
+let placingWaypoint = false;
+let mapScroll = null; // keeps the view in place when the page redraws
+const MAX_WAYPOINTS = 3;
+const waypoints = () => { try { return JSON.parse(prefs.get('waypoints', '[]')); } catch { return []; } };
+const saveWaypoints = (list) => prefs.set('waypoints', JSON.stringify(list.slice(0, MAX_WAYPOINTS)));
+
 async function fieldMap(view) {
   const saved = await loadMap().catch(() => null);
+  const wps = waypoints();
+  const isBallahack = saved?.source === 'Ballahack Airsoft website';
+  const ref = (w) => (isBallahack ? gridRef(w.x, w.y) : null);
   view.innerHTML = `
     <h1>&gt; FIELD MAP${q('map')}</h1>
     ${saved ? `<div class="panel map-panel">
@@ -718,28 +833,43 @@ async function fieldMap(view) {
           <button data-action="map-zoom" data-id="-1" aria-label="Zoom out">−</button>
           <button data-action="map-zoom" data-id="0">FIT</button>
           <button data-action="map-zoom" data-id="1" aria-label="Zoom in">+</button>
-          <span class="muted">ZOOM ${Math.round(mapZoom * 100)}%</span>
+          <span class="muted" id="map-zoom-label">ZOOM ${Math.round(mapZoom * 100)}%</span>
         </div>
-        <div class="map-wrap" id="map-wrap"><canvas id="map-canvas" style="width:${mapZoom * 100}%"></canvas></div>
-        <p class="muted">MAP: BALLAHACK AIRSOFT (${esc(saved.source)}). Saved on this tablet ${fmtTime(saved.savedAt)}. Grid squares are A–J across, 1–16 down.</p>
+        ${placingWaypoint ? `<p class="caution"><b>TAP THE MAP TO PLACE WAYPOINT ${wps.length + 1}.</b> <button data-action="wp-cancel">CANCEL</button></p>` : ''}
+        <div class="map-wrap ${placingWaypoint ? 'placing' : ''}" id="map-wrap">
+          <div class="map-stage" id="map-stage" style="width:${mapZoom * 100}%">
+            <canvas id="map-canvas"></canvas>
+            ${wps.map((w, i) => `<div class="wp" style="left:${w.x * 100}%;top:${w.y * 100}%"><span>${i + 1}</span></div>`).join('')}
+          </div>
+        </div>
+        <p class="muted"><span class="real-only">MAP: BALLAHACK AIRSOFT (${esc(saved.source)}). </span>Saved on this tablet ${fmtTime(saved.savedAt)}.${isBallahack ? ' Grid squares are A–J across, 1–16 down.' : ''}</p>
+      </div>
+      <div class="panel"><h2>WAYPOINTS (${wps.length}/${MAX_WAYPOINTS})${q('waypoints')}</h2>
+        ${wps.length ? `<ul>${wps.map((w, i) => `<li><b>WAYPOINT ${i + 1}</b>${w.name ? ` · ${esc(w.name)}` : ''}${ref(w) ? ` · GRID ${ref(w)}` : ''}
+          <button data-action="wp-rename" data-id="${i}">RENAME</button><button class="warn" data-action="wp-remove" data-id="${i}">REMOVE</button></li>`).join('')}</ul>`
+          : '<p class="muted">NO WAYPOINTS. Add up to three: dead drops, rally points, hazards.</p>'}
+        ${wps.length < MAX_WAYPOINTS && !placingWaypoint ? '<button class="primary" data-action="wp-add">+ ADD WAYPOINT</button>' : ''}
       </div>` : `<div class="panel">
         <p>NO MAP STORED ON THIS TABLET YET.</p>
-        <p class="muted">Connect to Wi-Fi, then press GET MAP. It downloads Ballahack Airsoft's field map from their website once and keeps it for offline use.</p>
+        <p class="muted">Connect to Wi-Fi, then press GET MAP. It downloads <span class="real-only">Ballahack Airsoft's </span>field map <span class="real-only">from their website </span>once and keeps it for offline use.</p>
       </div>`}
     <div class="panel"><h2>MAP FILE</h2>
-      <button class="primary" data-action="map-download">⬇ ${saved ? 'RE-DOWNLOAD' : 'GET'} MAP FROM BALLAHACK (NEEDS WI-FI)</button>
+      <button class="primary" data-action="map-download">⬇ ${saved ? 'RE-DOWNLOAD' : 'GET'} MAP<span class="real-only"> FROM BALLAHACK</span> (NEEDS WI-FI)</button>
       <label>OR LOAD A MAP IMAGE FROM THIS TABLET</label>
       <input type="file" accept="image/*" data-input="mapfile">
       ${saved ? '<button class="warn" data-action="map-remove">REMOVE MAP FROM THIS TABLET</button>' : ''}
-      <p class="muted">Source: ${esc(BALLAHACK_MAP_PAGE)}. The map is stored only on this tablet and is not part of backups.</p>
+      <p class="muted"><span class="real-only">Source: ${esc(BALLAHACK_MAP_PAGE)}. </span>The map and waypoints are stored only on this tablet and are not part of backups.</p>
     </div>`;
   if (saved) {
-    await drawThemedMap($('#map-canvas'), saved.blob);
-    enableMapDrag($('#map-wrap'));
+    await drawThemedMap($('#map-canvas'), saved.blob, saved.savedAt);
+    const wrap = $('#map-wrap');
+    if (mapScroll) { wrap.scrollLeft = mapScroll.l; wrap.scrollTop = mapScroll.t; }
+    enableMapDrag(wrap);
   }
 }
 
-// Drag with a mouse or finger to move around a zoomed map.
+// Drag with a mouse or finger to move around a zoomed map. A tap (no drag)
+// while placing a waypoint drops it there.
 function enableMapDrag(wrap) {
   let start = null;
   wrap.addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop }; wrap.setPointerCapture(e.pointerId); });
@@ -748,9 +878,23 @@ function enableMapDrag(wrap) {
     wrap.scrollLeft = start.l - (e.clientX - start.x);
     wrap.scrollTop = start.t - (e.clientY - start.y);
   });
-  const stop = () => { start = null; };
-  wrap.addEventListener('pointerup', stop);
-  wrap.addEventListener('pointercancel', stop);
+  wrap.addEventListener('pointerup', (e) => {
+    const tap = start && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 8;
+    start = null;
+    mapScroll = { l: wrap.scrollLeft, t: wrap.scrollTop };
+    if (!tap || !placingWaypoint) return;
+    const r = $('#map-stage').getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    const list = waypoints();
+    list.push({ x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000, name: '' });
+    saveWaypoints(list);
+    placingWaypoint = false;
+    toast(`WAYPOINT ${list.length} PLACED.`);
+    render();
+  });
+  wrap.addEventListener('pointercancel', () => { start = null; });
 }
 
 function displayPanel() {
@@ -763,6 +907,8 @@ function displayPanel() {
       <button data-action="scanlines">SCANLINES: ${l.scan.toUpperCase()}</button>
       <button data-action="curve">CURVED SCREEN: ${l.curve.toUpperCase()}</button>
       <button data-action="bootpref">STARTUP TEXT: ${prefs.get('boot', 'on').toUpperCase()}</button>
+      <label>IMMERSION${q('immersion')}</label>
+      <button data-action="immersion" class="${immersionOn() ? 'selected' : ''}">IMMERSION FILTER: ${immersionOn() ? 'ON' : 'OFF'}</button>
       <label>RESET</label>
       <button class="warn" data-action="defaults-apply">↺ RESET DISPLAY &amp; SOUNDS TO DEFAULT</button>
     </div>`;
@@ -970,8 +1116,8 @@ async function eventStats(s) {
   return {
     event: s.eventName,
     contractors: cs.length,
-    tookPart: new Set(as.map((a) => a.contractorId)).size,
-    finishedOne: new Set(approved.map((a) => a.contractorId)).size,
+    tookPart: new Set(as.flatMap((a) => [a.contractorId, a.completedBy].filter(Boolean))).size,
+    finishedOne: new Set(approved.map((a) => a.completedBy ?? a.contractorId)).size,
     published: ms.length,
     generated: ms.filter((m) => m.generation && !m.chain).length,
     written: ms.filter((m) => !m.generation && !m.chain).length,
@@ -988,7 +1134,7 @@ async function eventStats(s) {
       .map((c) => ({ name: c.name, given: given[c.id] || 0, owed: owed[c.id] || 0, physical: c.physical })),
     byCategory: tally(approved, (a) => a.snapshot.category),
     byDay: tally(approved.filter((a) => a.reviewedAt), (a) => new Date(a.reviewedAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })),
-    top: tally(approved, (a) => a.contractorId).slice(0, 5).map(([id, n]) => [callsign[id] ?? id, n]),
+    top: tally(approved, (a) => a.completedBy ?? a.contractorId).slice(0, 5).map(([id, n]) => [callsign[id] ?? id, n]),
   };
 }
 
@@ -1298,13 +1444,21 @@ async function onClick(ev) {
         case 'withdraw': await store.setMissionStatus(id, 'withdrawn'); toast(`${id} WITHDRAWN.`); return render();
         case 'review': {
           const note = $(`[data-note="${CSS.escape(id)}"]`)?.value ?? '';
-          const r = await store.review(id, b.dataset.decision, note);
+          const completedBy = b.dataset.decision === 'approve' ? ($(`[data-completer="${CSS.escape(id)}"]`)?.value || null) : null;
+          const r = await store.review(id, b.dataset.decision, note, { completedBy });
           const msg = {
             approved: 'OPERATIONAL OBJECTIVES VERIFIED. SERVICE RECORD UPDATED. COMPENSATION AUTHORIZED.',
             assigned: 'SUBMITTED MATERIALS FAIL TO SATISFY REQUIREMENTS. REVIEW DIRECTIVE AND RESUBMIT.',
             failed: 'ASSIGNMENT MARKED FAILED.', cancelled: 'ASSIGNMENT CANCELED.',
           }[r.assignment.status];
           toast(r.unlocked ? `${msg} NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : msg);
+          return render();
+        }
+        case 'cash-in': {
+          const who = await pickContractor('CASH IN BOUNTY', 'Who brought the deliverable in? They are paid now, even if they never took this mission. Check it against the list first.');
+          if (!who) return undefined;
+          const r = await store.cashIn(id, who);
+          toast(r.unlocked ? `BOUNTY PAID. NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : 'BOUNTY PAID. COMPENSATION AUTHORIZED.');
           return render();
         }
         case 'paid': await store.markPaid(id); toast('PAYMENT RECORDED.'); return render();
@@ -1348,6 +1502,11 @@ async function onClick(ev) {
         case 'recover-code': return recoverCode();
         case 'set-code': if (await setDirectorCode()) toast('DIRECTOR CODE SAVED.'); return render();
         case 'bench': return doBenchmark();
+        case 'immersion':
+          prefs.set('immersion', immersionOn() ? 'off' : 'on');
+          applyImmersion();
+          toast(immersionOn() ? 'IMMERSION FILTER ON. REAL-WORLD TERMS HIDDEN.' : 'IMMERSION FILTER OFF.');
+          return rerenderKeep('[data-action="immersion"]');
         case 'map-download':
           toast('DOWNLOADING MAP…');
           await downloadBallahackMap().catch((err) => { throw new Error(`COULD NOT GET THE MAP. CHECK WI-FI. (${err.message})`); });
@@ -1358,6 +1517,20 @@ async function onClick(ev) {
           await removeMap();
           toast('MAP REMOVED.');
           return render();
+        case 'wp-add': placingWaypoint = true; return render();
+        case 'wp-cancel': placingWaypoint = false; return render();
+        case 'wp-remove': {
+          const list = waypoints(); list.splice(Number(id), 1); saveWaypoints(list);
+          toast('WAYPOINT REMOVED. THE OTHERS ARE RENUMBERED.');
+          return render();
+        }
+        case 'wp-rename': {
+          const list = waypoints();
+          const name = await ask(`NAME WAYPOINT ${Number(id) + 1}`, 'A short label, e.g. DEAD DROP, RALLY POINT, HAZARD. Leave empty for none.');
+          if (name == null) return undefined;
+          list[Number(id)].name = name.trim().toUpperCase().slice(0, 30); saveWaypoints(list);
+          return render();
+        }
         case 'map-zoom': {
           const steps = [0.5, 0.75, 1, 1.5, 2, 3, 4];
           const i = steps.indexOf(mapZoom);
@@ -1368,10 +1541,11 @@ async function onClick(ev) {
           const wrap = $('#map-wrap');
           const cx = (wrap.scrollLeft + wrap.clientWidth / 2) / old;
           const cy = (wrap.scrollTop + wrap.clientHeight / 2) / old;
-          $('#map-canvas').style.width = `${mapZoom * 100}%`;
+          $('#map-stage').style.width = `${mapZoom * 100}%`;
           wrap.scrollLeft = cx * mapZoom - wrap.clientWidth / 2;
           wrap.scrollTop = cy * mapZoom - wrap.clientHeight / 2;
-          $('.map-tools .muted').textContent = `ZOOM ${Math.round(mapZoom * 100)}%`;
+          $('#map-zoom-label').textContent = `ZOOM ${Math.round(mapZoom * 100)}%`;
+          mapScroll = { l: wrap.scrollLeft, t: wrap.scrollTop };
           return undefined;
         }
         case 'copy-summary': return copyText(summaryText(await eventStats(s)));

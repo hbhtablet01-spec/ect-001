@@ -4,6 +4,22 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-10 (2026-11-28)
+
+**Changed**
+- **Every mission now ends with something physical handed over:** caps, game items, or a numbered Bureau sample or token. All "write/draw/design something" missions are gone, because those could be faked or rushed. Backup tasks (IF NOT POSSIBLE) are physical too, usually caps instead of items or items instead of caps.
+- New mission library (7 types, 3 chains): Public-Health Levy (caps), Specimen Requisition, Quarantine Seizure, Salvage Drive (game items), Exchange Protocol (trade up a Bureau good), Containment Transfer (carry a sealed sample for a set time; rivals can steal it), Dead Drop (recover a token from a map waypoint).
+- **Quantities grow with difficulty**, e.g. 5 / 10 / 15 caps.
+- **BUREAU PREP** line (pink) on missions that need you to do something first: hand over a sample, hide a token.
+
+**New**
+- **COMPLETED BY** on the REVIEW screen: if someone other than the assigned contractor brings the deliverable in (for example, they robbed the courier), pick them. They are paid, they get the next chain part, and both service records show what happened.
+- **CASH IN (BOUNTY)** on every mission on the board: an open bounty. Whoever brings the deliverable in is paid on the spot, with no assignment first. The per-contractor active limit doesn't apply; the reward budget still does.
+- **Map waypoints:** up to 3 numbered markers. Tap ADD WAYPOINT, then tap the map. Each can be named and shows its grid square (e.g. GRID D-7). Dead Drop missions refer to them.
+- **Immersion Filter** (SETTINGS → DISPLAY): swaps real-world words on screen for in-world ones (Ballahack Airsoft → the Wasteland, players → wastelanders, tablet → terminal, event → campaign…) and hides web addresses. Only the display changes; records and backups stay as entered.
+
+---
+
 ## 1.0.0-dev-9 (2026-11-28)
 
 **New**
