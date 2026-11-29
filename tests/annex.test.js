@@ -4,7 +4,7 @@ import { Annex, cleanItem, cleanData, keepTarget, itemStatus } from '../src/anne
 import { mergeOrder } from '../src/arrange.js';
 import { bootLines } from '../src/startup.js';
 import { itemOrder, validateMission } from '../src/generator.js';
-import { cleanPlan, planText, planProgress } from '../src/warplan.js';
+import { cleanPlan, planProgress } from '../src/warplan.js';
 
 const box = () => {
   const m = new Map();
@@ -46,7 +46,6 @@ test('item orders read like ordinary missions, for an exact count', () => {
 test('war plan goals can be per person or per group', () => {
   const p = cleanPlan({ headcount: '4', groups: 2, victory: 'Fuel Rod, 1 per person\nKeycard, 3 per group\nCore, 2\nSpoon, 2 each\nPer Diem, 5' });
   assert.deepEqual(planProgress(p, []).map((g) => g.need), [4, 6, 2, 8, 5]);
-  assert.deepEqual(cleanPlan({ ...p, victory: planText(p, 'victory', 'goal') }), p); // survives editing
   assert.deepEqual(cleanPlan(p), p);
   assert.equal(cleanPlan({ headcount: 'x' }).headcount, 1);
 });

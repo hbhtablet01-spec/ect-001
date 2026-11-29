@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMission, buildFromTemplate, validateMission, chainStepMission, countCores, coreKeyOf, CHAINS } from '../src/generator.js';
 import { TEMPLATES, CATEGORIES, NEEDS, POOLS } from '../src/content.js';
-import { cleanPlan, planOptions, planProgress } from '../src/warplan.js';
+import { cleanPlan, planFromForm, planOptions, planProgress } from '../src/warplan.js';
+import { scoreMission } from '../src/economy.js';
 
 const PLAN = planOptions({ victory: 'Fusion Core, 3\nBunker Keycard', supplies: 'Rad-Away, 10', rivals: 'Raiders\nGunners', allies: 'Vault 9', people: 'Dr. Morrow' }, POOLS, [
   { id: 'c1', name: 'TRADER JOAN', category: 'WASTELANDERS' },
@@ -122,7 +123,7 @@ test('every mission hands over something physical (no write/draw missions)', () 
   for (const t of TEMPLATES) {
     const text = `${t.objective} ${t.deliverable} ${t.fallback ?? ''}`.toLowerCase();
     assert.ok(!/\b(write|draw|sketch|design|describe)\b/.test(text), `${t.id} asks for made-up work`);
-    assert.ok(/caps|item|token|sample|slip|photo|rubbing|supply/.test(t.deliverable.toLowerCase()), `${t.id} deliverable is not tangible`);
+    assert.ok(/caps|item|currency|photo|note|supply/.test(t.deliverable.toLowerCase()), `${t.id} deliverable is not tangible`);
   }
 });
 
@@ -241,4 +242,92 @@ test('no codex: no sponsor, no references, no codex-only missions', () => {
     assert.equal(m.refs, undefined);
     assert.ok(!['courier', 'site-drop', 'item-recovery'].includes(m.templateId));
   }
+});
+
+test('wording: no rules, staff, printer or sealed props, and the bureau is the CDC', () => {
+  const text = JSON.stringify([TEMPLATES, CHAINS.map((c) => c.title)]);
+  for (const w of [/bureau(?!-archive)/i, /\brules?\b/i, /\bevent\b(?! )/i, /event caps|event item/i, /\bslips?\b/i, /rubbing/i, /sealed/i, /token/i, /\bsample\b/i, /(?<!gameplay )(?<!play)\bgame items?\b/i]) assert.doesNotMatch(text, w);
+});
+
+const asCount = (m) => Number(m.generation.slots.count);
+const planWith = (victory, extra = {}, state = {}) => planOptions({ victory, ...extra }, POOLS, [], state);
+const recovery = TEMPLATES.filter((x) => x.id === 'victory-recovery');
+
+test('scarcity sets the quantity for each difficulty', () => {
+  const want = { common: [2, 4, 6], uncommon: [1, 2, 3], rare: [1, 1, 2], unique: [1, 1, 1] };
+  for (const [scarcity, sizes] of Object.entries(want)) {
+    const opts = planWith([{ name: 'Rod', need: 50, scarcity }]);
+    ['easy', 'standard', 'hard'].forEach((difficulty, i) => {
+      const m = generateMission({ ...opts, templates: recovery, difficulty, seed: i }).mission;
+      assert.equal(asCount(m), sizes[i], `${scarcity} ${difficulty}`);
+      assert.equal(m.goal.count, sizes[i]);
+      assert.equal(!!m.single, scarcity === 'unique');
+    });
+  }
+});
+
+test('never asks for more than is needed or exists; met goals stop', () => {
+  const most = (o) => Math.max(...Array.from({ length: 40 }, (_, s) => asCount(generateMission({ ...o, templates: recovery, seed: s }).mission)));
+  assert.equal(most(planWith([{ name: 'Rod', need: 5, scarcity: 'common' }])), 5);
+  assert.equal(most(planWith([{ name: 'Rod', need: 5, scarcity: 'common' }], {}, { 'victory|rod': { delivered: 2, onOrder: 1 } })), 2);
+  assert.equal(most(planWith([{ name: 'Rod', need: 9, scarcity: 'common', exists: 3 }])), 3);
+  assert.equal(most(planWith([{ name: 'Rod', need: 2, per: 'person', scarcity: 'common' }], { headcount: 2 })), 4);
+  for (const [need, extra, st] of [[5, {}, { delivered: 5, onOrder: 0 }], [5, {}, { delivered: 2, onOrder: 3 }], [3, { scarcity: 'unique' }, { delivered: 0, onOrder: 1 }], [9, { exists: 3 }, { delivered: 3, onOrder: 0 }]]) {
+    assert.ok(generateMission({ ...planWith([{ name: 'Rod', need, ...extra }], {}, { 'victory|rod': st }), templates: recovery }).error);
+  }
+});
+
+test('same quantity at two difficulties is one core mission', () => {
+  assert.equal(countCores({ ...planWith([{ name: 'Rod', need: 50, scarcity: 'rare' }]), templates: recovery }).total, 2);
+  assert.equal(countCores({ ...planWith([{ name: 'Rod', need: 50, scarcity: 'common' }]), templates: recovery }).total, 3);
+});
+
+test('priority sets how often something comes up', () => {
+  const opts = planWith([{ name: 'A', need: 9, priority: 'critical' }, { name: 'B', need: 9, priority: 'low' }]);
+  let a = 0;
+  for (let s = 0; s < 400; s++) if (generateMission({ ...opts, templates: recovery, seed: s }).mission.goal.name === 'A') a += 1;
+  assert.ok(a > 310 && a < 390, `${a} of 400`); // 8 to 1
+  const places = planOptions({ places: [{ name: 'Mill', priority: 'critical' }, { name: 'Shed', priority: 'low' }] }, POOLS);
+  let mill = 0;
+  for (let s = 0; s < 400; s++) if (generateMission({ ...places, templates: TEMPLATES.filter((x) => x.id === 'intel-place'), seed: s }).mission.intel.subject === 'Mill') mill += 1;
+  assert.ok(mill > 310, `${mill} of 400`);
+});
+
+test('rarer items pay more', () => {
+  const pay = (scarcity) => scoreMission(generateMission({ ...planWith([{ name: 'Rod', need: 50, scarcity }]), templates: recovery, difficulty: 'standard', seed: 1 }).mission);
+  const [u, r, q] = ['uncommon', 'rare', 'unique'].map(pay);
+  assert.deepEqual([r.merit - u.merit, r.credits - u.credits, q.merit - u.merit, q.credits - u.credits], [1, 1, 2, 2]);
+});
+
+test('caps follow the levy, item worth, and list the currency', () => {
+  const opts = planOptions({ levyEasy: 10, levyStandard: 20, levyHard: 40, caps: [{ name: 'Blue cap', value: 1 }, { name: 'Gold cap', value: 5 }], itemKinds: [{ name: 'vials', value: 7, scarcity: 'common' }] }, POOLS);
+  const make = (id, difficulty) => generateMission({ ...opts, templates: TEMPLATES.filter((x) => x.id === id), difficulty }).mission;
+  assert.match(make('cap-levy', 'hard').deliverable, /^40 /);
+  assert.match(make('cap-levy', 'easy').objective, /Accepted: Blue cap \(worth 1\), Gold cap \(worth 5\)\./);
+  assert.match(make('salvage-drive', 'standard').fallback, /Pay 14 caps/); // 7, doubled
+  const s = make('specimen-requisition', 'standard');
+  assert.match(s.deliverable, /^4 vials/);
+  assert.match(s.fallback, /Pay 28 caps/);
+});
+
+test('the ending has this year\'s name everywhere', () => {
+  const opts = planOptions({ ending: 'the Great Flood', supplies: [{ name: 'Water', need: 9 }] }, POOLS);
+  for (let s = 0; s < 300; s++) assert.doesNotMatch(JSON.stringify(generateMission({ ...opts, seed: s }).mission), /the final event|the end\b/);
+  assert.match(generateMission({ ...opts, templates: TEMPLATES.filter((x) => x.id === 'stockpile') }).mission.objective, /for the Great Flood/);
+});
+
+test('intel missions carry two different follow-up questions', () => {
+  for (let s = 0; s < 200; s++) {
+    const m = generateMission({ seed: s, category: 'Field Intelligence' }).mission;
+    assert.equal(new Set(m.ask).size, 2);
+  }
+});
+
+test('war plan form rows become a plan; older plans still load', () => {
+  const p = planFromForm({ focus: 'intel', ending: ' the  Flood ', 'row:victory:0:name': 'Rod', 'row:victory:0:need': '2', 'row:victory:0:per': 'person', 'row:victory:0:scarcity': 'rare', 'row:victory:0:priority': 'high', 'row:victory:0:exists': '10', 'row:victory:4:name': 'Key', 'row:victory:4:need': '', 'row:victory:4:scarcity': 'uncommon', 'row:victory:4:priority': 'normal', 'row:victory:9:name': '', 'row:caps:0:name': 'Blue', 'row:caps:0:value': '', 'row:places:1:name': 'Mill', 'row:places:1:priority': 'bogus', levyEasy: '', headcount: '3' });
+  assert.deepEqual(p.victory, [{ name: 'Rod', need: 2, per: 'person', scarcity: 'rare', priority: 'high', exists: 10 }, { name: 'Key', need: 1 }]);
+  assert.deepEqual([p.caps, p.places, p.levyEasy, p.levyHard, p.headcount, p.ending], [[{ name: 'Blue' }], [{ name: 'Mill' }], 5, 15, 3, 'the Flood']);
+  assert.deepEqual(cleanPlan(p), p);
+  const old = cleanPlan({ victory: [{ name: 'Rod', need: 2, per: 'group' }], places: ['Mill', 'Shed'], itemKinds: ['vials'], headcount: 1, groups: 2 });
+  assert.deepEqual([old.victory, old.places, old.itemKinds], [[{ name: 'Rod', need: 2, per: 'group' }], [{ name: 'Mill' }, { name: 'Shed' }], [{ name: 'vials' }]]);
 });

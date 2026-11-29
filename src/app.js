@@ -1,13 +1,13 @@
 // Screens and buttons. Everything that saves data goes through store.js.
 import { Store, APP_VERSION } from './store.js';
 import { generateMission, chainStepMission, countCores, coreKeyOf, itemOrder, CHAINS } from './generator.js';
-import { CATEGORIES, DIFFICULTIES, NEEDS, TEMPLATES, POOLS } from './content.js';
+import { CATEGORIES, DIFFICULTIES, NEEDS, TEMPLATES, POOLS, SCARCITY } from './content.js';
 import { souvenirGif } from './souvenir.js';
 import { applyDistortion, pageBurst } from './distort.js';
 import { bootLines, loadingLine } from './startup.js';
 import { applyOrder, startArranging, stopArranging, arranging } from './arrange.js';
 import { Annex, BASIS, EXTRAS, cleanItem, itemStatus, newId } from './annex.js';
-import { cleanPlan, planText, planOptions, planProgress, PLAN_FIELDS, FOCUS } from './warplan.js';
+import { cleanPlan, planFromForm, planText, planOptions, planProgress, PLAN_FIELDS, COLUMNS, ROW_DEFAULTS, FOCUS } from './warplan.js';
 import { applyWear, watchWear } from './wear.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
@@ -83,7 +83,7 @@ const PALETTES = {
 const CONTRASTS = {
   pink: { label: 'PINK', dark: { caution: '#FF7EB6', danger: '#FF4D5E' }, day: { caution: '#A0105A', danger: '#B0001E' } },
   yellow: { label: 'YELLOW', dark: { caution: '#F4FF3A', danger: '#FF4D5E' }, day: { caution: '#5C5600', danger: '#B0001E' } },
-  red: { label: 'RED', dark: { caution: '#FF5A4D', danger: '#FF8FA3' }, day: { caution: '#B0001E', danger: '#7A0014' } },
+  red: { label: 'RED', dark: { caution: '#FF5A4D', danger: '#FF4D5E' }, day: { caution: '#B0001E', danger: '#B0001E' } },
   purple: { label: 'PURPLE', dark: { caution: '#C792FF', danger: '#FF4D5E' }, day: { caution: '#5B1AA8', danger: '#B0001E' } },
 };
 const SCAN_LEVELS = ['off', 'light', 'heavy'];
@@ -166,6 +166,8 @@ const IMMERSION_WORDS = [
   [/\bevent caps\b/gi, 'caps'],
   [/\bevent-issued\b/gi, 'official'],
   [/\bin-game\b/gi, 'wasteland'],
+  [/\bgameplay items\b/gi, 'salvage items'],
+  [/\bgameplay item\b/gi, 'salvage item'],
   [/\bgame items\b/gi, 'salvage items'],
   [/\bgame item\b/gi, 'salvage item'],
   [/\bevent rules\b/gi, 'laws of the wasteland'],
@@ -348,7 +350,7 @@ const INFO = {
   overview: ['COMMAND OVERVIEW', 'The status board at a glance: missions posted, players currently out on missions, missions finished, and physical rewards you still owe.'],
   quick: ['QUICK ACTIONS', 'Shortcuts to the everyday jobs. Numbers in brackets show how many are waiting.'],
   safety: ['DATA SAFETY', 'Shows when the last backup file was saved. Records live only on this tablet, so save a backup about every 2 hours and copy it off the tablet.'],
-  registry: ['CONTRACTOR REGISTRY', 'Every player signed up to take bureau missions. Each gets a permanent ID (CTR-0001…) to write on their card.'],
+  registry: ['CONTRACTOR REGISTRY', 'Every player signed up to take CDC missions. Each gets a permanent ID (CTR-0001…) to write on their card.'],
   register: ['REGISTER NEW CONTRACTOR', 'Signs up a new player. Callsign only: never enter real names, phone numbers or emails.'],
   onfile: ['CONTRACTORS ON FILE', 'All registered players. Search by callsign or ID, then press OPEN to see their service record.'],
   record: ['SERVICE RECORD', "One player's file: rank, rewards earned and owed, officer notes and mission history."],
@@ -358,8 +360,8 @@ const INFO = {
   chains: ['CHAIN MISSIONS', "Multi-part story missions. Starting one posts part 1. When a player's part is approved, the next part unlocks just for that player."],
   manual: ['WRITE A MISSION BY HAND', 'Write your own mission. It goes straight onto the board when you press PUBLISH.'],
   bounties: ['OPEN BOUNTIES', 'Anyone may go after these, whatever their rank, and nobody has to sign up first. The first person to bring the deliverable in is paid with CASH IN, and the bounty closes. A player who is not registered yet can be added right there by callsign.'],
-  board: ['RANKED MISSIONS', 'These are assigned to one contractor, who must hold the listed rank or higher. The rank limits who may TAKE the mission. If someone else steals the goods and delivers them, pick that person under COMPLETED BY on the REVIEW screen. Change WHO CAN DO IT to turn a mission into an open bounty or move its rank. Missions where the bureau hands something over, and chain parts, cannot be open bounties.'],
-  warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Seen and changed only in [CLASSIFIED] mode. Cleared by START NEW EVENT, after a backup."],
+  board: ['RANKED MISSIONS', 'These are assigned to one contractor, who must hold the listed rank or higher. The rank limits who may TAKE the mission. If someone else steals the goods and delivers them, pick that person under COMPLETED BY on the REVIEW screen. Change WHO CAN DO IT to turn a mission into an open bounty or move its rank. Missions where the CDC hands something over, and chain parts, cannot be open bounties.'],
+  warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Seen and changed only in [CLASSIFIED] mode. Cleared by START NEW EVENT, after a backup. SCARCITY limits how many of an item one mission asks for (common 2/4/6, uncommon 1/2/3, rare 1/1/2 for easy/standard/hard; unique always 1, one mission at a time) and rarer items pay more. Missions never ask for more than is still needed or exists. PRIORITY sets how often an item or place comes up. Rows left blank are ignored."],
   objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
   examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
   arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND to keep it as the default.'],
@@ -778,7 +780,7 @@ function missionCard(m, economy, extra = '') {
       ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? `<span class="tag">${director ? 'WAR PLAN' : '[CLASSIFIED]'}</span>` : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
       ${m.reservedFor ? `<span class="tag caution">RESERVED: ${esc(m.reservedFor)}</span>` : ''}</div>
     ${refsHtml(m)}
-    ${m.prep ? `<p class="caution"><b>BUREAU PREP:</b> ${esc(m.prep)}</p>` : ''}
+    ${m.prep ? `<p class="caution"><b>CDC PREP:</b> ${esc(m.prep)}</p>` : ''}
     <p><b>OBJECTIVE:</b> ${esc(m.objective)}</p>
     <p><b>DELIVERABLE:</b> ${esc(m.deliverable)}</p>
     <p><b>VERIFICATION:</b></p><ul class="check">${m.verification.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
@@ -819,7 +821,7 @@ function rewardSheetHtml(m, economy) {
   if (!sheet) return '';
   const meritName = currencyName(economy, economy.scoring?.meritId ?? 'merit').toUpperCase();
   const creditName = currencyName(economy, economy.scoring?.creditsId ?? 'chits').toUpperCase();
-  return `<details class="sheet"><summary class="muted">REWARD SHEET: SCORE ${sheet.total}/8 → ${sheet.merit} ${esc(meritName)} · ${esc(sheet.tier.toUpperCase())} BENEFIT → ${sheet.credits} ${esc(creditName)}</summary>
+  return `<details class="sheet"><summary class="muted">REWARD SHEET: SCORE ${sheet.total}/8 → ${sheet.merit} ${esc(meritName)} · ${esc(sheet.tier.toUpperCase())} BENEFIT → ${sheet.credits} ${esc(creditName)}${sheet.bonus ? ` (${esc(m.scarcity.toUpperCase())} ITEM +${sheet.bonus})` : ''}</summary>
     <p class="muted">${SCORE_PARTS.map(([k, label]) => `${label} ${sheet.parts[k]}`).join(' · ')}</p></details>`;
 }
 
@@ -947,6 +949,7 @@ async function review(view, s) {
       <p><b>CHECK:</b></p><ul class="check">${a.snapshot.verification.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
       ${a.snapshot.fallback ? `<p><b>OR ACCEPT INSTEAD:</b> ${esc(a.snapshot.fallback)}</p>` : ''}
       <p><b>REWARD ON APPROVAL:</b> ${esc(formatReward(s.economy, a.reward))}</p>
+      ${a.snapshot.ask?.length ? `<p><b>ASK THEM:</b></p><ul>${a.snapshot.ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${a.lastNote ? `<p class="caution">LAST NOTE: ${esc(a.lastNote)}</p>` : ''}
       ${completer(a)}
       <input data-note="${esc(a.id)}" placeholder="NOTE (OPTIONAL)">
@@ -1070,19 +1073,38 @@ function enableMapDrag(wrap) {
 
 // ---------------- war plan ----------------
 const PLAN_SECTIONS = [
-  ['plan-win', 'WINNING AND SURVIVING', ['condition', 'deadline', 'headcount', 'groups']],
+  ['plan-win', 'WINNING AND SURVIVING', ['condition', 'ending', 'deadline', 'headcount', 'groups']],
   ['plan-assets', 'VICTORY ITEMS AND SUPPLIES', ['victory', 'supplies']],
+  ['plan-caps', 'CAPS AND CURRENCY', ['caps', 'levyEasy', 'levyStandard', 'levyHard']],
+  ['plan-kinds', 'GAMEPLAY ITEMS', ['itemKinds']],
   ['plan-factions', 'RIVALS AND ALLIES', ['rivals', 'allies']],
   ['plan-intel', 'INTEL TARGETS', ['people', 'places', 'items', 'concepts']],
-  ['plan-kinds', 'ITEM KINDS THIS YEAR', ['itemKinds']],
 ];
+// One row of a War Plan table.
+function planRow(key, columns, n, row = {}, example = '') {
+  return `<div class="plan-row" data-row="${key}">${columns.map((c) => {
+    const [type, label, options] = COLUMNS[c];
+    const name = `row:${key}:${n}:${c}`;
+    const v = row[c] ?? ROW_DEFAULTS[c] ?? '';
+    const input = type === 'select'
+      ? `<select name="${name}">${Object.entries(options).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      : `<input name="${name}" ${type === 'num' ? 'type="number" min="1" max="9999"' : `maxlength="60" placeholder="${esc(example)}" autocomplete="off"`} value="${esc(v)}">`;
+    return `<label class="${c === 'name' ? 'wide' : ''}">${label}${input}</label>`;
+  }).join('')}<button type="button" class="warn" data-action="plan-del-row" aria-label="Remove this row">✕</button></div>`;
+}
 async function warplan(view, s) {
   const plan = cleanPlan(s.warPlan);
   const progress = planProgress(plan, await store.all('assignments'));
+  const state = await store.goalState();
   const opts = await store.generatorOptions();
   const left = countCores(opts);
   const field = (key) => {
-    const [, kind, label, hint, example] = PLAN_FIELDS.find((f) => f[0] === key);
+    const [, kind, label, hint, example, columns] = PLAN_FIELDS.find((f) => f[0] === key);
+    if (kind === 'rows') {
+      return `<h3>${label}</h3><p class="muted">${esc(hint)}</p>
+        <div data-rows="${key}">${[...plan[key], {}].map((row, n) => planRow(key, columns, n, row, example)).join('')}</div>
+        <button type="button" data-action="plan-add-row" data-id="${key}">+ ADD ROW</button>`;
+    }
     if (kind === 'num') return `<label for="plan-${key}">${label}</label><p class="muted">${esc(hint)}</p><input class="num" type="number" min="1" max="999" id="plan-${key}" name="${key}" value="${plan[key]}">`;
     return `<label for="plan-${key}">${label}</label><p class="muted">${esc(hint)}</p>
       <textarea id="plan-${key}" name="${key}" rows="${kind === 'text' ? 2 : 4}" placeholder="${esc(example)}">${esc(planText(plan, key, kind))}</textarea>`;
@@ -1092,7 +1114,7 @@ async function warplan(view, s) {
     ${classifiedTabs('warplan')}
     <div class="panel"><h2>OBJECTIVES${q('objectives')}</h2>
       ${plan.condition ? `<p><b>OBJECTIVE:</b> ${esc(plan.condition)}</p>` : ''}${plan.deadline ? `<p><b>DEADLINE:</b> ${esc(plan.deadline)}</p>` : ''}
-      ${progress.map((g) => `<div class="goal"><div><b>${esc(g.name)}</b> <span class="muted">${g.list === 'victory' ? 'VICTORY ITEM' : 'SUPPLY'}</span> · ${g.have} OF ${g.need}${g.have >= g.need ? ' ✓ SECURED' : ''}</div>
+      ${progress.map((g) => `<div class="goal"><div><b>${esc(g.name)}</b> <span class="muted">${g.list === 'victory' ? 'VICTORY ITEM' : 'SUPPLY'}</span> ${g.scarcity ? `<span class="tag">${SCARCITY[g.scarcity].label}</span>` : ''}${g.priority ? `<span class="tag">${g.priority.toUpperCase()} PRIORITY</span>` : ''} · ${g.have} OF ${g.need}${g.have >= g.need ? ' ✓ SECURED' : ''}${state[`${g.list}|${g.name.toLowerCase()}`]?.onOrder ? ` · ${state[`${g.list}|${g.name.toLowerCase()}`].onOrder} ON THE BOARD OR OUT` : ''}</div>
         <progress max="${g.need}" value="${Math.min(g.have, g.need)}"></progress>
         ${g.have >= g.need ? '' : `<button data-action="goal-mission" data-id="${esc(`${g.list}|${g.name}`)}">⚙ MAKE A MISSION</button>`}</div>`).join('')
         || '<p class="muted">NO OBJECTIVES YET. Fill in the questionnaire below and press SAVE WAR PLAN.</p>'}
@@ -1124,7 +1146,7 @@ async function showExample() {
   if (!form || !box) return;
   const s = await store.settings();
   const category = $('#example-cat').value || undefined;
-  const opts = { ...planOptions(cleanPlan(Object.fromEntries(new FormData(form))), POOLS, await listEntries()), category };
+  const opts = { ...planOptions(planFromForm(Object.fromEntries(new FormData(form))), POOLS, await listEntries(), await store.goalState()), category };
   const builtIn = countCores({ ...planOptions({}, POOLS, []), category }).total;
   let { total, left } = countCores({ ...opts, used: exampleSeen });
   if (!left) { exampleSeen = new Set(); left = total; }
@@ -1354,6 +1376,7 @@ async function annexOrder(itemId, s) {
   const extras = { hide: 'Extras are hidden where nobody else will find them.', hold: 'Extras stay with the director.', trade: 'Extras are traded away for favors.' }[item.extras];
   const goals = cleanPlan(s.warPlan);
   const goalList = ['victory', 'supplies'].find((l) => goals[l].some((g) => g.name.toLowerCase() === item.name.toLowerCase()));
+  const goal = goalList && goals[goalList].find((g) => g.name.toLowerCase() === item.name.toLowerCase());
   const want = { secure: st.wantSecure, deny: st.wantDeny ?? 1 };
   const start = want.secure ? 'secure' : 'deny';
   let mission = null;
@@ -1367,6 +1390,7 @@ async function annexOrder(itemId, s) {
       <label>NOTE TO YOURSELF (OPTIONAL)</label><input name="note" maxlength="200" autocomplete="off">
       ${goalList ? '<label><input type="checkbox" name="pub"> ALSO COUNT IT ON THE WAR PLAN</label>' : ''}
       <label>WHO CAN DO IT</label><select name="access">${accessOptions(s.economy, { access: 'open', minRank: 0 })}</select>
+      <p class="caution" data-warn hidden></p>
       <p><b>WHAT CONTRACTORS WILL SEE:</b></p><div data-preview></div>
       <button class="primary" type="submit">✓ PUBLISH TO BOARD</button><button type="button" data-again>↻ REWORD</button><button type="button" data-close>CANCEL</button>
     </form>`, async (fd) => {
@@ -1381,6 +1405,14 @@ async function annexOrder(itemId, s) {
     mission = itemOrder({ name: item.name, count: Math.max(1, Math.min(999, Math.round(Number(fd.count)) || 1)), kind: fd.cover, difficulty: fd.difficulty }, opts);
     if (goalList && fd.pub) mission.goal.list = goalList; else delete mission.goal;
     Object.assign(mission, parseAccess(fd.access));
+    // Orders are never limited, only warned about.
+    const usual = SCARCITY[goal?.scarcity ?? 'uncommon'].size[fd.difficulty];
+    const exists = item.exists ?? goal?.exists;
+    const warns = [];
+    if (Number(fd.count) > usual) warns.push(`That is more than the usual ${usual} for ${SCARCITY[goal?.scarcity ?? 'uncommon'].label} items at this difficulty.`);
+    if (exists != null && Number(fd.count) > exists - st.delivered - st.onOrder) warns.push(`Only ${Math.max(0, exists - st.delivered - st.onOrder)} may still be out there.`);
+    $('[data-warn]', m).textContent = warns.join(' ');
+    $('[data-warn]', m).hidden = !warns.length;
     $('[data-preview]', m).innerHTML = missionCard(mission, s.economy);
   };
   form.addEventListener('change', (ev) => {
@@ -1405,7 +1437,7 @@ async function fileIntel(assignment) {
   });
   await new Promise((resolve) => {
     const m = openModal(`<h2>FILE INTEL REPORT</h2>
-      <p>Copy the facts from the intel slip. The report waits in the Codex inbox until a developer accepts it.</p>
+      <p>Type in what the contractor learned. The report waits in the Codex inbox until a developer accepts it.</p>
       <form data-modal-form>
         <label>NAME OF THE ${esc(intel.kind.toUpperCase())} (CHARACTER NAMES ONLY)</label><input name="name" maxlength="${CODEX_LIMITS.name}" value="${esc(stub.name)}" required autocomplete="off">
         <label>WHAT WE LEARNED</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}"></textarea>
@@ -1917,7 +1949,7 @@ async function help(view) {
       </ul>`)}
     ${fold('help-glossary', false, 'GLOSSARY', `
       <ul>
-        <li><b>Contractor</b> — a player who takes bureau missions.</li>
+        <li><b>Contractor</b> — a player who takes CDC missions.</li>
         <li><b>Deliverable</b> — the thing they hand back as proof.</li>
         <li><b>Open bounty</b> — anyone can do it; whoever delivers first is paid on the spot.</li>
         <li><b>Ranked mission</b> — assigned to a contractor who holds the listed rank or higher.</li>
@@ -2039,7 +2071,7 @@ async function onSubmit(ev) {
     if (kind === 'economy') return saveEconomy(form);
     if (kind === 'warplan' && director) {
       const s = await store.settings();
-      s.warPlan = cleanPlan(fd);
+      s.warPlan = planFromForm(fd);
       await store.saveSettings(s);
       toast('WAR PLAN SAVED. NEW MISSIONS WILL FOLLOW IT.');
       await render();
@@ -2057,7 +2089,7 @@ function setDraft(m, s, access) {
 
 const genOptions = (fd, base) => ({
   ...base,
-  category: fd.category || undefined,
+  category: CATEGORIES.includes(fd.category) ? fd.category : undefined, // a kind from an older version is ignored
   difficulty: fd.difficulty || undefined,
   maxMinutes: fd.maxMinutes ? Number(fd.maxMinutes) : undefined,
   selfContained: !!fd.selfContained,
@@ -2226,7 +2258,8 @@ async function onClick(ev) {
           return render();
         }
         case 'cash-in': {
-          const who = await pickContractor('CASH IN BOUNTY', 'Check the deliverable against the list first. Who brought it in? They are paid and the bounty closes.', { allowNew: true });
+          const bounty = await store.get('missions', id);
+          const who = await pickContractor('CASH IN BOUNTY', `Check the deliverable against the list first.${bounty?.ask?.length ? ` Ask them: ${bounty.ask.join(' ')}` : ''} Who brought it in? They are paid and the bounty closes.`, { allowNew: true });
           if (!who) return undefined;
           const r = await store.cashIn(id, who);
           toast(`BOUNTY CLOSED. ${formatReward(s.economy, r.assignment.reward).toUpperCase()} AUTHORIZED FOR ${who}.`);
@@ -2301,6 +2334,15 @@ async function onClick(ev) {
           applyImmersion();
           toast(immersionOn() ? 'IMMERSION FILTER ON. REAL-WORLD TERMS HIDDEN.' : 'IMMERSION FILTER OFF.');
           return rerenderKeep('[data-action="immersion"]');
+        case 'plan-add-row': {
+          const [, , , , ex, columns] = PLAN_FIELDS.find((f) => f[0] === id);
+          const box = $(`[data-rows="${id}"]`);
+          const n = 1 + Math.max(-1, ...[...box.querySelectorAll('[name]')].map((x) => Number(x.name.split(':')[2])));
+          box.insertAdjacentHTML('beforeend', planRow(id, columns, n, {}, ex)); // no redraw, so nothing typed is lost
+          $('input', box.lastElementChild).focus();
+          return undefined;
+        }
+        case 'plan-del-row': b.closest('.plan-row').remove(); toast('ROW REMOVED. PRESS SAVE WAR PLAN TO KEEP THE CHANGE.'); return undefined;
         case 'example': return showExample();
         case 'publish-example': {
           if (!director || !example) return undefined;
@@ -2326,8 +2368,10 @@ async function onClick(ev) {
           const [list, name] = id.split('|');
           const opts = await store.generatorOptions();
           opts.pools = { ...opts.pools, victoryItem: list === 'victory' ? [name] : [], supply: list === 'supplies' ? [name] : [] };
-          const r = generateMission({ ...opts, templates: TEMPLATES.filter((x) => x.goal?.list === list), focus: 'balanced' });
-          if (r.error) throw new Error(r.error);
+          const ask = { ...opts, templates: TEMPLATES.filter((x) => x.goal?.list === list), focus: 'balanced' };
+          let r = generateMission(ask);
+          if (r.error) r = generateMission({ ...ask, allowRepeats: true }); // asked for by name, so a repeat is fine
+          if (r.error) throw new Error('ENOUGH OF THAT IS ALREADY DELIVERED, ON THE BOARD OR OUT.');
           setDraft(r.mission, s, '');
           location.hash = '#/missions';
           return undefined;

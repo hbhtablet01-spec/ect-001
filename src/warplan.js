@@ -3,62 +3,106 @@
 // matters this year. Stored with the event settings (LIVE and TRAINING have
 // separate plans), included in backups, cleared by START NEW EVENT.
 
+import { SCARCITY, PRIORITY, LEVY } from './content.js';
+
 export const FOCUS = {
   balanced: 'BALANCED', victory: 'VICTORY ITEMS FIRST', supplies: 'SURVIVAL SUPPLIES FIRST', intel: 'INTEL FIRST',
 };
 
-// kind: goal = "NAME, HOW MANY" per line; list = one per line; text = free text; num = a number
-// A goal may end in "per person" or "per group": it is multiplied by the headcounts.
+// kind: rows = a table, one row per thing (columns listed last); list = one per
+// line; text = free text; num = a number (its default is the fifth value)
+export const COLUMNS = {
+  name: ['text', 'NAME'],
+  need: ['num', 'HOW MANY WE NEED'],
+  per: ['select', 'COUNTED', { '': 'IN TOTAL', person: 'PER PERSON', group: 'PER GROUP' }],
+  scarcity: ['select', 'SCARCITY', Object.fromEntries(Object.entries(SCARCITY).map(([k, v]) => [k, v.label]))],
+  priority: ['select', 'PRIORITY', { low: 'LOW', normal: 'NORMAL', high: 'HIGH', critical: 'CRITICAL' }],
+  exists: ['num', 'HOW MANY EXIST (BLANK = UNKNOWN)'],
+  value: ['num', 'WORTH IN CAPS (BLANK = UNKNOWN)'],
+};
+export const ROW_DEFAULTS = { need: 1, per: '', scarcity: 'uncommon', priority: 'normal' };
+const GOAL_COLUMNS = ['name', 'need', 'per', 'scarcity', 'priority', 'exists'];
+
 export const PLAN_FIELDS = [
   ['condition', 'text', 'HOW DO WE WIN OR SURVIVE THIS YEAR?', 'For your reference. Not shown to players.', 'e.g. Be inside the bunker with a powered beacon by 4 PM Sunday'],
-  ['deadline', 'text', 'DEADLINE OR FINAL EVENT', 'For your reference.', 'e.g. Sunday 4:00 PM'],
-  ['headcount', 'num', 'HOW MANY OF OUR PEOPLE?', 'Multiplies goals written "per person".', '1'],
-  ['groups', 'num', 'HOW MANY OF OUR GROUPS?', 'Multiplies goals written "per group".', '1'],
-  ['victory', 'goal', 'VICTORY ITEMS', 'One per line: name, how many we need. A plain number is the total. Add "per person" or "per group" to multiply it. Creates capture and recovery missions.', 'Fusion Core, 3\nFuel Rod, 1 per person\nBunker Keycard, 1 per group'],
-  ['supplies', 'goal', 'SURVIVAL SUPPLIES', 'One per line: name, how many we need (a total, or add "per person" or "per group"). Creates stockpile missions.', 'Rad-Away, 10\nClean Water, 2 per person'],
+  ['ending', 'text', 'WHAT IS THE ENDING CALLED THIS YEAR?', 'Used in mission wording, e.g. "stockpiling Rad-Away for THE GREAT FLOOD". Blank = the final event.', 'e.g. the Great Flood'],
+  ['deadline', 'text', 'DEADLINE', 'For your reference.', 'e.g. Sunday 4:00 PM'],
+  ['headcount', 'num', 'HOW MANY OF OUR PEOPLE?', 'Multiplies items counted PER PERSON.', 1],
+  ['groups', 'num', 'HOW MANY OF OUR GROUPS?', 'Multiplies items counted PER GROUP.', 1],
+  ['victory', 'rows', 'VICTORY ITEMS', 'Creates capture and recovery missions.', 'Fusion Core', GOAL_COLUMNS],
+  ['supplies', 'rows', 'SURVIVAL SUPPLIES', 'Creates stockpile missions.', 'Rad-Away', GOAL_COLUMNS],
+  ['caps', 'rows', 'CURRENCY IN PLAY', 'Each kind of cap or money and what it is worth. Listed on levy missions.', 'Blue cap', ['name', 'value']],
+  ['levyEasy', 'num', 'CAPS ASKED FOR BY AN EASY LEVY', 'Other amounts of caps grow or shrink to match these three.', LEVY.easy],
+  ['levyStandard', 'num', 'BY A STANDARD LEVY', '', LEVY.standard],
+  ['levyHard', 'num', 'BY A HARD LEVY', '', LEVY.hard],
   ['rivals', 'list', 'RIVAL FACTIONS', 'One per line. Missions may take assets from them or gather intel on them.', 'Raiders'],
   ['allies', 'list', 'ALLIES AND PROTECTED FACTIONS', 'One per line. Missions warn contractors not to take from them.', 'Vault Dwellers'],
   ['people', 'list', 'PERSONS OF INTEREST', 'One per line, character names only. Intel missions target these first.', ''],
-  ['places', 'list', 'LOCATIONS OF INTEREST', 'One per line. Intel missions target these first.', ''],
+  ['places', 'rows', 'LOCATIONS OF INTEREST', 'Intel missions target these first. A higher priority comes up more often.', 'The Old Mill', ['name', 'priority']],
   ['items', 'list', 'ITEMS OF INTEREST', 'One per line. Intel missions target these first.', ''],
   ['concepts', 'list', 'RUMORS AND CONCEPTS OF INTEREST', 'One per line. Intel missions target these first.', ''],
-  ['itemKinds', 'list', 'ITEM KINDS IN PLAY THIS YEAR', 'One per line, plural. Replaces the built-in guesses in item missions.', 'stimpack vials\nweapon parts'],
+  ['itemKinds', 'rows', 'GAMEPLAY ITEMS IN PLAY THIS YEAR', 'Plural names. Replaces the built-in guesses in item missions. Worth in caps sets what may be paid instead.', 'stimpack vials', ['name', 'value', 'scarcity', 'priority']],
 ];
 
 const MAX_LINES = 30;
 const tidy = (s, n = 60) => String(s ?? '').replace(/[{}|]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
-
-const whole = (n) => Math.max(1, Math.min(999, Math.round(Number(n)) || 1));
+const whole = (n, d = 1) => Math.max(1, Math.min(999, Math.round(Number(n)) || d));
+const some = (n) => (n === '' || n == null || !(Number(n) > 0) ? undefined : Math.min(9999, Math.round(Number(n)) || 1));
 
 function lines(raw) {
   const seen = new Set();
   return (Array.isArray(raw) ? raw : String(raw ?? '').split('\n'))
     .map((l) => tidy(l)).filter((l) => l && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase())).slice(0, MAX_LINES);
 }
-function goals(raw) {
+// Rows from the form, from storage, or from older plans ("NAME, 3 per person" lines).
+function rows(raw, columns) {
   const seen = new Set();
   return (Array.isArray(raw) ? raw : String(raw ?? '').split('\n')).map((l) => {
-    if (l && typeof l === 'object') return { name: tidy(l.name), need: Number(l.need), per: l.per };
-    const m = String(l).match(/^(.*?)(?:,\s*(\d+)\s*(?:(?:per|each|a|\/)\s*(person|group)|(each))?\s*)?$/i);
-    return { name: tidy(m[1].replace(/,\s*$/, '')), need: Number(m[2] ?? 1), per: m[4] ? 'person' : m[3]?.toLowerCase() };
-  }).filter((g) => g.name && !seen.has(g.name.toLowerCase()) && seen.add(g.name.toLowerCase()))
-    .map((g) => ({ name: g.name, need: whole(g.need), ...(['person', 'group'].includes(g.per) ? { per: g.per } : {}) })).slice(0, MAX_LINES);
+    let x = l;
+    if (!l || typeof l !== 'object') {
+      const m = columns.includes('need') ? String(l ?? '').match(/^(.*?)(?:,\s*(\d+)\s*(?:(?:per|each|a|\/)\s*(person|group)|(each))?\s*)?$/i) : null;
+      x = m ? { name: m[1].replace(/,\s*$/, ''), need: m[2] ?? 1, per: m[4] ? 'person' : m[3]?.toLowerCase() } : { name: l };
+    }
+    const out = { name: tidy(x.name) };
+    if (columns.includes('need')) out.need = whole(x.need);
+    // Only what differs from the default is stored.
+    if (columns.includes('per') && ['person', 'group'].includes(x.per)) out.per = x.per;
+    if (columns.includes('scarcity') && SCARCITY[x.scarcity] && x.scarcity !== 'uncommon') out.scarcity = x.scarcity;
+    if (columns.includes('priority') && PRIORITY[x.priority] && x.priority !== 'normal') out.priority = x.priority;
+    for (const k of ['exists', 'value']) if (columns.includes(k) && some(x[k])) out[k] = some(x[k]);
+    return out;
+  }).filter((g) => g.name && !seen.has(g.name.toLowerCase()) && seen.add(g.name.toLowerCase())).slice(0, MAX_LINES);
 }
 
 /** Cleans a plan from the form or from storage. Always returns every field. */
 export function cleanPlan(raw = {}) {
   const out = { focus: FOCUS[raw?.focus] ? raw.focus : 'balanced' };
-  for (const [key, kind] of PLAN_FIELDS) {
-    if (kind === 'num') { out[key] = whole(raw?.[key]); continue; }
-    out[key] = kind === 'text' ? String(raw?.[key] ?? '').trim().slice(0, 500) : (kind === 'goal' ? goals : lines)(raw?.[key]);
+  for (const [key, kind, , , extra, columns] of PLAN_FIELDS) {
+    const v = raw?.[key];
+    if (kind === 'num') out[key] = whole(v === '' || v == null ? extra : v, extra);
+    else if (kind === 'rows') out[key] = rows(v, columns);
+    else if (kind === 'list') out[key] = lines(v);
+    else out[key] = key === 'ending' ? tidy(v) : String(v ?? '').trim().slice(0, 500);
   }
   const ally = new Set(out.allies.map((a) => a.toLowerCase()));
   out.rivals = out.rivals.filter((r) => !ally.has(r.toLowerCase()));
   return out;
 }
 
-export const planText = (plan, key, kind) => (kind === 'goal' ? plan[key].map((g) => `${g.name}, ${g.need}${g.per ? ` per ${g.per}` : ''}`).join('\n')
-  : kind === 'list' ? plan[key].join('\n') : plan[key]);
+/** The form's "row:victory:0:name" boxes gathered into lists of rows. */
+export function planFromForm(fd) {
+  const out = {};
+  for (const [k, v] of Object.entries(fd)) {
+    const m = k.match(/^row:(\w+):(\d+):(\w+)$/);
+    if (!m) { out[k] = v; continue; }
+    const list = (out[m[1]] ??= []);
+    (list[Number(m[2])] ??= {})[m[3]] = v;
+  }
+  for (const k of Object.keys(out)) if (Array.isArray(out[k])) out[k] = out[k].filter(Boolean);
+  return cleanPlan(out);
+}
+
+export const planText = (plan, key, kind) => (kind === 'list' ? plan[key].join('\n') : plan[key]);
 
 /**
  * Turns the plan and the Codex into word lists for the generator.
@@ -67,7 +111,7 @@ export const planText = (plan, key, kind) => (kind === 'goal' ? plan[key].map((g
  * Items, Creatures and Lore become intel subjects; Enclave Personnel sign the
  * orders ("Requested by"). Entries can opt out (inMissions: false).
  */
-export function planOptions(rawPlan, defaults, codex = []) {
+export function planOptions(rawPlan, defaults, codex = [], state = {}) {
   const plan = cleanPlan(rawPlan);
   const usable = codex.filter((e) => e.inMissions !== false && !e.pending);
   const named = (...cats) => usable.filter((e) => cats.includes(e.category)).map((e) => tidy(e.name));
@@ -75,6 +119,9 @@ export function planOptions(rawPlan, defaults, codex = []) {
     const seen = new Set();
     return lists.flat().filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
   };
+  const places = plan.places.map((p) => p.name);
+  const ending = plan.ending || defaults.ending[0];
+  const base = (list) => list.map((x) => x.replace(defaults.ending[0], ending));
   const own = new Set(named('ENCLAVE PERSONNEL').map((x) => x.toLowerCase()));
   const ally = new Set(plan.allies.map((x) => x.toLowerCase()));
   const fromCodex = {
@@ -88,20 +135,36 @@ export function planOptions(rawPlan, defaults, codex = []) {
     rival: plan.rivals,
     faction: mix(plan.rivals, fromCodex.faction),
     alliesNote: [plan.allies.length ? ` Do not take from: ${plan.allies.join(', ')}.` : ''],
-    person: mix(plan.people, fromCodex.person, defaults.person).filter((x) => !own.has(x.toLowerCase())),
-    place: mix(plan.places, fromCodex.place, defaults.place),
-    thing: mix(plan.items, fromCodex.thing, defaults.thing),
-    concept: mix(plan.concepts, fromCodex.concept, defaults.concept),
+    person: mix(plan.people, fromCodex.person, base(defaults.person)).filter((x) => !own.has(x.toLowerCase())),
+    place: mix(places, fromCodex.place, base(defaults.place)),
+    thing: mix(plan.items, fromCodex.thing, base(defaults.thing)),
+    concept: mix(plan.concepts, fromCodex.concept, base(defaults.concept)),
+    ending: [ending],
+    levy: { easy: plan.levyEasy, standard: plan.levyStandard, hard: plan.levyHard },
+    capFlat: [String(plan.levyStandard)],
+    capNote: [plan.caps.length ? ` Accepted: ${plan.caps.map((c) => (c.value ? `${c.name} (worth ${c.value})` : c.name)).join(', ')}.` : ''],
     // Only real, named things: used by missions that make no sense without one.
     contact: fromCodex.person,
-    knownPlace: mix(plan.places, fromCodex.place),
+    knownPlace: mix(places, fromCodex.place),
     knownItem: mix(plan.items, fromCodex.thing).filter((x) => !plan.victory.some((g) => g.name.toLowerCase() === x.toLowerCase())),
-    ...(plan.itemKinds.length ? { itemType: plan.itemKinds } : {}),
+    ...(plan.itemKinds.length ? { itemType: plan.itemKinds.map((k) => k.name) } : {}),
   };
   const planned = new Map();
   for (const x of Object.values(fromCodex).flat()) planned.set(x.toLowerCase(), 1);
-  for (const x of [plan.people, plan.places, plan.items, plan.concepts, plan.rivals].flat()) planned.set(x.toLowerCase(), 2);
-  return { pools, planned, focus: plan.focus, sponsors: named('ENCLAVE PERSONNEL'), codex: codex.filter((e) => !e.pending).map((e) => ({ id: e.id, name: tidy(e.name) })) };
+  for (const x of [plan.people, places, plan.items, plan.concepts, plan.rivals].flat()) planned.set(x.toLowerCase(), 2);
+  // What is known about each thing: scarcity, priority, worth, and how many more are wanted.
+  const facts = new Map();
+  const know = (slot, x, more = {}) => facts.set(`${slot}|${x.name.toLowerCase()}`, { scarcity: x.scarcity, priority: x.priority, value: x.value, ...more });
+  for (const [list, slot] of [['victory', 'victoryItem'], ['supplies', 'supply']]) {
+    for (const g of plan[list]) {
+      const s = state[`${list}|${g.name.toLowerCase()}`] ?? { delivered: 0, onOrder: 0 };
+      const ceiling = Math.min(goalTotal(plan, g), g.exists ?? Infinity, g.scarcity === 'unique' ? 1 : Infinity);
+      know(slot, g, { max: Math.max(0, ceiling - s.delivered - s.onOrder) });
+    }
+  }
+  for (const k of plan.itemKinds) know('itemType', k);
+  for (const p of plan.places) { know('place', p); know('knownPlace', p); }
+  return { pools, planned, facts, focus: plan.focus, sponsors: named('ENCLAVE PERSONNEL'), codex: codex.filter((e) => !e.pending).map((e) => ({ id: e.id, name: tidy(e.name) })) };
 }
 
 /** The total needed for a goal. */

@@ -1,6 +1,6 @@
 # Enclave Command Terminal (ECT-001)
 
-An offline mission hub for the Enclave bureau at REV (Dec 14–15, 2026).
+An offline mission hub for the Enclave CDC at REV (Dec 14–15, 2026).
 
 **What's new:** see [CHANGELOG.md](CHANGELOG.md).
 It runs in a web browser, installs like an app, and then works with **no internet**.
@@ -50,14 +50,14 @@ Under SETTINGS → SOUNDS:
 - **Event summary:** COMMAND → EVENT SUMMARY shows registrations, completions, success rate, average time, rewards and the most active contractors. It can be copied or saved as a text file.
 
 ### Access modes: Base, [CLASSIFIED] and Developer
-- **Base:** everything needed to run the bureau, including generator filters, hand-written missions, withdraw, mark inactive, cancel, and deleting a contractor made by mistake. No code.
+- **Base:** everything needed to run the CDC, including generator filters, hand-written missions, withdraw, mark inactive, cancel, and deleting a contractor made by mistake. No code.
 - **[CLASSIFIED]:** shows classified Codex fields and the [CLASSIFIED] page. Needs its own code (set once in Developer Mode, no recovery key). No Developer controls. A plain **Director Access Enabled** line shows at the top: tap it to return to Base. Closing the app also returns to Base.
 - **Developer:** adds limit overrides, reward corrections, economy/ranks/limits and scored-reward setup, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **developer code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
 
 ### Missions: tangible deliverables only
-- Every mission ends with something physical handed over at the terminal: event caps, game items, or a numbered Bureau sample/token. Nothing that can be faked by writing or drawing.
-- Missions that depend on the field (caps, game items, a trade partner) show **DEPENDS ON** and a physical **IF NOT POSSIBLE** substitute. Tick **ALWAYS FINISHABLE ONLY** to skip them.
-- **BUREAU PREP** (in the contrast color) tells you what to do before or while handing out a mission (issue a sealed sample, hide a dead-drop token).
+- Every mission ends with something physical handed over at the terminal: caps, gameplay items, a marked item, or proof such as a photo or signature.
+- Missions that depend on the field (caps, gameplay items, a trade partner) show **DEPENDS ON** and a physical **IF NOT POSSIBLE** substitute. Tick **ALWAYS FINISHABLE ONLY** to skip them.
+- **CDC PREP** (in the contrast color) tells you what to do before or while handing out a mission (issue an item, hide a marked item).
 - **Whoever delivers gets paid.** On REVIEW, set **COMPLETED BY** if someone else brought the deliverable in. **Open bounties** need no assignment or rank: **CASH IN** pays the first person to deliver and closes the bounty. **Ranked missions** are assigned to a contractor who holds the listed rank or higher.
 - **Scored rewards** (on by default): Merit = difficulty + risk + strategic value + initiative, each 0–2 (total 0–2 → 1, 3–4 → 2, 5–6 → 3, 7–8 → 5). Credits (Requisition Chits) by benefit: minor 1, useful 2, major 3, critical 5.
 
@@ -70,6 +70,8 @@ Entries (people, factions, places, items, creatures, lore) open in a pop-up with
 Intel missions fill the Codex **INTEL INBOX** (Developer Mode), where reports are reviewed before they join the Codex. **SAVE SOUVENIR GIF** on an entry makes an animated picture to send to that player (SAVE WEB PAGE makes a stand-alone page).
 
 ### War Plan and no repeats
+Each victory item, supply and gameplay item has a **scarcity** (how many one mission may ask for, and extra pay) and a **priority** (how often it comes up). Missions never ask for more than is still needed or exists. The plan also holds this year's caps and their worth, levy sizes, location priorities and the name of the ending.
+
 The War Plan ([CLASSIFIED] page) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Codex entries are used too, and their pictures are shown on missions that name them. **EXAMPLE MISSIONS** previews what the answers produce. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
 
 ### Wear and tear

@@ -1,7 +1,7 @@
 {
   "name": "Enclave Command Terminal",
   "short_name": "ECT-001",
-  "description": "Offline mission hub for the Enclave bureau at REV.",
+  "description": "Offline mission hub for the Enclave CDC at REV.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

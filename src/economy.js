@@ -3,6 +3,8 @@
 // into missions: a mission copies (snapshots) its reward when assigned, so
 // changing settings later never changes what someone was already promised.
 
+import { SCARCITY } from './content.js';
+
 export const PRESETS = {
   chits: { label: 'Chits only', enabled: ['chits'] },
   rank: { label: 'Merit / rank only', enabled: ['merit'] },
@@ -27,10 +29,10 @@ export function defaultEconomy() {
         { name: 'PROBATIONARY CONTRACTOR', min: 0 },
         { name: 'FIELD CONTRACTOR', min: 5 },
         { name: 'SENIOR CONTRACTOR', min: 12 },
-        { name: 'BUREAU AGENT', min: 25 },
+        { name: 'CDC AGENT', min: 25 },
       ],
     },
-    // Optional cap on how much of each physical currency the bureau can
+    // Optional cap on how much of each physical currency the CDC can
     // promise this event. null = no limit.
     budget: { chits: null, caps: 10 },
     // Scored rewards: Merit comes from the mission's scoring sheet and
@@ -72,7 +74,8 @@ export function scoreMission(mission) {
     initiative: clamp(mission.score.initiative),
   };
   const total = parts.difficulty + parts.risk + parts.value + parts.initiative;
-  return { parts, total, merit: meritForTotal(total), tier: mission.tier, credits: BENEFIT_TIERS[mission.tier] };
+  const bonus = SCARCITY[mission.scarcity]?.bonus ?? 0; // rarer items pay more
+  return { parts, total, bonus, merit: meritForTotal(total) + bonus, tier: mission.tier, credits: BENEFIT_TIERS[mission.tier] + bonus };
 }
 
 export function applyPreset(economy, presetId) {

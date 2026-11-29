@@ -4,6 +4,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { Store } from '../src/store.js';
 import { generateMission, chainStepMission } from '../src/generator.js';
 import { balances } from '../src/economy.js';
+import { TEMPLATES } from '../src/content.js';
 
 async function fresh(env = 'live', idb = new IDBFactory()) {
   return { store: await new Store(env, idb).open(), idb };
@@ -322,7 +323,7 @@ test('a chain part earned by a low-rank thief is still theirs to take', async ()
 test('chains and issued-item missions cannot be open bounties', async () => {
   const { store } = await fresh();
   await assert.rejects(store.createMission({ ...chainStepMission('health-levy', 0, 5), access: 'open' }), /CHAIN/);
-  const x = await store.createMission(generateMission({ seed: 1, category: 'Containment Transfer' }).mission);
+  const x = await store.createMission(generateMission({ seed: 1, category: 'Exchange Protocol' }).mission);
   await assert.rejects(store.setMissionAccess(x.id, { access: 'open' }), /ISSUED/);
 });
 
@@ -330,7 +331,7 @@ test('one-of-a-kind missions leave the board while held and return if failed', a
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'A' });
   const d = await store.registerContractor({ callsign: 'B' });
-  const m = await store.createMission(generateMission({ seed: 1, category: 'Containment Transfer' }).mission);
+  const m = await store.createMission(generateMission({ seed: 1, category: 'Dead Drop Recovery' }).mission);
   const a = await store.assign(m.id, c.id);
   await assert.rejects(store.assign(m.id, d.id), /NOT AVAILABLE/);
   await store.review(a.id, 'fail');
@@ -340,7 +341,7 @@ test('one-of-a-kind missions leave the board while held and return if failed', a
 test('a held one-of-a-kind mission returns when its holder is deleted or a new event starts', async () => {
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'A' });
-  const m = await store.createMission(generateMission({ seed: 1, category: 'Containment Transfer' }).mission);
+  const m = await store.createMission(generateMission({ seed: 1, category: 'Dead Drop Recovery' }).mission);
   await store.assign(m.id, c.id);
   assert.equal((await store.get('missions', m.id)).status, 'taken');
   await store.deleteContractor(c.id);
@@ -388,4 +389,24 @@ test('used cores: board and played missions count, unplayed withdrawn ones do no
   await store.startNewEvent('NEXT');
   assert.equal((await store.usedCores()).size, 0);
   assert.deepEqual((await store.settings()).warPlan.rivals, []);
+});
+
+test('goal state: board and held missions are on order, approved ones are delivered; unique goals stay single', async () => {
+  const { store } = await fresh();
+  const s = await store.settings();
+  s.warPlan = { supplies: [{ name: 'Rod', need: 3, scarcity: 'unique' }] };
+  await store.saveSettings(s);
+  const make = async () => generateMission({ ...(await store.generatorOptions()), templates: TEMPLATES.filter((x) => x.id === 'stockpile') });
+  const m = await store.createMission((await make()).mission);
+  assert.equal(m.scarcity, 'unique');
+  assert.deepEqual(await store.goalState(), { 'supplies|rod': { delivered: 0, onOrder: 1 } });
+  assert.ok((await make()).error);
+  const c = await store.registerContractor({ callsign: 'A' });
+  const a = await store.assign(m.id, c.id, { override: true });
+  assert.equal((await store.goalState())['supplies|rod'].onOrder, 1);
+  await store.review(a.id, 'fail');
+  assert.equal((await store.get('missions', m.id)).status, 'available'); // someone else may take it
+  const b = await store.assign(m.id, c.id, { override: true });
+  await store.review(b.id, 'approve');
+  assert.deepEqual((await store.goalState())['supplies|rod'], { delivered: 1, onOrder: 0 });
 });

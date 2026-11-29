@@ -1,7 +1,7 @@
 // Procedural mission generator. No AI: it picks a template by weight,
 // fills its {slots} from word lists, and checks the result.
 import { createRng, makeSeed } from './rng.js';
-import { TEMPLATES, POOLS, CHAINS, DIFFICULTIES } from './content.js';
+import { TEMPLATES, POOLS, CHAINS, DIFFICULTIES, SCARCITY, PRIORITY, LEVY, QUESTIONS } from './content.js';
 
 export const GENERATOR_VERSION = 1;
 const MAX_ATTEMPTS = 25;
@@ -17,7 +17,7 @@ function fill(text, slots, rng, chosen, pools) {
 }
 
 // ---------- core missions: what the player actually has to do ----------
-const keyFor = (t, diff, slots) => [t.id, t.scale ? diff : '', ...(t.core ?? []).map((k) => String(slots[k] ?? '').toLowerCase())].join('|');
+const keyFor = (t, diff, slots) => [t.id, t.sized ? slots[t.sized.key] : t.scale ? diff : '', ...(t.core ?? []).map((k) => String(slots[k] ?? '').toLowerCase())].join('|');
 
 /** The core a mission belongs to (wording, names and serial numbers don't count), or null if hand-written. */
 export function coreKeyOf(m) {
@@ -25,16 +25,37 @@ export function coreKeyOf(m) {
   return t && m.generation?.slots ? keyFor(t, m.difficulty, m.generation.slots) : null;
 }
 
-/** Every core mission a template can make: [{ key, difficulties, fixed, planned }] */
-function coresOf(t, pools, { difficulty, planned } = {}) {
+// ---------- quantities: scarcity, need and caps ----------
+const factOf = (facts, slot, name) => facts?.get(`${slot}|${String(name ?? '').toLowerCase()}`);
+const capsFor = (pools, n, value) => String(Math.max(1, Math.round(n * (value ?? (3 * pools.levy.standard) / LEVY.standard))));
+/** Quantity words for a sized template, or null when none are wanted any more. */
+function sizing(t, diff, slots, pools, facts) {
+  if (!t.sized) return {};
+  const f = factOf(facts, t.sized.slot, slots[t.sized.slot]) ?? {};
+  const n = Math.min(SCARCITY[f.scarcity ?? 'uncommon'].size[diff], f.max ?? Infinity);
+  if (n < 1) return null;
+  return { [t.sized.key]: String(n), ...(t.sized.caps ? { capSub: capsFor(pools, n, f.value) } : {}) };
+}
+// Amounts of caps written in a template grow or shrink with the War Plan's levy.
+function scaled(t, diff, pools) {
+  const out = { ...(t.scale?.[diff] ?? {}) };
+  for (const k of ['capCount', 'capSub']) if (out[k]) out[k] = String(Math.max(1, Math.round((Number(out[k]) * pools.levy[diff]) / LEVY[diff])));
+  return out;
+}
+
+/** Every core mission a template can make: [{ key, difficulties, fixed, planned, weight }] */
+function coresOf(t, pools, { difficulty, planned, facts } = {}) {
   let combos = [{}];
   for (const k of t.core ?? []) combos = combos.flatMap((c) => (t.slots?.[k] ?? pools[k] ?? []).map((v) => ({ ...c, [k]: v })));
   const diffs = t.difficulties.filter((d) => !difficulty || d === difficulty);
   const out = new Map();
   for (const fixed of combos) {
     for (const d of diffs) {
-      const key = keyFor(t, d, fixed);
-      if (!out.has(key)) out.set(key, { key, difficulties: [], fixed, planned: Math.max(0, ...Object.values(fixed).map((v) => planned?.get(v.toLowerCase()) ?? 0)) });
+      const size = sizing(t, d, fixed, pools, facts);
+      if (!size) continue; // nothing more of this is needed, or none is left
+      const key = keyFor(t, d, { ...fixed, ...size });
+      const weight = Math.max(...Object.entries(fixed).map(([k, v]) => PRIORITY[factOf(facts, k, v)?.priority ?? 'normal']), Object.keys(fixed).length ? 0 : 1);
+      if (!out.has(key)) out.set(key, { key, difficulties: [], fixed: { ...fixed, ...size }, weight, planned: Math.max(0, ...Object.values(fixed).map((v) => planned?.get(v.toLowerCase()) ?? 0)) });
       out.get(key).difficulties.push(d);
     }
   }
@@ -49,13 +70,17 @@ function preferred(cores) {
 
 // Ties a finished mission to the Codex: pictures for anything it names, an
 // Enclave officer as sponsor now and then, and which file new intel belongs to.
-function link(mission, { codex = [], sponsors = [] }, rng) {
+function link(mission, { codex = [], sponsors = [], facts }, rng) {
+  const t = TEMPLATES.find((x) => x.id === mission.templateId);
+  const f = t?.sized ? factOf(facts, t.sized.slot, mission.generation.slots[t.sized.slot]) : null;
+  if (f?.scarcity) mission.scarcity = f.scarcity;
+  if (f?.scarcity === 'unique') mission.single = true; // one at a time; back on the board if it fails
   if (sponsors.length && rng.next() < 0.4) {
     mission.sponsor = rng.pick(sponsors);
     mission.objective += ` Requested by ${mission.sponsor}.`;
   }
   const idOf = (name) => codex.find((e) => e.name.toLowerCase() === String(name).toLowerCase())?.id;
-  const named = [...Object.entries(mission.generation.slots).filter(([k]) => k !== 'alliesNote').map(([, v]) => v), mission.sponsor];
+  const named = [...Object.entries(mission.generation.slots).filter(([k]) => !['alliesNote', 'capNote', 'ending'].includes(k)).map(([, v]) => v), mission.sponsor];
   const refs = [...new Set(named.map(idOf).filter(Boolean))];
   if (refs.length) mission.refs = refs;
   if (mission.intel && idOf(mission.intel.subject)) mission.intel.codexId = idOf(mission.intel.subject);
@@ -104,7 +129,8 @@ export function buildFromTemplate(template, { seed, difficulty, fixed = {}, pool
   const diff = difficulty && template.difficulties.includes(difficulty)
     ? difficulty : rng.pick(template.difficulties);
   // Quantities that grow with difficulty (e.g. 5 / 10 / 15 caps) are fixed first.
-  const chosen = { ...(template.scale?.[diff] ?? {}), ...fixed };
+  const chosen = { ...scaled(template, diff, pools), ...fixed };
+  if (template.sized && chosen[template.sized.key] === undefined) Object.assign(chosen, sizing(template, diff, chosen, pools));
   const [lo, hi] = template.minutes;
   const minutes = Math.round(rng.int(lo, hi) / 5) * 5 || lo;
   const mission = {
@@ -126,6 +152,10 @@ export function buildFromTemplate(template, { seed, difficulty, fixed = {}, pool
     ...(template.single ? { single: true } : {}),
     generation: { seed: s, generatorVersion: GENERATOR_VERSION, slots: chosen },
   };
+  if (template.intel) {
+    const left = [...QUESTIONS[template.intel.kind]];
+    mission.ask = [0, 1].map(() => left.splice(rng.int(0, left.length - 1), 1)[0]);
+  }
   if (template.intel) mission.intel = { kind: template.intel.kind, subject: chosen[template.intel.slot], category: template.intel.category };
   if (template.goal) mission.goal = { list: template.goal.list, name: chosen[template.goal.slot], count: Number(chosen.count) };
   return mission;
@@ -148,7 +178,7 @@ export function generateMission(options = {}) {
   }
   let candidates = list.map((t) => {
     const cores = coresOf(t, pools, options).filter((c) => options.allowRepeats || !options.used?.has(c.key));
-    return { ...t, weight: (t.weight ?? 1) * (options.focus && t.focus === options.focus ? 6 : 1), template: t, cores };
+    return { ...t, weight: (t.weight ?? 1) * (options.focus && t.focus === options.focus ? 6 : 1) * Math.max(0, ...cores.map((c) => c.weight)), template: t, cores };
   }).filter((c) => c.cores.length);
   if (candidates.length === 0) {
     return { error: 'NO NEW CORE MISSIONS LEFT FOR THESE FILTERS. Loosen them, add to the War Plan, or tick ALLOW REPEATS.' };
@@ -160,7 +190,7 @@ export function generateMission(options = {}) {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const pick = rng.weighted(candidates);
     if (!pick) break;
-    const core = rng.pick(preferred(pick.cores));
+    const core = rng.weighted(preferred(pick.cores));
     const seed = Math.floor(rng.next() * 0xffffffff) >>> 0;
     const mission = buildFromTemplate(pick.template, { seed, difficulty: rng.pick(core.difficulties), fixed: core.fixed, pools });
     if (options.maxMinutes && mission.minutes > options.maxMinutes) mission.minutes = options.maxMinutes;
@@ -192,18 +222,18 @@ export function missingMissionFields(m) {
 
 /** One part of a chain. Picks a core mission not used yet when there is one. */
 export function chainStepMission(chainId, stepIndex, seed, options = {}) {
-  const { pools, planned, used } = options;
+  const { pools, planned, used, facts } = options;
   const chain = CHAINS.find((c) => c.id === chainId);
   if (!chain || stepIndex < 0 || stepIndex >= chain.steps.length) return null;
   const template = TEMPLATES.find((t) => t.id === chain.steps[stepIndex]);
   if (!template) return null;
   const s = seed ?? makeSeed();
   const all = { ...POOLS, ...pools };
-  const cores = coresOf(template, all, { planned });
+  const cores = coresOf(template, all, { planned, facts });
   const unused = cores.filter((c) => !used?.has(c.key));
   const from = unused.length ? unused : cores;
   const rng = createRng(s);
-  const core = rng.pick(preferred(from));
+  const core = rng.weighted(preferred(from));
   const m = buildFromTemplate(template, { seed: s, difficulty: rng.pick(core.difficulties), fixed: core.fixed, pools: all });
   link(m, options, rng);
   m.title = `${chain.title} — PART ${stepIndex + 1} OF ${chain.steps.length}`;

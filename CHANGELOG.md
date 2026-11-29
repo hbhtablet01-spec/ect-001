@@ -4,6 +4,25 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-20 (2026-11-29)
+
+**New**
+- **Scarcity and priority.** Each War Plan item says how scarce it is (common, uncommon, rare, unique) and how important. Scarcity sets how many one mission asks for and adds pay for rare and unique items. Priority sets how often it comes up. Missions never ask for more than is still needed (counting what is delivered, on the board or out) or than exists. Unique items: one mission at a time; it returns to the board if failed.
+- **War Plan tables** in place of typed lists, with ADD ROW. Older plans are carried over.
+- **Caps and currency** (kinds, worth, levy sizes), **gameplay item worth**, **location priority** and **the name of the ending**, all in the War Plan.
+- **Follow-up questions:** two per intel mission, shown to the officer on REVIEW and CASH IN.
+- [CLASSIFIED] orders warn when asking for more than usual.
+
+**Changed**
+- Mission wording: "by any means necessary", "gameplay items", "Enclave Trade Item", "the CDC". No slips, rubbings, sealed samples or printed forms: proof is a photo, a signature or the item itself.
+- Sealed Dispatch is now CDC Dispatch: deliver any item to a named contact.
+- Red contrast no longer changes the shade used for delete and error text.
+
+**Removed**
+- Containment Transfer (carrying a sample for a set time). The category is now Courier Delivery.
+
+---
+
 ## 1.0.0-dev-19 (2026-11-29)
 
 **Changed**
