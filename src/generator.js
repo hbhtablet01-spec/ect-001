@@ -57,6 +57,8 @@ export function buildFromTemplate(template, { seed, difficulty } = {}) {
     ...(template.fallback ? { fallback: fill(template.fallback, template.slots, rng, chosen) } : {}),
     ...(template.prep ? { prep: fill(template.prep, template.slots, rng, chosen) } : {}),
     ...(template.score ? { score: { ...template.score }, tier: template.tier } : {}),
+    ...(template.issued ? { issued: true } : {}),
+    ...(template.single ? { single: true } : {}),
     generation: { seed: s, generatorVersion: GENERATOR_VERSION, slots: chosen },
   };
   return mission;
@@ -65,6 +67,7 @@ export function buildFromTemplate(template, { seed, difficulty } = {}) {
 /**
  * Generate a mission proposal.
  * options: { seed, category, difficulty, maxMinutes, selfContained, recentTemplateIds, templates }
+ * bountyOnly: only templates that can be open bounties (nothing issued at assignment).
  * selfContained: only templates that never depend on the field (no `needs`).
  * Returns { mission } or { error } — never loops forever.
  */
@@ -78,6 +81,7 @@ export function generateMission(options = {}) {
   if (options.category) candidates = candidates.filter((t) => t.category === options.category);
   if (options.difficulty) candidates = candidates.filter((t) => t.difficulties.includes(options.difficulty));
   if (options.maxMinutes) candidates = candidates.filter((t) => t.minutes[0] <= options.maxMinutes);
+  if (options.bountyOnly) candidates = candidates.filter((t) => !t.issued);
   if (options.selfContained) candidates = candidates.filter((t) => !t.needs?.length);
 
   if (candidates.length === 0) {
@@ -98,6 +102,26 @@ export function generateMission(options = {}) {
     if (problems.length === 0) return { mission };
   }
   return { error: 'GENERATOR COULD NOT BUILD A VALID DIRECTIVE. Check the content library.' };
+}
+
+/**
+ * Versions dev-9 and dev-10 dropped a generated mission's backup task, prep
+ * line and reward sheet when it was published. They can be rebuilt exactly,
+ * because the words the generator picked were saved with the mission.
+ * Returns the missing fields, or null if there is nothing to repair.
+ */
+export function missingMissionFields(m) {
+  if (!m?.templateId || m.tier || !m.generation?.slots) return null;
+  const t = TEMPLATES.find((x) => x.id === m.templateId);
+  if (!t) return null;
+  const put = (text) => text.replace(/\{(\w+)\}/g, (all, k) => m.generation.slots[k] ?? all);
+  const out = { score: { ...t.score }, tier: t.tier };
+  if (t.needs?.length) out.needs = [...t.needs];
+  if (t.fallback) out.fallback = put(t.fallback);
+  if (t.prep) out.prep = put(t.prep);
+  if (t.issued) out.issued = true;
+  if (t.single) out.single = true;
+  return /\{\w+\}/.test(`${out.fallback} ${out.prep}`) ? null : out;
 }
 
 export function chainStepMission(chainId, stepIndex, seed) {

@@ -25,6 +25,7 @@ features for files opened that way, so always use the start script.
 | REVIEW | Check their deliverable against the list: Approve, Needs revision, Failed, Cancel |
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
 | MAP | Ballahack field map in the terminal's colors, stored for offline use |
+| CODEX | Lore entries with terminal-style portraits; edited in Developer Mode only |
 | SETTINGS | Access mode (Base/Developer), training mode, data safety (backup), display, sounds; in Developer: economy, ranks, limits, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 
@@ -55,11 +56,14 @@ Under SETTINGS → SOUNDS:
 - Every mission ends with something physical handed over at the terminal: event caps, game items, or a numbered Bureau sample/token. Nothing that can be faked by writing or drawing.
 - Missions that depend on the field (caps, game items, a trade partner) show **DEPENDS ON** and a physical **IF NOT POSSIBLE** substitute. Tick **ALWAYS FINISHABLE ONLY** to skip them.
 - **BUREAU PREP** (pink) tells you what to do before or while handing out a mission (issue a sealed sample, hide a dead-drop token).
-- **Whoever delivers gets paid.** On REVIEW, set **COMPLETED BY** if someone else brought the deliverable in. On the board, **CASH IN (BOUNTY)** pays whoever delivers, with no assignment needed.
+- **Whoever delivers gets paid.** On REVIEW, set **COMPLETED BY** if someone else brought the deliverable in. **Open bounties** need no assignment or rank: **CASH IN** pays the first person to deliver and closes the bounty. **Ranked missions** are assigned to a contractor who holds the listed rank or higher.
 - **Scored rewards** (on by default): Merit = difficulty + risk + strategic value + initiative, each 0–2 (total 0–2 → 1, 3–4 → 2, 5–6 → 3, 7–8 → 5). Credits (Requisition Chits) by benefit: minor 1, useful 2, major 3, critical 5.
 
 ### Field map
 MAP tab: press **GET MAP** once while on Wi-Fi. It downloads Ballahack Airsoft's field map from their website, stores it on the tablet only (not in the app files or backups), and redraws it in the terminal's colors. Zoom with − / + and drag to move. Add up to **3 waypoints** (ADD WAYPOINT, then tap the map); each shows its grid square.
+
+### Codex
+Entries (people, factions, places, items, creatures, lore) open in a pop-up with a portrait redrawn in the display color. Add, edit and remove in Developer Mode only. Use character names, never real names. Entries live on the device, not in this repository; they are included in SAVE BACKUP, and **SAVE / LOAD CODEX FILE** moves them between devices.
 
 ### Immersion Filter
 SETTINGS → DISPLAY → **IMMERSION FILTER**. Swaps real-world words on screen for in-world ones (Ballahack Airsoft → the Wasteland, players → wastelanders, tablet → terminal) and hides web addresses. Display only: records and backups are unchanged.

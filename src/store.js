@@ -1,11 +1,13 @@
 // All saving and loading. Uses IndexedDB (the browser's built-in database).
 // LIVE and TRAINING are two completely separate databases, so practice
 // data can never leak into the real event.
-import { defaultEconomy, rewardFor, budgetProblems, validateEconomy } from './economy.js';
-import { chainStepMission, validateMission } from './generator.js';
+import {
+  defaultEconomy, rewardFor, budgetProblems, validateEconomy, balances, meetsRank, rankNameAt,
+} from './economy.js';
+import { chainStepMission, validateMission, missingMissionFields } from './generator.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-10';
+export const APP_VERSION = '1.0.0-dev-11';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -59,6 +61,7 @@ export class Store {
     // Best effort: ask the browser not to clear our data under storage pressure.
     try { await globalThis.navigator?.storage?.persist?.(); } catch { /* not supported */ }
     if (!(await this.getMeta('settings'))) await this.saveSettings(defaultSettings());
+    await this.repairMissions();
     return this;
   }
 
@@ -142,6 +145,7 @@ export class Store {
     const now = new Date().toISOString();
     const theirs = await req(tx.objectStore('assignments').index('byContractor').getAll(id));
     let canceled = 0;
+    const released = new Set(); // one-of-a-kind missions they were holding go back on the board
     for (const a of theirs) {
       if (a.status !== 'assigned') continue;
       a.status = 'cancelled';
@@ -149,10 +153,12 @@ export class Store {
       a.history.push({ at: now, status: 'cancelled', note: 'contractor deleted' });
       tx.objectStore('assignments').put(a);
       canceled += 1;
+      released.add(a.missionId);
     }
     const missions = await req(tx.objectStore('missions').getAll());
     let withdrawn = 0;
     for (const m of missions) {
+      if (m.status === 'taken' && released.has(m.id)) { m.status = 'available'; tx.objectStore('missions').put(m); }
       if (m.reservedFor === id && m.status === 'available') { m.status = 'withdrawn'; tx.objectStore('missions').put(m); withdrawn += 1; }
     }
     tx.objectStore('contractors').delete(id);
@@ -162,10 +168,26 @@ export class Store {
   }
 
   // ---------- missions (the library / board) ----------
+  /** Puts back fields that dev-9/dev-10 lost on publish. Promised rewards are never touched. */
+  async repairMissions() {
+    const tx = this.db.transaction(['missions', 'assignments'], 'readwrite');
+    let fixed = 0;
+    for (const m of await req(tx.objectStore('missions').getAll())) {
+      const add = m.status === 'available' ? missingMissionFields(m) : null;
+      if (add) { tx.objectStore('missions').put({ ...m, ...add }); fixed += 1; }
+    }
+    for (const a of await req(tx.objectStore('assignments').getAll())) {
+      const add = a.status === 'assigned' ? missingMissionFields(a.snapshot) : null;
+      if (add) { a.snapshot = { ...a.snapshot, ...add }; tx.objectStore('assignments').put(a); fixed += 1; }
+    }
+    await done(tx);
+    return fixed;
+  }
+
   async createMission(data, { reservedFor = null } = {}) {
     const m = {
       title: String(data.title || '').trim().toUpperCase(),
-      category: data.category || 'Administrative Development',
+      category: data.category || 'Specimen Requisition',
       difficulty: data.difficulty || 'standard',
       minutes: Number(data.minutes) || 15,
       objective: String(data.objective || '').trim(),
@@ -175,7 +197,13 @@ export class Store {
       templateId: data.templateId ?? null,
       generation: data.generation ?? null,
       chain: data.chain ?? null,
+      ...this._access(data),
     };
+    // Everything else the generator made that must survive publishing.
+    for (const k of ['needs', 'fallback', 'prep', 'score', 'tier', 'issued', 'single']) {
+      if (data[k] != null) m[k] = structuredClone(data[k]);
+    }
+    this._checkAccess(m);
     const problems = validateMission(m);
     if (problems.length) throw new Error(`MISSION REJECTED: ${problems.join(', ')}`);
     const tx = this.db.transaction(['meta', 'missions', 'log'], 'readwrite');
@@ -194,6 +222,30 @@ export class Store {
     return m;
   }
 
+  // access: 'open' = open bounty (anyone who delivers is paid, any rank);
+  // 'ranked' = assigned to a contractor with at least `minRank` of the rank reward.
+  _access({ access, minRank }) {
+    if (access === 'open') return { access: 'open', minRank: 0 };
+    return { access: 'ranked', minRank: Math.max(0, Number(minRank) || 0) };
+  }
+  _checkAccess(m) {
+    if (m.access !== 'open') return;
+    if (m.chain) throw new Error('CHAIN PARTS CANNOT BE OPEN BOUNTIES');
+    if (m.issued) throw new Error('THIS MISSION NEEDS AN ITEM ISSUED, SO IT CANNOT BE AN OPEN BOUNTY');
+  }
+
+  async setMissionAccess(id, access) {
+    const tx = this.db.transaction(['missions', 'log'], 'readwrite');
+    const m = await req(tx.objectStore('missions').get(id));
+    if (!m || m.status !== 'available') { tx.abort(); throw new Error('MISSION NOT AVAILABLE'); }
+    Object.assign(m, this._access(access));
+    try { this._checkAccess(m); } catch (e) { tx.abort(); throw e; }
+    tx.objectStore('missions').put(m);
+    this._log(tx, 'mission-access', { id, access: m.access, minRank: m.minRank });
+    await done(tx);
+    return m;
+  }
+
   async setMissionStatus(id, status) {
     if (!['available', 'withdrawn'].includes(status)) throw new Error('bad status');
     const tx = this.db.transaction(['missions', 'log'], 'readwrite');
@@ -207,7 +259,7 @@ export class Store {
   }
 
   // ---------- assignments ----------
-  async assign(missionId, contractorId, { override = false, bounty = false } = {}) {
+  async assign(missionId, contractorId, { override = false } = {}) {
     const settings = await this.settings();
     const ledger = await this.all('ledger');
     const tx = this.db.transaction(['meta', 'missions', 'contractors', 'assignments', 'log'], 'readwrite');
@@ -216,10 +268,16 @@ export class Store {
     if (!m || m.status !== 'available') { tx.abort(); throw new Error('MISSION NOT AVAILABLE'); }
     if (!c || c.status !== 'active') { tx.abort(); throw new Error('CONTRACTOR NOT ACTIVE'); }
     if (m.reservedFor && m.reservedFor !== contractorId) { tx.abort(); throw new Error(`RESERVED FOR ${m.reservedFor}`); }
+    if (m.access === 'open') { tx.abort(); throw new Error('OPEN BOUNTY: NO ASSIGNMENT NEEDED. USE CASH IN WHEN IT IS DELIVERED'); }
+    // Rank check. A chain part already earned by this contractor is always theirs.
+    if (!override && m.reservedFor !== contractorId
+      && !meetsRank(settings.economy, balances(ledger)[contractorId], m.minRank)) {
+      tx.abort(); throw new Error(`RANK TOO LOW: REQUIRES ${rankNameAt(settings.economy, m.minRank)}`);
+    }
     const theirs = await req(tx.objectStore('assignments').index('byContractor').getAll(contractorId));
     const active = theirs.filter((a) => a.status === 'assigned');
     if (active.some((a) => a.missionId === missionId)) { tx.abort(); throw new Error('ALREADY ASSIGNED TO THIS CONTRACTOR'); }
-    if (!override && !bounty && active.length >= settings.maxActivePerContractor) {
+    if (!override && active.length >= settings.maxActivePerContractor) {
       tx.abort(); throw new Error(`ACTIVE LIMIT REACHED (${settings.maxActivePerContractor})`);
     }
     const reward = rewardFor(settings.economy, m.difficulty, m);
@@ -231,12 +289,13 @@ export class Store {
       // Snapshot: exactly what was promised, frozen at assignment time.
       snapshot: { ...m },
       reward,
-      ...(bounty ? { bounty: true } : {}),
       assignedAt: new Date().toISOString(),
       history: [{ at: new Date().toISOString(), status: 'assigned' }],
     };
     tx.objectStore('assignments').add(a);
     if (m.reservedFor) { m.status = 'withdrawn'; tx.objectStore('missions').put(m); }
+    // One-of-a-kind items: off the board while someone holds the mission.
+    else if (m.single) { m.status = 'taken'; tx.objectStore('missions').put(m); }
     this._log(tx, 'assign', { id, missionId, contractorId, override });
     await done(tx);
     return a;
@@ -299,6 +358,10 @@ export class Store {
         }
       }
     }
+    if (decision === 'fail' || decision === 'cancel') {
+      const m = await req(tx.objectStore('missions').get(a.missionId));
+      if (m?.status === 'taken') { m.status = 'available'; tx.objectStore('missions').put(m); }
+    }
     os.put(a);
     this._log(tx, 'review', { id: a.id, decision, completedBy: payee, unlocked: unlocked?.id ?? null });
     await done(tx);
@@ -306,13 +369,43 @@ export class Store {
   }
 
   /**
-   * Open bounty: whoever brings the deliverable for a mission on the board
-   * gets paid on the spot, with no assignment beforehand. The active-mission
-   * limit does not apply; the reward budget still does.
+   * Open bounty: whoever brings the deliverable in is paid on the spot, with
+   * no assignment beforehand and whatever their rank. One transaction, and the
+   * bounty closes with it, so it can never be paid twice. The active-mission
+   * limit does not apply; the reward budget does.
    */
-  async cashIn(missionId, contractorId, note = '') {
-    const a = await this.assign(missionId, contractorId, { bounty: true });
-    return this.review(a.id, 'approve', ['BOUNTY CASH-IN', note].filter(Boolean).join(' · '));
+  async cashIn(missionId, contractorId) {
+    const settings = await this.settings();
+    const tx = this.db.transaction(['meta', 'missions', 'contractors', 'assignments', 'ledger', 'log'], 'readwrite');
+    const m = await req(tx.objectStore('missions').get(missionId));
+    const c = await req(tx.objectStore('contractors').get(contractorId));
+    const stop = (msg) => { tx.abort(); throw new Error(msg); };
+    if (!m || m.status !== 'available') stop('BOUNTY ALREADY CLOSED');
+    if (m.access !== 'open') stop('NOT AN OPEN BOUNTY');
+    if (!c || c.status !== 'active') stop('CONTRACTOR NOT ACTIVE');
+    const reward = rewardFor(settings.economy, m.difficulty, m);
+    const over = budgetProblems(settings.economy, await req(tx.objectStore('ledger').getAll()), reward);
+    if (over.length) stop(`REWARD BUDGET EXCEEDED: ${over.join('; ')}`);
+    const now = new Date().toISOString();
+    const a = {
+      id: await this._nextId(tx, 'ASN'), missionId, contractorId, status: 'approved', bounty: true,
+      snapshot: { ...m }, reward, assignedAt: now, reviewedAt: now, lastNote: 'BOUNTY CASH-IN',
+      history: [{ at: now, status: 'approved', note: 'BOUNTY CASH-IN' }],
+    };
+    tx.objectStore('assignments').add(a);
+    for (const [currencyId, amount] of Object.entries(reward)) {
+      const cur = settings.economy.currencies.find((x) => x.id === currencyId);
+      tx.objectStore('ledger').add({
+        id: `${a.id}:${currencyId}`, assignmentId: a.id, contractorId,
+        currencyId, amount, physical: cur ? cur.physical : true,
+        earnedAt: now, paidAt: null, reversed: false,
+      });
+    }
+    m.status = 'claimed';
+    tx.objectStore('missions').put(m);
+    this._log(tx, 'bounty', { id: a.id, missionId, contractorId });
+    await done(tx);
+    return { assignment: a };
   }
 
   async markPaid(ledgerId) {
@@ -400,7 +493,10 @@ export class Store {
     for (const p of ['CTR', 'ASN']) meta.delete(`counter:${p}`);
     // Chain follow-ups were reserved for old contractors; drop them.
     const missions = await req(tx.objectStore('missions').getAll());
-    for (const m of missions) if (m.reservedFor) tx.objectStore('missions').delete(m.id);
+    for (const m of missions) {
+      if (m.reservedFor) tx.objectStore('missions').delete(m.id);
+      else if (m.status === 'taken') { m.status = 'available'; tx.objectStore('missions').put(m); }
+    }
     const row = await req(meta.get('settings'));
     if (eventName) row.value.eventName = eventName;
     meta.put(row);

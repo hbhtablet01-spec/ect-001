@@ -8,7 +8,11 @@ import { balances } from '../src/economy.js';
 async function fresh(env = 'live', idb = new IDBFactory()) {
   return { store: await new Store(env, idb).open(), idb };
 }
-const gen = (seed, difficulty = 'hard') => generateMission({ seed, difficulty }).mission;
+// A plain mission with no reward sheet (like a hand-written one), so rewards use the per-difficulty table.
+const gen = (seed, difficulty = 'hard') => {
+  const { score, tier, single, ...m } = generateMission({ seed, difficulty }).mission;
+  return m;
+};
 
 test('full lifecycle: register, create, assign, approve, pay', async () => {
   const { store } = await fresh();
@@ -225,15 +229,133 @@ test('unknown completing contractor is rejected and nothing is paid', async () =
   assert.equal((await store.get('assignments', a.id)).status, 'assigned');
 });
 
-test('bounty cash-in pays whoever delivers, ignoring the active limit', async () => {
+test('published missions keep fallback, prep and reward sheet', async () => {
+  const { store } = await fresh();
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = generateMission({ seed }).mission;
+    const m = await store.createMission(g);
+    for (const k of ['needs', 'fallback', 'prep', 'score', 'tier', 'issued', 'single']) assert.deepEqual(m[k], g[k], `${g.templateId} ${k}`);
+  }
+});
+
+test('missions damaged by dev-9/dev-10 publishing are repaired on open', async () => {
+  const idb = new IDBFactory();
+  const store = await new Store('live', idb).open();
+  const g = generateMission({ seed: 11, category: 'Public-Health Levy' }).mission;
+  const m = await store.createMission(g);
+  const bad = { ...m };
+  for (const k of ['needs', 'fallback', 'score', 'tier']) delete bad[k];
+  const tx = store.db.transaction('missions', 'readwrite');
+  tx.objectStore('missions').put(bad);
+  await new Promise((r) => { tx.oncomplete = r; });
+  store.close();
+  const again = await new Store('live', idb).open();
+  const fixed = await again.get('missions', m.id);
+  for (const k of ['needs', 'fallback', 'score', 'tier']) assert.deepEqual(fixed[k], g[k], k);
+});
+
+const bountyMission = (seed) => ({ ...generateMission({ seed, bountyOnly: true }).mission, access: 'open' });
+
+test('open bounty pays anyone once, ignoring rank and active limit', async () => {
   const { store } = await fresh();
   const s = await store.settings(); s.maxActivePerContractor = 1; await store.saveSettings(s);
   const c = await store.registerContractor({ callsign: 'HUNTER' });
-  const busy = await store.createMission(generateMission({ seed: 4 }).mission);
+  const busy = await store.createMission({ ...generateMission({ seed: 4 }).mission, minRank: 0 });
   await store.assign(busy.id, c.id);
-  const m = await store.createMission(generateMission({ seed: 5 }).mission);
+  const m = await store.createMission(bountyMission(5));
   const { assignment } = await store.cashIn(m.id, c.id);
   assert.equal(assignment.status, 'approved');
-  assert.equal(assignment.bounty, true);
   assert.ok((await store.all('ledger')).some((e) => e.assignmentId === assignment.id));
+  await assert.rejects(store.cashIn(m.id, c.id), /CLOSED/);
+});
+
+test('a double-tapped cash-in only pays once', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'HUNTER' });
+  const m = await store.createMission(bountyMission(6));
+  const r = await Promise.allSettled([store.cashIn(m.id, c.id), store.cashIn(m.id, c.id)]);
+  assert.equal(r.filter((x) => x.status === 'fulfilled').length, 1);
+  assert.equal((await store.all('assignments')).length, 1);
+});
+
+test('open bounties respect the reward budget and cannot be assigned', async () => {
+  const { store } = await fresh();
+  const s = await store.settings(); s.economy.budget.chits = 0; await store.saveSettings(s);
+  const c = await store.registerContractor({ callsign: 'A' });
+  const m = await store.createMission(bountyMission(7));
+  await assert.rejects(store.assign(m.id, c.id), /OPEN BOUNTY/);
+  await assert.rejects(store.cashIn(m.id, c.id), /BUDGET/);
+  assert.equal((await store.all('ledger')).length, 0);
+  assert.equal((await store.get('missions', m.id)).status, 'available');
+});
+
+test('ranked missions need the rank, unless overridden; ranked cannot be cashed in', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'ROOKIE' });
+  const m = await store.createMission({ ...generateMission({ seed: 8, category: 'Public-Health Levy' }).mission, minRank: 5 });
+  await assert.rejects(store.assign(m.id, c.id), /RANK TOO LOW: REQUIRES FIELD CONTRACTOR/);
+  await assert.rejects(store.cashIn(m.id, c.id), /NOT AN OPEN BOUNTY/);
+  await store.assign(m.id, c.id, { override: true });
+  const s = await store.settings(); s.economy.ranks.enabled = false; await store.saveSettings(s);
+  const d = await store.registerContractor({ callsign: 'NORANKS' });
+  await store.assign(m.id, d.id);
+});
+
+test('earning enough Merit unlocks a ranked mission', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'CLIMBER' });
+  const m = await store.createMission({ ...generateMission({ seed: 8, category: 'Public-Health Levy' }).mission, minRank: 5 });
+  for (let i = 0; i < 5; i++) await store.cashIn((await store.createMission(bountyMission(20 + i))).id, c.id);
+  await store.assign(m.id, c.id);
+});
+
+test('a chain part earned by a low-rank thief is still theirs to take', async () => {
+  const { store } = await fresh();
+  const a1 = await store.registerContractor({ callsign: 'A' });
+  const thief = await store.registerContractor({ callsign: 'B' });
+  const m = await store.createMission({ ...chainStepMission('health-levy', 0, 5), minRank: 0 });
+  const a = await store.assign(m.id, a1.id);
+  const { unlocked } = await store.review(a.id, 'approve', '', { completedBy: thief.id });
+  await store.assign(unlocked.id, thief.id);
+});
+
+test('chains and issued-item missions cannot be open bounties', async () => {
+  const { store } = await fresh();
+  await assert.rejects(store.createMission({ ...chainStepMission('health-levy', 0, 5), access: 'open' }), /CHAIN/);
+  const x = await store.createMission(generateMission({ seed: 1, category: 'Containment Transfer' }).mission);
+  await assert.rejects(store.setMissionAccess(x.id, { access: 'open' }), /ISSUED/);
+});
+
+test('one-of-a-kind missions leave the board while held and return if failed', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const d = await store.registerContractor({ callsign: 'B' });
+  const m = await store.createMission(generateMission({ seed: 1, category: 'Containment Transfer' }).mission);
+  const a = await store.assign(m.id, c.id);
+  await assert.rejects(store.assign(m.id, d.id), /NOT AVAILABLE/);
+  await store.review(a.id, 'fail');
+  await store.assign(m.id, d.id);
+});
+
+test('a held one-of-a-kind mission returns when its holder is deleted or a new event starts', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const m = await store.createMission(generateMission({ seed: 1, category: 'Containment Transfer' }).mission);
+  await store.assign(m.id, c.id);
+  assert.equal((await store.get('missions', m.id)).status, 'taken');
+  await store.deleteContractor(c.id);
+  assert.equal((await store.get('missions', m.id)).status, 'available');
+  const d = await store.registerContractor({ callsign: 'B' });
+  await store.assign(m.id, d.id);
+  await store.startNewEvent('NEXT');
+  assert.equal((await store.get('missions', m.id)).status, 'available');
+});
+
+test('a published generated mission pays its reward sheet, not the table', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const g = generateMission({ seed: 1, category: 'Public-Health Levy', difficulty: 'hard' }).mission;
+  const a = await store.assign((await store.createMission(g)).id, c.id);
+  assert.equal(a.reward.merit, 3); // 2 difficulty + 1 risk + 2 value + 1 initiative = 6
+  assert.equal(a.reward.chits, 3); // major benefit
 });

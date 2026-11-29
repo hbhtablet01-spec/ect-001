@@ -204,3 +204,35 @@ export function rankFor(economy, earnedByCurrency) {
   const nextLevel = economy.ranks.levels[idx + 1] ?? null;
   return { name: rank.name, total, next: nextLevel ? { name: nextLevel.name, need: nextLevel.min - total } : null };
 }
+
+// ---------- rank requirements (ranked missions) ----------
+/** Are ranks switched on and measurable? If not, ranked missions are open to every contractor. */
+export function ranksActive(economy) {
+  if (!economy.ranks?.enabled) return false;
+  return !!economy.currencies.find((c) => c.id === economy.ranks.currencyId)?.enabled;
+}
+
+/** The rank total (e.g. Merit) a contractor has, from balances()[contractorId]. */
+export function rankTotal(economy, earnedByCurrency) {
+  return earnedByCurrency?.[economy.ranks?.currencyId]?.earned ?? 0;
+}
+
+/** Suggested requirement: easy = 1st rank, standard = 2nd, hard = 3rd. */
+export function suggestedMinRank(economy, difficulty) {
+  const levels = economy.ranks?.levels ?? [];
+  if (!ranksActive(economy) || !levels.length) return 0;
+  const i = { easy: 0, standard: 1, hard: 2 }[difficulty] ?? 0;
+  return levels[Math.min(i, levels.length - 1)].min;
+}
+
+/** Name of the rank a requirement stands for, e.g. 12 -> SENIOR CONTRACTOR. */
+export function rankNameAt(economy, min) {
+  let name = economy.ranks?.levels?.[0]?.name ?? 'CONTRACTOR';
+  for (const l of economy.ranks?.levels ?? []) if (min >= l.min) name = l.name;
+  return name;
+}
+
+export function meetsRank(economy, earnedByCurrency, min) {
+  if (!ranksActive(economy) || !(min > 0)) return true;
+  return rankTotal(economy, earnedByCurrency) >= min;
+}

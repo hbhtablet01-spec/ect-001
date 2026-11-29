@@ -4,6 +4,25 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-11 (2026-11-28)
+
+**Fixed**
+- **Published missions lost information (dev-9 and dev-10).** Publishing a generated mission dropped its IF NOT POSSIBLE task, BUREAU PREP line and reward sheet, so it paid the per-difficulty table instead of the scored reward. Missions on the board or in progress that came from the current mission types are repaired automatically on opening. Rewards already promised to a contractor are left as promised.
+- **A bounty could be paid more than once (dev-10).** CASH IN left the mission on the board. A bounty now closes the moment it is paid.
+- Two contractors could hold the same one-of-a-kind sample or dead-drop token. Those missions now leave the board while held, and return if failed or canceled.
+- A waypoint name can now be cleared. Updates always fetch fresh files.
+
+**New**
+- **Open bounties and ranked missions.** Each mission is one or the other, listed separately on MISSIONS. Open bounty: anyone, any rank, first to deliver is paid with CASH IN; an unregistered walk-up can be added by callsign. Ranked: assigned to a contractor with the listed rank or higher (suggested from difficulty, can be changed). The rank limits who may take a mission; a thief who delivers it is still paid through COMPLETED BY.
+- **CODEX page:** entries with picture, name, role, affiliation, status and description, opened in a pop-up. Search and category buttons. Adding, editing and removing need Developer Mode. Pictures are cropped and redrawn as terminal-style portraits in the display color. Stored on the tablet only, included in SAVE BACKUP, kept across events. SAVE / LOAD CODEX FILE moves entries between devices.
+- **Text size:** A− / A+ at the top of every screen and under DISPLAY, 80% to 175%.
+
+**Changed**
+- Map waypoint markers are red.
+- RESET TO DEFAULT now includes text size and the Immersion Filter.
+
+---
+
 ## 1.0.0-dev-10 (2026-11-28)
 
 **Changed**

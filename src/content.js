@@ -15,6 +15,9 @@
 //    a tangible `fallback` that can be handed over instead.
 //  - BUREAU PREP: `prep` says what the director must do first (issue a token,
 //    hide a drop). It is shown in pink on the mission card.
+//  - `issued: true`: the director hands the contractor something at assignment,
+//    so it can never be an open bounty. `single: true`: there is only one of the
+//    thing to recover, so only one contractor can hold the mission at a time.
 //  - REWARD SHEET: `score` rates risk, strategic value and initiative 0-2
 //    (difficulty is added automatically) and `tier` says how much it benefits
 //    the Enclave: minor, useful, major or critical. See economy.js.
@@ -121,6 +124,7 @@ export const TEMPLATES = [
     verification: ['Bureau trade good is gone (traded)', 'At least {capCount} caps or {itemCount} items handed over'],
     benefit: 'Turns spare Bureau goods into caps and supplies.',
     prep: 'Hand the contractor one Bureau trade good when assigning.',
+    issued: true,
     scale: { standard: { capCount: '5', itemCount: '2', capSub: '2' }, hard: { capCount: '10', itemCount: '3', capSub: '3' } },
     needs: ['trade'],
     fallback: 'No trade partner? Return the Bureau trade good plus {capSub} event caps instead.',
@@ -135,6 +139,7 @@ export const TEMPLATES = [
     verification: ['Sample #{serial} returned', 'Seal intact', 'Returned at least {holdMinutes} minutes after it was issued (check the assignment time)'],
     benefit: 'Tests the Bureau\'s cold chain and draws rivals into the open.',
     prep: 'Hand the contractor sealed Bureau sample #{serial} when assigning.',
+    issued: true, single: true,
     scale: { easy: { holdMinutes: '30' }, standard: { holdMinutes: '45' }, hard: { holdMinutes: '60' } },
     score: { risk: 2, value: 1, initiative: 1 }, tier: 'useful',
   },
@@ -147,6 +152,7 @@ export const TEMPLATES = [
     verification: ['Token #{serial} handed over', 'It is the Bureau original'],
     benefit: 'Proves a contractor can move through hostile ground.',
     prep: 'Before publishing: hide Bureau token #{serial} at {waypoint} and mark it on the MAP page.',
+    single: true,
     score: { risk: 2, value: 1, initiative: 1 }, tier: 'useful',
   },
 ];

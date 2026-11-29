@@ -12,7 +12,9 @@
   --font: "Courier New", "Lucida Console", "DejaVu Sans Mono", monospace;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 18px; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
+html { font-size: calc(18px * var(--text-scale, 1)); }
+body { font-size: 1rem; }
 body { min-height: 100vh; }
 a { color: var(--phosphor); }
 h1, h2, h3 { font-weight: bold; letter-spacing: .05em; margin: .4em 0; }
@@ -97,6 +99,7 @@ nav.main a.active { border-color: var(--phosphor); background: var(--phosphor); 
 
 main { padding: 12px 16px 80px; max-width: 1100px; margin: 0 auto; }
 .panel { border: 2px solid var(--green); background: var(--panel); padding: 12px 14px; margin: 12px 0; }
+.panel p, .panel li, .panel h2 { overflow-wrap: anywhere; }
 .panel.warn { border-color: var(--caution); }
 .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .stat { border: 2px solid var(--green); padding: 12px; text-align: center; }
@@ -208,7 +211,7 @@ input[type=range] { padding: 0; min-height: 40px; accent-color: var(--phosphor);
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media (max-width: 600px) {
-  html, body { font-size: 16px; } main { padding: 8px 12px 80px; }
+  html { font-size: calc(16px * var(--text-scale, 1)); } main { padding: 8px 12px 80px; }
   :root[data-curve="on"] #crt .glass { border-radius: 32px / 28px; }
   :root[data-curve="on"] #app { padding: 10px 12px 0; }
 }
@@ -236,13 +239,41 @@ details.sheet[open] summary::before { content: '▾ '; }
 .map-wrap.placing { cursor: crosshair; outline: 2px dashed var(--caution); }
 .wp {
   position: absolute; width: 30px; height: 30px; transform: translate(-50%, -50%) rotate(45deg);
-  border: 3px solid var(--caution); background: rgba(0, 0, 0, .6); pointer-events: none;
-  box-shadow: 0 0 8px var(--caution);
+  border: 3px solid #FF1A1A; background: rgba(0, 0, 0, .75); pointer-events: none;
+  box-shadow: 0 0 8px #FF1A1A;
 }
 .wp span {
   display: block; transform: rotate(-45deg); text-align: center; line-height: 24px;
-  color: var(--caution); font-weight: bold; text-shadow: none;
+  color: #FF4040; font-weight: bold; font-size: 16px; text-shadow: none;
 }
 
 /* Immersion filter: hide real-world details entirely. */
 :root[data-immersion="on"] .real-only { display: none; }
+
+/* Header text-size buttons. */
+.head-right { display: flex; align-items: center; gap: 6px; }
+button.txt { min-height: 40px; min-width: 44px; padding: 4px 8px; margin: 0; border-color: var(--dim); }
+.tag.access { border-color: var(--phosphor); font-weight: bold; }
+
+/* Codex. */
+.codex-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+button.codex-item { display: flex; align-items: center; gap: 12px; text-align: left; margin: 0; padding: 8px; overflow-wrap: anywhere; }
+button.codex-item:active .muted { color: inherit; }
+canvas.portrait { width: 72px; height: 72px; flex: none; image-rendering: pixelated; border: 1px solid var(--green); }
+canvas.portrait.big { width: 240px; height: 240px; display: block; }
+.portrait-frame { position: relative; flex: none; padding: 8px; align-self: flex-start; }
+.portrait-frame::before { /* corner brackets */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  --c: var(--phosphor);
+  background:
+    linear-gradient(var(--c) 0 0) 0 0 / 26px 3px, linear-gradient(var(--c) 0 0) 0 0 / 3px 26px,
+    linear-gradient(var(--c) 0 0) 100% 0 / 26px 3px, linear-gradient(var(--c) 0 0) 100% 0 / 3px 26px,
+    linear-gradient(var(--c) 0 0) 0 100% / 26px 3px, linear-gradient(var(--c) 0 0) 0 100% / 3px 26px,
+    linear-gradient(var(--c) 0 0) 100% 100% / 26px 3px, linear-gradient(var(--c) 0 0) 100% 100% / 3px 26px;
+  background-repeat: no-repeat;
+}
+.codex-top { display: flex; flex-wrap: wrap; gap: 16px; margin: 10px 0; }
+.codex-top > div:last-child { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.codex-text { white-space: pre-wrap; overflow-wrap: anywhere; border-top: 1px dashed var(--dim); padding-top: 10px; }
+#modal .box.wide { max-width: 760px; }
+[hidden] { display: none !important; }
