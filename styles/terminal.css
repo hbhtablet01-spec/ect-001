@@ -6,7 +6,7 @@
   --bg: #050F08;
   --panel: #08170D;
   --glow: #1AFF8066;
-  --caution: #FF7EB6;   /* warnings: pink, so it never clashes with the orange text option */
+  --caution: #FF7EB6;   /* warnings and sensitive details: the contrast color (Settings, Display) */
   --danger: #FF4D5E;
   --text: var(--phosphor);
   --font: "Courier New", "Lucida Console", "DejaVu Sans Mono", monospace;
@@ -72,8 +72,8 @@ header.top {
 }
 header.top .brand { font-weight: bold; letter-spacing: .1em; }
 .env { padding: 4px 10px; border: 2px solid var(--phosphor); font-weight: bold; }
-.env.training { background: var(--caution); color: #000; border-color: var(--caution); text-shadow: none; }
-.sim-bar { background: var(--caution); color: #000; text-align: center; font-weight: bold; padding: 6px; letter-spacing: .15em; text-shadow: none; }
+.env.training { background: var(--caution); color: var(--on-caution, #000); border-color: var(--caution); text-shadow: none; }
+.sim-bar { background: var(--caution); color: var(--on-caution, #000); text-align: center; font-weight: bold; padding: 6px; letter-spacing: .15em; text-shadow: none; }
 .dev-bar { background: #C8102E; color: #fff; text-align: center; font-weight: bold; padding: 6px; letter-spacing: .15em; text-shadow: none; }
 :root[data-theme="day"] .dev-bar { background: #A00020; }
 /* With the curved screen on, the banner strip follows the glass: rounded top corners, a slightly bowed
@@ -317,5 +317,28 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 #crt .corrupt b { position: absolute; left: 0; right: 0; height: calc(4px + var(--distort) * 46px); opacity: calc(var(--distort) * .5); background: linear-gradient(to bottom, transparent, var(--glow) 45%, rgba(0,0,0,.6) 55%, transparent); animation: corrupt-bar 7s linear infinite; }
 #crt .corrupt b:nth-of-type(2) { animation-duration: 11s; animation-delay: -4s; }
 #crt .corrupt b:nth-of-type(3) { animation-duration: 17s; animation-delay: -9s; animation-direction: reverse; }
+#crt .corrupt.paging { background: repeating-linear-gradient(to bottom, transparent 0 9px, rgba(0,0,0,.5) 9px 12px, transparent 12px 23px); }
+#crt .corrupt.paging i { opacity: calc(.06 + var(--distort) * .4); }
 @keyframes corrupt-static { from { transform: translate(0, 0); } to { transform: translate(120px, 90px); } }
 @keyframes corrupt-bar { from { top: -60px; } to { top: 105%; } }
+
+/* ARRANGE (Developer Mode): sections shrink to a drag bar. */
+.arrange-bar { margin: 12px 16px; border-style: dashed; border-color: var(--caution); }
+.arr-handle {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 2px 8px; border: 2px dashed var(--caution);
+  cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font-weight: bold; text-transform: uppercase;
+}
+.arr-handle span { flex: 1; overflow-wrap: anywhere; }
+.arr-handle button { margin: 2px; }
+:root[data-arranging] #view .panel:not(.quick) > *:not(.arr-handle):not(summary),
+:root[data-arranging] #view summary > *:not(.arr-handle),
+:root[data-arranging] #view div:has(> .arr-handle) > .panel,
+:root[data-arranging] #view details.fold > summary::before { display: none; }
+:root[data-arranging] #view .panel { padding: 4px; margin: 6px 0; }
+.arr-small { outline: 2px dashed var(--caution); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.arr-drag { opacity: .75; box-shadow: 0 0 14px var(--caution); }
+
+.annex-bar { background: #3B0A57; color: #F3D9FF; text-align: center; font-weight: bold; padding: 2px 6px; letter-spacing: .12em; text-shadow: none; }
+.annex-bar button { color: inherit; border-color: currentColor; min-height: 40px; padding: 4px 12px; }
+:root[data-arranging] .grid > .arr-handle { grid-column: 1 / -1; }
+:root[data-arranging] #view .panel.quick > h2 { display: none; }

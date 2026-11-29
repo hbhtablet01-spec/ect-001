@@ -40,10 +40,11 @@ function restore() {
 const GLYPHS = '#%&@$?!/\\|=+*<>[]01▒░█';
 const rnd = (n) => Math.floor(Math.random() * n);
 
-function burst() {
+function burst(paging = false) {
   const app = document.getElementById('app');
   restore();
   const power = level / 100;
+  let last = 90 + 320 * power;
   // Never while someone is typing or a pop-up is open.
   const busy = document.hidden || document.getElementById('modal') || document.activeElement?.matches?.('#app input:not([type=range]), #app textarea, #app select');
   if (!busy && app) {
@@ -79,7 +80,13 @@ function burst() {
         undo.push(() => { n.nodeValue = was; }); // always put back, even if the Immersion Filter touched it
       }
     }
-    setTimeout(restore, 90 + 320 * power);
+    if (paging) { // changing pages always shows something, however low the setting
+      last = 120 + 330 * power;
+      set(app, 'transform', `translateY(${Math.round(4 + 26 * power)}px) skewX(${((Math.random() - 0.5) * 10 * power).toFixed(2)}deg)`);
+      const layer = document.querySelector('#crt .corrupt');
+      if (layer) { layer.classList.add('paging'); undo.push(() => layer.classList.remove('paging')); }
+    }
+    setTimeout(restore, last);
   }
   schedule();
 }
@@ -88,7 +95,13 @@ function schedule() {
   clearTimeout(timer);
   if (!level || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const gap = 14000 - 12600 * (level / 100) ** 0.7; // about 14 s at 1, 1.4 s at 100
-  timer = setTimeout(burst, gap * (0.6 + Math.random() * 0.8));
+  timer = setTimeout(() => burst(), gap * (0.6 + Math.random() * 0.8));
+}
+
+/** One burst when the page changes. Stronger the higher the slider. */
+export function pageBurst() {
+  if (!level || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  burst(true);
 }
 
 export function applyDistortion(value) {

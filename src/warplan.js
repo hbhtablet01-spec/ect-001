@@ -7,12 +7,15 @@ export const FOCUS = {
   balanced: 'BALANCED', victory: 'VICTORY ITEMS FIRST', supplies: 'SURVIVAL SUPPLIES FIRST', intel: 'INTEL FIRST',
 };
 
-// kind: goal = "NAME, HOW MANY" per line; list = one per line; text = free text
+// kind: goal = "NAME, HOW MANY" per line; list = one per line; text = free text; num = a number
+// A goal may end in "per person" or "per group": it is multiplied by the headcounts.
 export const PLAN_FIELDS = [
   ['condition', 'text', 'HOW DO WE WIN OR SURVIVE THIS YEAR?', 'For your reference. Not shown to players.', 'e.g. Be inside the bunker with a powered beacon by 4 PM Sunday'],
   ['deadline', 'text', 'DEADLINE OR FINAL EVENT', 'For your reference.', 'e.g. Sunday 4:00 PM'],
-  ['victory', 'goal', 'VICTORY ITEMS', 'One per line: name, how many we need. Creates capture and recovery missions.', 'Fusion Core, 3\nBunker Keycard, 1'],
-  ['supplies', 'goal', 'SURVIVAL SUPPLIES', 'One per line: name, how many we need. Creates stockpile missions.', 'Rad-Away, 10\nClean Water, 12'],
+  ['headcount', 'num', 'HOW MANY OF OUR PEOPLE?', 'Multiplies goals written "per person".', '1'],
+  ['groups', 'num', 'HOW MANY OF OUR GROUPS?', 'Multiplies goals written "per group".', '1'],
+  ['victory', 'goal', 'VICTORY ITEMS', 'One per line: name, how many we need. A plain number is the total. Add "per person" or "per group" to multiply it. Creates capture and recovery missions.', 'Fusion Core, 3\nFuel Rod, 1 per person\nBunker Keycard, 1 per group'],
+  ['supplies', 'goal', 'SURVIVAL SUPPLIES', 'One per line: name, how many we need (a total, or add "per person" or "per group"). Creates stockpile missions.', 'Rad-Away, 10\nClean Water, 2 per person'],
   ['rivals', 'list', 'RIVAL FACTIONS', 'One per line. Missions may take assets from them or gather intel on them.', 'Raiders'],
   ['allies', 'list', 'ALLIES AND PROTECTED FACTIONS', 'One per line. Missions warn contractors not to take from them.', 'Vault Dwellers'],
   ['people', 'list', 'PERSONS OF INTEREST', 'One per line, character names only. Intel missions target these first.', ''],
@@ -25,6 +28,8 @@ export const PLAN_FIELDS = [
 const MAX_LINES = 30;
 const tidy = (s, n = 60) => String(s ?? '').replace(/[{}|]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 
+const whole = (n) => Math.max(1, Math.min(999, Math.round(Number(n)) || 1));
+
 function lines(raw) {
   const seen = new Set();
   return (Array.isArray(raw) ? raw : String(raw ?? '').split('\n'))
@@ -33,17 +38,18 @@ function lines(raw) {
 function goals(raw) {
   const seen = new Set();
   return (Array.isArray(raw) ? raw : String(raw ?? '').split('\n')).map((l) => {
-    if (l && typeof l === 'object') return { name: tidy(l.name), need: Number(l.need) };
-    const m = String(l).match(/^(.*?)(?:,\s*(\d+)\s*)?$/);
-    return { name: tidy(m[1].replace(/,\s*$/, '')), need: Number(m[2] ?? 1) };
+    if (l && typeof l === 'object') return { name: tidy(l.name), need: Number(l.need), per: l.per };
+    const m = String(l).match(/^(.*?)(?:,\s*(\d+)\s*(?:(?:per|each|a|\/)\s*(person|group)|(each))?\s*)?$/i);
+    return { name: tidy(m[1].replace(/,\s*$/, '')), need: Number(m[2] ?? 1), per: m[4] ? 'person' : m[3]?.toLowerCase() };
   }).filter((g) => g.name && !seen.has(g.name.toLowerCase()) && seen.add(g.name.toLowerCase()))
-    .map((g) => ({ ...g, need: Math.max(1, Math.min(999, Math.round(g.need) || 1)) })).slice(0, MAX_LINES);
+    .map((g) => ({ name: g.name, need: whole(g.need), ...(['person', 'group'].includes(g.per) ? { per: g.per } : {}) })).slice(0, MAX_LINES);
 }
 
 /** Cleans a plan from the form or from storage. Always returns every field. */
 export function cleanPlan(raw = {}) {
   const out = { focus: FOCUS[raw?.focus] ? raw.focus : 'balanced' };
   for (const [key, kind] of PLAN_FIELDS) {
+    if (kind === 'num') { out[key] = whole(raw?.[key]); continue; }
     out[key] = kind === 'text' ? String(raw?.[key] ?? '').trim().slice(0, 500) : (kind === 'goal' ? goals : lines)(raw?.[key]);
   }
   const ally = new Set(out.allies.map((a) => a.toLowerCase()));
@@ -51,7 +57,7 @@ export function cleanPlan(raw = {}) {
   return out;
 }
 
-export const planText = (plan, key, kind) => (kind === 'goal' ? plan[key].map((g) => `${g.name}, ${g.need}`).join('\n')
+export const planText = (plan, key, kind) => (kind === 'goal' ? plan[key].map((g) => `${g.name}, ${g.need}${g.per ? ` per ${g.per}` : ''}`).join('\n')
   : kind === 'list' ? plan[key].join('\n') : plan[key]);
 
 /**
@@ -98,6 +104,9 @@ export function planOptions(rawPlan, defaults, codex = []) {
   return { pools, planned, focus: plan.focus, sponsors: named('ENCLAVE PERSONNEL'), codex: codex.filter((e) => !e.pending).map((e) => ({ id: e.id, name: tidy(e.name) })) };
 }
 
+/** The total needed for a goal. */
+export const goalTotal = (plan, g) => g.need * (g.per === 'person' ? plan.headcount : g.per === 'group' ? plan.groups : 1);
+
 /** How much of each goal has been delivered, from approved missions. */
 export function planProgress(rawPlan, assignments) {
   const plan = cleanPlan(rawPlan);
@@ -106,5 +115,5 @@ export function planProgress(rawPlan, assignments) {
     const g = a.status === 'approved' ? a.snapshot?.goal : null;
     if (g) { const k = `${g.list}|${g.name.toLowerCase()}`; got[k] = (got[k] ?? 0) + g.count; }
   }
-  return ['victory', 'supplies'].flatMap((list) => plan[list].map((g) => ({ list, ...g, have: got[`${list}|${g.name.toLowerCase()}`] ?? 0 })));
+  return ['victory', 'supplies'].flatMap((list) => plan[list].map((g) => ({ list, ...g, need: goalTotal(plan, g), have: got[`${list}|${g.name.toLowerCase()}`] ?? 0 })));
 }

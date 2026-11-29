@@ -1,9 +1,12 @@
 // Screens and buttons. Everything that saves data goes through store.js.
 import { Store, APP_VERSION } from './store.js';
-import { generateMission, chainStepMission, countCores, coreKeyOf, CHAINS } from './generator.js';
+import { generateMission, chainStepMission, countCores, coreKeyOf, itemOrder, CHAINS } from './generator.js';
 import { CATEGORIES, DIFFICULTIES, NEEDS, TEMPLATES, POOLS } from './content.js';
 import { souvenirGif } from './souvenir.js';
-import { applyDistortion } from './distort.js';
+import { applyDistortion, pageBurst } from './distort.js';
+import { bootLines, loadingLine } from './startup.js';
+import { applyOrder, startArranging, stopArranging, arranging } from './arrange.js';
+import { Annex, BASIS, EXTRAS, MIN_CODE, cleanItem, itemStatus, keepTarget, newId } from './annex.js';
 import { cleanPlan, planText, planOptions, planProgress, PLAN_FIELDS, FOCUS } from './warplan.js';
 import { applyWear, watchWear } from './wear.js';
 import {
@@ -44,6 +47,7 @@ const dev = () => tier() === 'developer';
 // Solid padlock drawn in the current text color, so it follows the display palette.
 const LOCK_ICON = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path fill="currentColor" d="M3 8V5.5a5 5 0 0 1 10 0V8h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h1Zm2.5 0h5V5.5a2.5 2.5 0 0 0-5 0V8Z"/></svg>';
 
+const annex = new Annex(prefs);
 let store;
 let draft = null; // generated mission waiting for approval
 
@@ -71,8 +75,14 @@ const PALETTES = {
     day: { phosphor: '#102020', green: '#3A5050', dim: '#9AB0B0', bg: '#EEF5F5', panel: '#DDE8E8' },
   },
 };
-// Warnings are pink in every color option, so they never blend into the orange text.
-const CAUTION = { dark: { caution: '#FF7EB6', danger: '#FF4D5E' }, day: { caution: '#A0105A', danger: '#B0001E' } };
+// The contrast color marks warnings and sensitive details. The yellow is a
+// lemon shade so it stays apart from the orange text option.
+const CONTRASTS = {
+  pink: { label: 'PINK', dark: { caution: '#FF7EB6', danger: '#FF4D5E' }, day: { caution: '#A0105A', danger: '#B0001E' } },
+  yellow: { label: 'YELLOW', dark: { caution: '#F4FF3A', danger: '#FF4D5E' }, day: { caution: '#5C5600', danger: '#B0001E' } },
+  red: { label: 'RED', dark: { caution: '#FF5A4D', danger: '#FF8FA3' }, day: { caution: '#B0001E', danger: '#7A0014' } },
+  purple: { label: 'PURPLE', dark: { caution: '#C792FF', danger: '#FF4D5E' }, day: { caution: '#5B1AA8', danger: '#B0001E' } },
+};
 const SCAN_LEVELS = ['off', 'light', 'heavy'];
 const TEXT_SIZES = [80, 90, 100, 115, 130, 150, 175]; // percent
 
@@ -80,6 +90,7 @@ function look() {
   const scanPref = prefs.get('scanlines', 'light');
   return {
     color: PALETTES[prefs.get('color', 'green')] ? prefs.get('color', 'green') : 'green',
+    contrast: CONTRASTS[prefs.get('contrast', 'pink')] ? prefs.get('contrast', 'pink') : 'pink',
     day: prefs.get('theme', 'dark') === 'day',
     scan: scanPref === 'on' ? 'heavy' : (SCAN_LEVELS.includes(scanPref) ? scanPref : 'light'),
     curve: prefs.get('curve', 'on') === 'off' ? 'off' : 'on',
@@ -89,28 +100,33 @@ function look() {
     text: TEXT_SIZES.includes(Number(prefs.get('textsize', 100))) ? Number(prefs.get('textsize', 100)) : 100,
   };
 }
-const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, distortion ${l.distortion}%, text ${l.text}%`; };
+const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${CONTRASTS[l.contrast].label} contrast, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, distortion ${l.distortion}%, text ${l.text}%`; };
 
 // ---------------- defaults (set by the director in DEVELOPER mode) ----------------
-const FACTORY_LOOK = { color: 'green', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', distortion: 0, helpmarks: 'on' };
+const FACTORY_LOOK = { color: 'green', contrast: 'pink', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', distortion: 0, helpmarks: 'on' };
 function savedDefaults() {
   try {
     const d = JSON.parse(prefs.get('defaults', 'null'));
-    if (d?.look && d?.sound) return { ...d, look: { ...FACTORY_LOOK, ...d.look }, custom: true };
+    if (d?.look && d?.sound) return { ...d, look: { ...FACTORY_LOOK, ...d.look }, order: d.order ?? {}, custom: true };
   } catch { /* fall through */ }
-  return { look: FACTORY_LOOK, sound: SOUND_DEFAULTS, custom: false };
+  return { look: FACTORY_LOOK, sound: SOUND_DEFAULTS, order: {}, custom: false };
 }
+// Section order of each page (Developer Mode, ARRANGE).
+const orders = () => { try { return JSON.parse(prefs.get('order', '{}')) ?? {}; } catch { return {}; } };
+const saveOrders = (o) => prefs.set('order', JSON.stringify(o));
+
 function currentLookPrefs() {
   const l = look();
-  return { color: l.color, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off'), damage: l.damage, dust: l.dust, distortion: l.distortion, helpmarks: helpMarks() ? 'on' : 'off' };
+  return { color: l.color, contrast: l.contrast, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off'), damage: l.damage, dust: l.dust, distortion: l.distortion, helpmarks: helpMarks() ? 'on' : 'off' };
 }
 function describeDefaults(d) {
   const s = d.sound;
-  return `${PALETTES[d.look.color]?.label ?? d.look.color} text · ${d.look.theme === 'day' ? 'daylight' : 'night'} mode · scanlines ${String(d.look.scanlines).toUpperCase()} · curve ${String(d.look.curve).toUpperCase()} · startup text ${String(d.look.boot).toUpperCase()} · text ${d.look.textsize}% · immersion ${String(d.look.immersion).toUpperCase()} · damage ${String(d.look.damage).toUpperCase()} · dust ${String(d.look.dust).toUpperCase()} · distortion ${d.look.distortion}% · help markers ${String(d.look.helpmarks).toUpperCase()} · sounds ${s.on ? `ON ${s.volume}%, crunch ${s.crunch}%` : 'OFF'}${s.hum ? `, hum ${s.humVolume}%` : ''}`;
+  return `${PALETTES[d.look.color]?.label ?? d.look.color} text · ${CONTRASTS[d.look.contrast]?.label ?? 'PINK'} contrast · page layout ${Object.keys(d.order ?? {}).length ? 'REARRANGED' : 'ORIGINAL'} · ${d.look.theme === 'day' ? 'daylight' : 'night'} mode · scanlines ${String(d.look.scanlines).toUpperCase()} · curve ${String(d.look.curve).toUpperCase()} · startup text ${String(d.look.boot).toUpperCase()} · text ${d.look.textsize}% · immersion ${String(d.look.immersion).toUpperCase()} · damage ${String(d.look.damage).toUpperCase()} · dust ${String(d.look.dust).toUpperCase()} · distortion ${d.look.distortion}% · help markers ${String(d.look.helpmarks).toUpperCase()} · sounds ${s.on ? `ON ${s.volume}%, crunch ${s.crunch}%` : 'OFF'}${s.hum ? `, hum ${s.humVolume}%` : ''}`;
 }
 function applyDefaults(d = savedDefaults()) {
   for (const [k, v] of Object.entries(d.look)) prefs.set(k, v);
   saveSoundSettings({ ...SOUND_DEFAULTS, ...d.sound });
+  saveOrders(d.order ?? {});
   applyLook();
   applyImmersion();
 }
@@ -120,7 +136,8 @@ function applyLook(override = {}) {
   const root = document.documentElement;
   const mode = l.day ? 'day' : 'dark';
   const pal = PALETTES[l.color][mode];
-  for (const [k, v] of Object.entries({ ...pal, ...CAUTION[mode] })) root.style.setProperty(`--${k}`, v);
+  for (const [k, v] of Object.entries({ ...pal, ...CONTRASTS[l.contrast][mode] })) root.style.setProperty(`--${k}`, v);
+  root.style.setProperty('--on-caution', l.day ? '#fff' : '#000');
   root.style.setProperty('--glow', `${pal.phosphor}66`);
   root.dataset.theme = mode;
   root.dataset.scan = l.scan;
@@ -205,13 +222,15 @@ function applyImmersion() {
 
 // ---------------- boot ----------------
 async function start() {
+  if ($('#app p')) $('#app p').textContent = loadingLine();
   applyLook();
   applyImmersion();
   startImmersionWatch();
   watchWear();
   const env = prefs.get('env', 'live');
   await switchEnv(env, { quiet: true });
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', async () => { stopArranging(); await render(); pageBurst(); });
+  watchAnnex();
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
@@ -219,7 +238,7 @@ async function start() {
   // Remember which fold-out sections are open (the "toggle" event doesn't bubble, so listen on capture).
   document.addEventListener('toggle', (e) => {
     const key = e.target.dataset?.fold;
-    if (key) prefs.set(`fold:${key}`, e.target.open ? 'open' : 'closed');
+    if (key && !arranging() && !('was' in e.target.dataset)) prefs.set(`fold:${key}`, e.target.open ? 'open' : 'closed');
   }, true);
   // Sounds: button clicks and key clacks.
   unlockAudioOnFirstGesture();
@@ -238,17 +257,7 @@ async function start() {
 }
 
 async function bootSequence() {
-  const lines = [
-    'ROBCO INDUSTRIES UNIFIED OPERATING SYSTEM',
-    'COPYRIGHT 2075-2077 ROBCO INDUSTRIES',
-    '',
-    'ENCLAVE COMMAND TERMINAL — SYSTEM DESIGNATION ECT-001',
-    `LOCAL DATABASE: ${store.env.toUpperCase()} ... ONLINE`,
-    'PROCEDURAL OPERATIONS ENGINE ... ONLINE',
-    navigator.onLine ? 'NETWORK LINK ... PRESENT (NOT REQUIRED)' : 'NETWORK LINK ... ABSENT. OFFLINE OPERATIONS ENABLED',
-    '',
-    'SYSTEM READY.',
-  ];
+  const lines = bootLines(store.env, navigator.onLine);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let skip = false;
 
@@ -302,6 +311,7 @@ const STANDBY_SVG = `<svg class="card" viewBox="0 0 400 300" role="img" aria-lab
 </svg>`;
 
 async function switchEnv(env, { quiet } = {}) {
+  annex.lock();
   store?.close();
   store = await new Store(env).open();
   store.codex = () => listEntries();
@@ -350,9 +360,10 @@ const INFO = {
   board: ['RANKED MISSIONS', 'These are assigned to one contractor, who must hold the listed rank or higher. The rank limits who may TAKE the mission. If someone else steals the goods and delivers them, pick that person under COMPLETED BY on the REVIEW screen. Change WHO CAN DO IT to turn a mission into an open bounty or move its rank. Missions where the bureau hands something over, and chain parts, cannot be open bounties.'],
   warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Developer Mode only. Cleared by START NEW EVENT, after a backup."],
   objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
-  examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter).'],
+  examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
+  arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND to keep it as the default.'],
   inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
-  wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters that always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
+  wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters, and one whenever the page changes. They always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
   codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed only in Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
   review: ['COMPLETION REVIEW', 'Players currently out on missions. When a deliverable comes in, check it against the list. If someone other than the assigned contractor brought it (for example, they took it from them), pick them under COMPLETED BY: they get paid instead. APPROVE pays, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
@@ -380,12 +391,13 @@ const INFO = {
       <li>War Plan questionnaire</li>
       <li>Reward corrections (REVERSE)</li>
       <li>Economy, ranks and limits setup</li>
-      <li>Set the default look &amp; sound</li>
+      <li>Arrange the sections of any page</li>
+      <li>Set the default look, sound and layout</li>
       <li>Restore from backup, start new event, erase training data</li>
       <li>Diagnostics and battery log; change the developer code</li>
       <li>Where data is stored (Android and Apple)</li></ul>
     <p class="muted">While DEVELOPER is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`],
-  environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The pink bar shows when you are in training.'],
+  environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The bright SIMULATION bar shows when you are in training.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   scoring: ['SCORED REWARDS', 'Each generated mission has a reward sheet. Merit is worked out from four scores of 0 to 2 (difficulty, risk, strategic value, initiative). Credits depend on how much the mission benefits the Enclave: minor 1, useful 2, major 3, critical 5. The reward is locked in when the mission is assigned.'],
   immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
@@ -393,11 +405,11 @@ const INFO = {
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
   ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
-  display: ['DISPLAY', 'Text color, text size, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
+  display: ['DISPLAY', 'Text color, contrast color (warnings and sensitive details), text size, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
   newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties and the War Plan for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
   datamap: ['WHERE DATA IS STORED', 'Exactly what the terminal saves and where it sits on Android and Apple devices, plus how to view or erase it. Developer Mode only. The section for the device you are using is marked THIS DEVICE.'],
-  defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
+  defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings, and the order of each page (ARRANGE), as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
   sounds: ['SOUNDS', 'Terminal sound effects. Turn everything on or off, set the volume, and switch each kind of sound on or off. TEST plays a sample. Saved on this tablet only.'],
   summary: ['EVENT SUMMARY', 'Totals for the current event: who took part, how many missions were finished, rewards handed out, and the most active contractors. COPY SUMMARY gives you plain text to share.'],
   diagnostics: ['DIAGNOSTICS', 'Tests this tablet\'s speed and graphics automatically and builds a report you can copy and send to the developer. The battery log measures drain while the terminal sits open, so you don\'t have to watch it.'],
@@ -542,12 +554,27 @@ function makeRecoveryKey() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return [...crypto.getRandomValues(new Uint8Array(12))].map((b, i) => A[b % A.length] + (i === 3 || i === 7 ? '-' : '')).join('');
 }
+// Five wrong codes in a row lock the prompt: 1 minute, then 2, 4… up to 30.
+function lockedOut() {
+  const f = JSON.parse(prefs.get('codefails', '{"n":0,"until":0}'));
+  const left = Math.min(30 * 60, Math.ceil((f.until - Date.now()) / 1000));
+  if (left > 0) { toast(`TERMINAL LOCKED. TRY AGAIN IN ${left > 90 ? `${Math.ceil(left / 60)} MINUTES` : `${left} SECONDS`}.`, true); return true; }
+  return false;
+}
+function wrongCode(msg) {
+  const f = JSON.parse(prefs.get('codefails', '{"n":0,"until":0}'));
+  f.n += 1;
+  if (f.n % 5 === 0) f.until = Date.now() + 60e3 * Math.min(30, 2 ** (f.n / 5 - 1));
+  prefs.set('codefails', JSON.stringify(f));
+  toast(msg, true);
+}
 const codeRecord = () => { try { return JSON.parse(prefs.get('dcode', 'null')); } catch { return null; } };
 
 async function setDirectorCode() {
   const code = await ask('SET DEVELOPER CODE', 'Choose a code of 4 to 8 digits. It is needed to enter DEVELOPER mode. Do not share it with staff.', { secret: true });
   if (code == null) return false;
   if (!/^\d{4,8}$/.test(code)) { toast('CODE MUST BE 4 TO 8 DIGITS.', true); return false; }
+  if (await annex.matches(code)) { toast('CHOOSE A DIFFERENT CODE.', true); return false; }
   const again = await ask('CONFIRM DEVELOPER CODE', 'Enter the same code again.', { secret: true });
   if (again !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return false; }
   const key = makeRecoveryKey();
@@ -572,9 +599,14 @@ async function toDeveloper() {
     toast('FIRST, SET A DEVELOPER CODE.');
     if (!(await setDirectorCode())) return;
   } else {
+    if (lockedOut()) return;
     const code = await ask('DEVELOPER CODE REQUIRED', 'Enter the developer code to enter DEVELOPER mode.', { secret: true });
     if (code == null) return;
-    if (await sha(code, rec.salt) !== rec.hash) { toast('ACCESS DENIED. INCORRECT CODE.', true); return; }
+    if (await sha(code, rec.salt) !== rec.hash) {
+      if (await annex.unlock(code)) { prefs.del('codefails'); openAnnex(); } else wrongCode('ACCESS DENIED. INCORRECT CODE.');
+      return;
+    }
+    prefs.del('codefails');
   }
   prefs.set('layout', 'developer');
   toast('DEVELOPER MODE ACTIVE. ALL CONTROLS UNLOCKED.');
@@ -583,11 +615,20 @@ async function toDeveloper() {
 async function recoverCode() {
   const rec = codeRecord();
   if (!rec) { prefs.set('layout', 'developer'); return render(); }
+  if (lockedOut()) return undefined;
   const key = await ask('RECOVERY KEY', 'Enter the recovery key that was shown when the developer code was set (dashes optional).');
   if (key == null) return undefined;
   const norm = key.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const formatted = `${norm.slice(0, 4)}-${norm.slice(4, 8)}-${norm.slice(8)}`;
-  if (await sha(formatted, rec.rsalt) !== rec.rhash) { toast('RECOVERY KEY NOT RECOGNIZED.', true); return undefined; }
+  if (await sha(formatted, rec.rsalt) !== rec.rhash) {
+    if (await annex.unlock(norm, { recovery: true })) {
+      prefs.del('codefails');
+      openAnnex();
+      await setAnnexCode();
+    } else wrongCode('RECOVERY KEY NOT RECOGNIZED.');
+    return undefined;
+  }
+  prefs.del('codefails');
   prefs.del('dcode');
   prefs.set('layout', 'developer');
   toast('UNLOCKED. DEVELOPER CODE CLEARED: SET A NEW ONE NOW (SETTINGS → ACCESS MODE).');
@@ -596,11 +637,13 @@ async function recoverCode() {
 
 // ---------------- render ----------------
 async function render() {
+  stopArranging();
   const { name, arg } = route();
   const s = await store.settings();
   const training = store.env === 'training';
   const banners = [
     dev() ? '<div class="dev-bar">◆ DEVELOPER MODE — ALL CONTROLS UNLOCKED ◆</div>' : '',
+    annex.open ? '<div class="annex-bar">◆ CDC: EYES ONLY ◆ <button data-action="annex-lock">LOCK NOW</button></div>' : '',
     training ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : '',
   ].join('');
   $('#app').innerHTML = `
@@ -608,16 +651,18 @@ async function render() {
     <header class="top">
       <div class="brand">ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}</div>
       <div class="head-right">
+        ${dev() ? '<button class="txt" data-action="arrange">⇅ ARRANGE</button>' : ''}
         <button class="txt" data-action="textsize" data-id="-1" aria-label="Smaller text">A−</button>
         <button class="txt" data-action="textsize" data-id="1" aria-label="Larger text">A+</button>
         <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
       </div>
     </header>
-    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}</nav>
+    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}${annex.open ? `<a data-fixed href="#/annex" class="${name === 'annex' ? 'active' : ''}">CDC</a>` : ''}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary, ...(annex.open ? { annex: annexScreen } : {}) };
   await (screens[name] || home)(view, s, arg);
+  if (view.isConnected) applyOrder(screens[name] ? name : 'home', orders());
   drawRefs(view).catch(console.error);
 }
 
@@ -636,7 +681,7 @@ async function home(view, s) {
       <div class="stat"><div class="n">${done}</div>COMPLETED</div>
       <div class="stat"><div class="n">${owed}</div>REWARDS OWED</div>
     </div>
-    <div class="panel">
+    <div class="panel quick">
       <h2>QUICK ACTIONS${q('quick')}</h2>
       <a class="btn" href="#/contractors">+ REGISTER CONTRACTOR</a>
       <a class="btn" href="#/missions">⚙ GENERATE MISSION</a>
@@ -817,7 +862,7 @@ async function missions(view, s) {
       <p class="muted">CORE MISSIONS LEFT FOR THE LAST FILTERS USED: <b>${left.left}</b> OF ${left.total}.</p>
       <button class="primary" type="submit">⚙ GENERATE</button>
     </form>`)}
-    <div id="draft">${draft ? missionCard(draft, s.economy, `
+    <div id="draft" data-follow>${draft ? missionCard(draft, s.economy, `
       <label>WHO CAN DO IT</label><select data-input="draft-access">${accessOptions(s.economy, draft, { bounty: canBeBounty(draft) })}</select>
       <button class="primary" data-action="publish-draft">✓ PUBLISH TO BOARD</button>
       <button data-action="regen">↻ REGENERATE</button>
@@ -884,7 +929,7 @@ async function assign(view, s) {
       ${!cs.length ? '<p class="caution">NO CONTRACTORS. <a href="#/contractors">REGISTER ONE FIRST.</a></p>' : ''}
       ${!ms.length ? '<p class="caution">NO RANKED MISSIONS ON BOARD. <a href="#/missions">GENERATE ONE FIRST.</a></p>' : ''}
     </form>
-    <div id="briefing"></div>`;
+    <div id="briefing" data-follow></div>`;
   markEligible($('form', view));
 }
 
@@ -1039,7 +1084,7 @@ function enableMapDrag(wrap) {
 
 // ---------------- war plan ----------------
 const PLAN_SECTIONS = [
-  ['plan-win', 'WINNING AND SURVIVING', ['condition', 'deadline']],
+  ['plan-win', 'WINNING AND SURVIVING', ['condition', 'deadline', 'headcount', 'groups']],
   ['plan-assets', 'VICTORY ITEMS AND SUPPLIES', ['victory', 'supplies']],
   ['plan-factions', 'RIVALS AND ALLIES', ['rivals', 'allies']],
   ['plan-intel', 'INTEL TARGETS', ['people', 'places', 'items', 'concepts']],
@@ -1056,6 +1101,7 @@ async function warplan(view, s) {
   const left = countCores(opts);
   const field = (key) => {
     const [, kind, label, hint, example] = PLAN_FIELDS.find((f) => f[0] === key);
+    if (kind === 'num') return `<label for="plan-${key}">${label}</label><p class="muted">${esc(hint)}</p><input class="num" type="number" min="1" max="999" id="plan-${key}" name="${key}" value="${plan[key]}">`;
     return `<label for="plan-${key}">${label}</label><p class="muted">${esc(hint)}</p>
       <textarea id="plan-${key}" name="${key}" rows="${kind === 'text' ? 2 : 4}" placeholder="${esc(example)}">${esc(planText(plan, key, kind))}</textarea>`;
   };
@@ -1076,7 +1122,7 @@ async function warplan(view, s) {
       <button class="primary" type="submit">✓ SAVE WAR PLAN</button>
     </form>
     <div class="panel"><h2>EXAMPLE MISSIONS${q('examples')}</h2>
-      <p class="muted">What the generator makes from the questionnaire <b>as it reads right now</b>, saved or not, plus the Codex. Examples are never posted.</p>
+      <p class="muted">What the generator makes from the questionnaire <b>as it reads right now</b>, saved or not, plus the Codex. Nothing is posted unless you press PUBLISH THIS EXAMPLE.</p>
       <label for="example-cat">KIND OF MISSION</label>
       <select id="example-cat" data-input="example-cat"><option value="">ANY</option>${CATEGORIES.map((c) => `<option>${esc(c)}</option>`).join('')}</select>
       <button class="primary" data-action="example">↻ REFRESH EXAMPLE</button>
@@ -1087,20 +1133,268 @@ async function warplan(view, s) {
 
 // Examples don't repeat until every possible core mission has been shown.
 let exampleSeen = new Set();
+let example = null; // the example mission on screen
 async function showExample() {
+  example = null;
   const form = $('form[data-form="warplan"]');
   const box = $('#example');
   if (!form || !box) return;
   const s = await store.settings();
-  const opts = { ...planOptions(cleanPlan(Object.fromEntries(new FormData(form))), POOLS, await listEntries()), category: $('#example-cat').value || undefined };
+  const category = $('#example-cat').value || undefined;
+  const opts = { ...planOptions(cleanPlan(Object.fromEntries(new FormData(form))), POOLS, await listEntries()), category };
+  const builtIn = countCores({ ...planOptions({}, POOLS, []), category }).total;
   let { total, left } = countCores({ ...opts, used: exampleSeen });
   if (!left) { exampleSeen = new Set(); left = total; }
   const r = generateMission({ ...opts, used: exampleSeen });
   if (r.error) { box.innerHTML = `<p class="caution">${esc(opts.category === 'Asset Capture' ? 'NOTHING TO CAPTURE YET. FILL IN VICTORY ITEMS, SUPPLIES OR RIVALS ABOVE.' : r.error)}</p>`; return; }
   exampleSeen.add(coreKeyOf(r.mission));
   Object.assign(r.mission, parseAccess(suggestedMinRank(s.economy, r.mission.difficulty)));
-  box.innerHTML = `<p>EXAMPLE ${total - left + 1} OF ${total} POSSIBLE CORE MISSIONS</p>${missionCard(r.mission, s.economy)}`;
+  example = r.mission;
+  const used = (await store.usedCores()).has(coreKeyOf(example));
+  const added = total - builtIn;
+  box.innerHTML = `<p>EXAMPLE ${total - left + 1} OF ${total} CORE MISSIONS <span class="muted">(${builtIn} BUILT IN${added > 0 ? ` + ${added} FROM THE CODEX AND THIS QUESTIONNAIRE` : added < 0 ? `, ${-added} FEWER WITH THIS QUESTIONNAIRE` : ''})</span></p>
+    ${missionCard(example, s.economy, `
+      <label>WHO CAN DO IT</label><select data-input="example-access">${accessOptions(s.economy, example, { bounty: canBeBounty(example) })}</select>
+      ${used ? '<p class="caution">THIS CORE MISSION WAS ALREADY MADE THIS EVENT. PUBLISHING IT REPEATS IT.</p>' : ''}
+      <button class="primary" data-action="publish-example">✓ PUBLISH THIS EXAMPLE</button>`)}`;
   await drawRefs(box);
+}
+
+// ---------------- private annex ----------------
+// Opened by typing the private code into the DEVELOPER CODE box. Nothing on
+// screen shows that it exists while it is locked. Published orders are ordinary
+// missions; their real purpose is kept only in the encrypted annex records.
+const ANNEX_IDLE = 3 * 60e3;
+let annexSeen = 0;
+let annexWhere = null; // setting a code for the first time
+function watchAnnex() {
+  const touch = () => { annexSeen = Date.now(); };
+  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, touch, true);
+  setInterval(() => { if (annex.open && Date.now() - annexSeen > ANNEX_IDLE) lockAnnex(); }, 5000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && annex.open) lockAnnex(); });
+  // First set-up: in Developer Mode, press and hold the APP VERSION line for 5 seconds.
+  const cancel = () => clearTimeout(annexWhere);
+  document.addEventListener('pointerdown', (e) => {
+    cancel();
+    if (!e.target.closest('[data-hold]') || !dev() || annex.record) return;
+    annexWhere = setTimeout(() => guard(() => setAnnexCode()), 5000);
+  });
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, cancel);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
+}
+function openAnnex() {
+  annexSeen = Date.now();
+  toast('ACCESS GRANTED.');
+  if (location.hash === '#/annex') render(); else location.hash = '#/annex';
+}
+function lockAnnex() {
+  annex.lock();
+  closeModal();
+  if (route().name === 'annex') location.replace('#/home'); else render();
+}
+async function setAnnexCode() {
+  const first = !annex.record;
+  const code = await ask(first ? 'SET PRIVATE CODE' : 'NEW PRIVATE CODE', `At least ${MIN_CODE} letters or digits. Type it into the DEVELOPER CODE box to open the private section. Do not reuse the developer code or share it.`, { secret: true });
+  if (code == null) return;
+  if (code.replace(/[^A-Za-z0-9]/g, '').length < MIN_CODE) { toast(`CODE MUST HAVE AT LEAST ${MIN_CODE} LETTERS OR DIGITS. NOTHING CHANGED.`, true); return; }
+  const rec = codeRecord();
+  if (rec && await sha(code, rec.salt) === rec.hash) { toast('THAT IS THE DEVELOPER CODE. CHOOSE ANOTHER.', true); return; }
+  if (await ask('CONFIRM PRIVATE CODE', 'Enter the same code again.', { secret: true }) !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return; }
+  if (!first) { await annex.changeCode(code); toast('PRIVATE CODE CHANGED.'); return; }
+  const key = makeRecoveryKey();
+  await annex.create(code, key);
+  openAnnex();
+  showMessage('WRITE THIS RECOVERY KEY DOWN', `<p>If the private code is forgotten, press FORGOT CODE on the SETTINGS page (Base Mode) and enter this key. It is shown <b>only once</b>. Without the code or this key, the private records are lost for good.</p>
+    <p style="font-size:1.6rem;letter-spacing:.15em"><b>${key}</b></p><p class="caution">Keep it off the tablet.</p>`);
+}
+
+const annexBasis = (i) => (i.basis === 'total' ? `${i.each} IN TOTAL` : `${i.each} ${BASIS[i.basis]} × ${i.units}`) + (i.spare ? ` + ${i.spare} SPARE` : '');
+function annexItemForm(i = {}) {
+  const opt = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${v}</option>`).join('');
+  const num = (name, label, value, min = 0) => `<div><label>${label}</label><input type="number" name="${name}" min="${min}" max="9999" value="${value ?? ''}"></div>`;
+  return `<input type="hidden" name="id" value="${esc(i.id)}">
+    <label>ITEM (SINGULAR OR PLURAL, AS CONTRACTORS SHOULD READ IT)</label><input name="name" list="annex-names" maxlength="60" value="${esc(i.name)}" required autocomplete="off">
+    <div class="grid">${num('each', 'HOW MANY ARE NEEDED', i.each ?? 1, 1)}
+      <div><label>COUNTED AS</label><select name="basis">${opt(BASIS, i.basis)}</select></div>
+      ${num('units', 'HOW MANY PEOPLE OR GROUPS', i.units ?? 1, 1)}
+      ${num('spare', 'SPARES', i.spare ?? 0)}
+      ${num('exists', 'HOW MANY EXIST IN THE GAME (BLANK = UNKNOWN)', i.exists, 1)}
+      <div><label>EXTRAS (ANY BEYOND WHAT WE KEEP)</label><select name="extras">${opt(EXTRAS, i.extras)}</select></div></div>`;
+}
+
+async function annexScreen(view, s) {
+  const [data, ms, as, entries] = await Promise.all([annex.load(store.env), store.all('missions'), store.all('assignments'), listEntries()]);
+  const plan = cleanPlan(s.warPlan);
+  const names = [...new Set([...plan.victory, ...plan.supplies].map((g) => g.name).concat(plan.items, entries.filter((e) => e.category === 'ITEMS & TECHNOLOGY').map((e) => e.name)))];
+  const byId = Object.fromEntries(ms.map((m) => [m.id, m]));
+  const itemName = (id) => data.items.find((i) => i.id === id)?.name ?? 'REMOVED ITEM';
+  const state = (m) => {
+    const mine = as.filter((a) => a.missionId === m?.id);
+    if (!m) return 'GONE';
+    const done = mine.filter((a) => a.status === 'approved').length;
+    if (mine.some((a) => a.status === 'assigned')) return 'OUT WITH A CONTRACTOR';
+    return done ? `DELIVERED${done > 1 ? ` × ${done}` : ''}` : statusLabel(m.status);
+  };
+  const live = ms.filter((m) => (m.status === 'available' || as.some((a) => a.missionId === m.id && a.status === 'assigned')) && !data.orders.some((o) => o.missionId === m.id));
+  view.innerHTML = `
+    <h1>&gt; CENTER FOR DISEASE CONTROL</h1>
+    <p class="caution">EYES ONLY. The real purpose of these orders is never shown anywhere else. Locks after 3 minutes without a touch, or when the screen turns off.</p>
+    ${prefs.get('annexnote', '') ? '<p class="caution">A restored backup held CDC records made under a different code. They were not loaded; these records were kept.</p>' : ''}
+    <div class="panel"><h2>ITEM QUOTAS</h2>
+      ${data.items.map((i) => {
+        const st = itemStatus(i, data, ms, as);
+        const extraNote = { hide: `${st.hidden} HIDDEN${st.toHide ? ` · <span class="caution">${st.toHide} STILL TO HIDE</span>` : ''}`, hold: 'YOURS TO HOLD', trade: 'TO TRADE AWAY' }[i.extras];
+        return `<div class="card"><div class="head"><b>${esc(i.name)}</b><span class="muted">${annexBasis(i)} = KEEP ${st.target}</span></div>
+          <progress max="${st.target}" value="${st.kept}"></progress>
+          <p>KEPT <b>${st.kept}</b> OF ${st.target}${st.kept >= st.target ? ' ✓ SECURED' : ''} · EXTRAS <b>${st.extra}</b> (${extraNote}) · ON ORDER ${st.onOrder}${st.inPlay == null ? '' : ` · STILL LOOSE IN THE WASTELAND <b>${st.inPlay}</b>`}</p>
+          <button class="primary" data-action="annex-order" data-id="${esc(i.id)}">⚙ ISSUE AN ORDER</button>
+          <button data-action="annex-cache" data-id="${esc(i.id)}">LOG A HIDING PLACE</button>
+          <button data-action="annex-hand" data-id="${esc(i.id)}|1" title="Came in without an order">+1 BY HAND</button>
+          <button data-action="annex-hand" data-id="${esc(i.id)}|-1">−1</button>
+          <button data-action="annex-edit" data-id="${esc(i.id)}">EDIT</button>
+          <button class="warn" data-action="annex-remove" data-id="${esc(i.id)}">REMOVE…</button></div>`;
+      }).join('') || '<p class="muted">NO ITEMS YET. ADD ONE BELOW.</p>'}
+      <p class="muted">Approved orders are counted automatically. Use +1 / −1 for anything that came in another way or was lost.</p></div>
+    ${fold('annex-add', !data.items.length, 'ADD AN ITEM', `<form data-form="annex-item">${annexItemForm()}<button class="primary" type="submit">✓ ADD ITEM</button></form>`)}
+    <datalist id="annex-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
+    ${fold('annex-orders', true, `ORDERS AND THEIR REAL PURPOSE (${data.orders.length})`, data.orders.slice().reverse().map((o) => {
+      const m = byId[o.missionId];
+      return `<div class="card"><div class="head"><b>${esc(m?.title ?? 'MISSION NO LONGER ON FILE')}</b><span>${esc(o.missionId)} · ${esc(state(m))}</span></div>
+        ${m ? `<p class="muted">CONTRACTORS ARE TOLD: ${esc(m.objective)}</p>` : ''}
+        <p class="caution"><b>${{ secure: `SECURE ${o.count} × ${esc(itemName(o.itemId))}`, deny: `REMOVE ${o.count} × ${esc(itemName(o.itemId))} FROM PLAY`, note: 'REAL PURPOSE' }[o.kind]}:</b> ${esc(o.purpose)}</p>
+        <button data-action="annex-forget" data-id="${esc(o.missionId)}">FORGET REAL PURPOSE…</button></div>`;
+    }).join('') || '<p class="muted">NO ORDERS YET.</p>')}
+    ${fold('annex-note', false, 'GIVE ANY MISSION A REAL PURPOSE', live.length ? `<form data-form="annex-note">
+      <label>MISSION</label><select name="missionId">${live.map((m) => `<option value="${esc(m.id)}">${esc(m.id)} · ${esc(m.title)}</option>`).join('')}</select>
+      <label>REAL PURPOSE (ONLY YOU SEE THIS)</label><textarea name="purpose" maxlength="300" required></textarea>
+      <button class="primary" type="submit">✓ SAVE</button></form>` : '<p class="muted">NO OTHER MISSIONS ON THE BOARD OR OUT WITH CONTRACTORS.</p>')}
+    ${fold('annex-caches', true, `HIDING PLACES (${data.caches.filter((c) => !c.recovered).length})`, data.caches.slice().reverse().map((c) => `<p>${c.recovered ? '✓ RECOVERED: ' : ''}<b>${c.count} × ${esc(itemName(c.itemId))}</b> · ${esc(c.where)} <span class="muted">${fmtTime(c.at)}</span>
+      ${c.recovered ? '' : `<button data-action="annex-recovered" data-id="${esc(c.id)}">RECOVERED</button>`}<button class="warn" data-action="annex-dropcache" data-id="${esc(c.id)}">REMOVE…</button></p>`).join('') || '<p class="muted">NOTHING HIDDEN YET.</p>')}
+    ${fold('annex-control', false, 'CODE AND RECORDS', `<button data-action="annex-code">CHANGE PRIVATE CODE</button><button class="danger" data-action="annex-destroy">ERASE ALL CDC RECORDS…</button>`)}`;
+}
+
+async function annexEdit(change) {
+  const data = await annex.load(store.env);
+  await change(data);
+  await annex.save(store.env, data);
+  return render();
+}
+
+async function annexSubmit(kind, fd) {
+  if (kind === 'annex-item') {
+    return annexEdit((d) => {
+      if (d.items.some((i) => i.name.toLowerCase() === fd.name.trim().toLowerCase())) throw new Error('THAT ITEM IS ALREADY LISTED.');
+      d.items.push(cleanItem({ ...fd, id: '' }));
+    });
+  }
+  if (kind === 'annex-note') return annexEdit((d) => { d.orders.push({ missionId: fd.missionId, kind: 'note', purpose: fd.purpose, at: new Date().toISOString() }); });
+  return undefined;
+}
+
+async function annexAction(action, id, s) {
+  const find = (d, key = id) => {
+    const i = d.items.find((x) => x.id === key);
+    if (!i) throw new Error('ITEM NOT FOUND.');
+    return i;
+  };
+  switch (action) {
+    case 'annex-lock': return lockAnnex();
+    case 'annex-code': return setAnnexCode();
+    case 'annex-destroy':
+      if (!(await confirmBox('ERASE ALL CDC RECORDS?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>Quotas, real purposes and hiding places are erased for LIVE and TRAINING, along with the private code. Missions on the board stay. Older backups still hold an encrypted copy.</p>', 'ERASE'))) return undefined;
+      annex.destroy(); toast('RECORDS ERASED.'); location.hash = '#/home'; return render();
+    case 'annex-hand': { const [item, n] = id.split('|'); return annexEdit((d) => { find(d, item).byHand += Number(n); }); }
+    case 'annex-remove':
+      if (!(await confirmBox('REMOVE ITEM?', '<p>The quota and its hand counts are erased. Orders, missions and hiding places stay listed.</p>', 'REMOVE ITEM'))) return undefined;
+      return annexEdit((d) => { d.items = d.items.filter((i) => i.id !== id); });
+    case 'annex-forget':
+      if (!(await confirmBox('FORGET REAL PURPOSE?', '<p>The mission stays exactly as it is and becomes an ordinary one. If it was for a quota, it no longer counts toward it.</p>', 'FORGET'))) return undefined;
+      return annexEdit((d) => { d.orders = d.orders.filter((o) => o.missionId !== id); });
+    case 'annex-recovered': return annexEdit((d) => { d.caches.find((c) => c.id === id).recovered = true; });
+    case 'annex-dropcache':
+      if (!(await confirmBox('REMOVE HIDING PLACE?', '<p class="caution">The note of where it is hidden is erased.</p>', 'REMOVE'))) return undefined;
+      return annexEdit((d) => { d.caches = d.caches.filter((c) => c.id !== id); });
+    case 'annex-edit': {
+      const item = find(await annex.load(store.env));
+      return annexModal(`<h2>EDIT ITEM</h2><form data-modal-form>${annexItemForm(item)}<button class="primary" type="submit">✓ SAVE</button><button type="button" data-close>CANCEL</button></form>`,
+        (fd) => annexEdit((d) => { const k = d.items.findIndex((i) => i.id === id); d.items[k] = cleanItem({ ...d.items[k], ...fd }); }));
+    }
+    case 'annex-cache': {
+      const item = find(await annex.load(store.env));
+      const wps = waypoints().map((w, i) => `WAYPOINT ${i + 1}${w.name ? ` (${w.name})` : ''}`);
+      return annexModal(`<h2>LOG A HIDING PLACE</h2><p>${esc(item.name)}</p><form data-modal-form>
+        <label>HOW MANY</label><input type="number" name="count" min="1" max="999" value="1" required>
+        <label>WHERE</label><input name="where" list="annex-where" maxlength="120" required autocomplete="off" placeholder="e.g. grid F7, under the blue barrel">
+        <datalist id="annex-where">${wps.map((w) => `<option value="${esc(w)}">`).join('')}</datalist>
+        <p class="muted">Kept here only, so everything can be found and returned after the game.</p>
+        <button class="primary" type="submit">✓ SAVE</button><button type="button" data-close>CANCEL</button></form>`,
+      (fd) => annexEdit((d) => { d.caches.push({ id: newId(), itemId: id, count: fd.count, where: fd.where, at: new Date().toISOString() }); }));
+    }
+    case 'annex-order': return annexOrder(id, s);
+    default: return undefined;
+  }
+}
+
+function annexModal(html, onSave) {
+  const m = openModal(html, 'wide');
+  let busy = false;
+  m.addEventListener('submit', async (ev) => {
+    ev.preventDefault(); ev.stopPropagation();
+    const fd = Object.fromEntries(new FormData(ev.target));
+    if (busy) return; // stops double-taps
+    busy = true;
+    await guard(async () => { if (!annex.open) return; await onSave(fd); closeModal(); });
+    busy = false;
+  });
+  m.addEventListener('click', (ev) => { if (ev.target.closest('[data-close]')) closeModal(); });
+  return m;
+}
+
+// Writes an ordinary-looking mission for an exact number of one item.
+async function annexOrder(itemId, s) {
+  const data = await annex.load(store.env);
+  const item = data.items.find((i) => i.id === itemId);
+  if (!item) return;
+  const st = itemStatus(item, data, await store.all('missions'), await store.all('assignments'));
+  const opts = await store.generatorOptions();
+  const extras = { hide: 'Extras are hidden where nobody else will find them.', hold: 'Extras stay with the director.', trade: 'Extras are traded away for favors.' }[item.extras];
+  const goals = cleanPlan(s.warPlan);
+  const goalList = ['victory', 'supplies'].find((l) => goals[l].some((g) => g.name.toLowerCase() === item.name.toLowerCase()));
+  const want = { secure: st.wantSecure, deny: st.wantDeny ?? 1 };
+  const start = want.secure ? 'secure' : 'deny';
+  let mission = null;
+  const m = annexModal(`<h2>ISSUE AN ORDER: ${esc(item.name)}</h2><form data-modal-form>
+      <div class="grid"><div><label>REAL PURPOSE</label><select name="kind">
+          <option value="secure" ${start === 'secure' ? 'selected' : ''}>SECURE OUR SHARE (${want.secure} STILL NEEDED)</option>
+          <option value="deny" ${start === 'deny' ? 'selected' : ''}>TAKE EXTRAS OUT OF PLAY${st.wantDeny == null ? '' : ` (${st.wantDeny} LEFT)`}</option></select></div>
+        <div><label>HOW MANY</label><input type="number" name="count" min="1" max="999" required value="${Math.max(1, want[start])}"></div>
+        <div><label>COVER STORY</label><select name="cover"><option value="stockpile">STOCKPILE ORDER</option><option value="recovery">VITAL RECOVERY</option>${opts.pools.rival.length ? '<option value="capture">ASSET CAPTURE FROM A RIVAL</option>' : ''}</select></div>
+        <div><label>DIFFICULTY (SETS THE REWARD)</label><select name="difficulty">${DIFFICULTIES.map((d) => `<option value="${d}" ${d === 'standard' ? 'selected' : ''}>${d.toUpperCase()}</option>`).join('')}</select></div></div>
+      <label>NOTE TO YOURSELF (OPTIONAL)</label><input name="note" maxlength="200" autocomplete="off">
+      ${goalList ? '<label><input type="checkbox" name="pub"> ALSO COUNT IT ON THE WAR PLAN (OTHER DEVELOPERS CAN SEE THAT TOTAL)</label>' : ''}
+      <label>WHO CAN DO IT</label><select name="access">${accessOptions(s.economy, { access: 'open', minRank: 0 })}</select>
+      <p><b>WHAT CONTRACTORS WILL SEE:</b></p><div data-preview></div>
+      <button class="primary" type="submit">✓ PUBLISH TO BOARD</button><button type="button" data-again>↻ REWORD</button><button type="button" data-close>CANCEL</button>
+    </form>`, async (fd) => {
+    const count = Number(fd.count);
+    const posted = await store.createMission({ ...mission, ...parseAccess(fd.access) });
+    await annexEdit((d) => { d.orders.push({ missionId: posted.id, itemId, count, kind: fd.kind, purpose: `${fd.kind === 'secure' ? 'Goes to the people on the CDC list.' : `Nobody else gets these. ${extras}`} ${fd.note}`.trim(), at: new Date().toISOString() }); });
+    toast(`${posted.id} PUBLISHED TO BOARD.`);
+  });
+  const form = $('form', m);
+  const draw = () => {
+    const fd = Object.fromEntries(new FormData(form));
+    mission = itemOrder({ name: item.name, count: Math.max(1, Math.min(999, Math.round(Number(fd.count)) || 1)), kind: fd.cover, difficulty: fd.difficulty }, opts);
+    if (goalList && fd.pub) mission.goal.list = goalList; else delete mission.goal;
+    Object.assign(mission, parseAccess(fd.access));
+    $('[data-preview]', m).innerHTML = missionCard(mission, s.economy);
+  };
+  form.addEventListener('change', (ev) => {
+    if (ev.target.name === 'kind') form.elements.count.value = Math.max(1, want[ev.target.value]);
+    if (ev.target.name !== 'note') draw();
+  });
+  $('[data-again]', m).addEventListener('click', draw);
+  draw();
 }
 
 // ---------------- intel: from a finished mission to the Codex inbox ----------------
@@ -1292,6 +1586,8 @@ function displayPanel() {
   return fold('set-display', false, `DISPLAY${q('display')}`, `
       <label>TEXT COLOR</label>
       <div>${Object.entries(PALETTES).map(([id, p]) => `<button data-action="color" data-id="${id}" class="${l.color === id ? 'selected' : ''}"><span class="swatch" style="background:${p.dark.phosphor}"></span>${p.label}</button>`).join('')}</div>
+      <label>CONTRAST COLOR (WARNINGS AND SENSITIVE DETAILS)</label>
+      <div>${Object.entries(CONTRASTS).map(([cid, c]) => `<button data-action="contrast" data-id="${cid}" class="${l.contrast === cid ? 'selected' : ''}"><span class="swatch" style="background:${c[l.day ? 'day' : 'dark'].caution}"></span>${c.label}</button>`).join('')}</div>
       <label>TEXT SIZE: ${l.text}%</label>
       <button data-action="textsize" data-id="-1" ${l.text === TEXT_SIZES[0] ? 'disabled' : ''}>A− SMALLER</button>
       <button data-action="textsize" data-id="0">NORMAL</button>
@@ -1311,17 +1607,17 @@ function displayPanel() {
       <label>IMMERSION${q('immersion')}</label>
       <button data-action="immersion" class="${immersionOn() ? 'selected' : ''}">IMMERSION FILTER: ${immersionOn() ? 'ON' : 'OFF'}</button>
       <label>RESET</label>
-      <button class="warn" data-action="defaults-apply">↺ RESET DISPLAY &amp; SOUNDS TO DEFAULT</button>
+      <button class="warn" data-action="defaults-apply">↺ RESET DISPLAY, SOUNDS &amp; LAYOUT TO DEFAULT</button>
     `);
 }
 
 function defaultsPanel() {
   const d = savedDefaults();
-  return `<div id="defaults">${fold('set-defaults', false, `DEFAULT LOOK &amp; SOUND${q('defaults')}`, `
+  return `<div id="defaults">${fold('set-defaults', false, `DEFAULT LOOK, SOUND &amp; LAYOUT${q('defaults')}${q('arrange')}`, `
       <p>CURRENT DEFAULT${d.custom ? ' (SET BY DEVELOPER)' : ' (FACTORY)'}:</p>
       <p class="muted">${esc(describeDefaults(d))}</p>
       <p>NOW SHOWING:</p>
-      <p class="muted">${esc(describeDefaults({ look: currentLookPrefs(), sound: soundSettings() }))}</p>
+      <p class="muted">${esc(describeDefaults({ look: currentLookPrefs(), sound: soundSettings(), order: orders() }))}</p>
       <button class="primary" data-action="defaults-save">SAVE CURRENT AS DEFAULT</button>
       <button data-action="defaults-apply">↺ RESET TO DEFAULT NOW</button>
       ${d.custom ? '<button class="warn" data-action="defaults-factory">RESTORE FACTORY DEFAULT</button>' : ''}
@@ -1442,7 +1738,7 @@ async function settings(view, s) {
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
       ${common}
-      <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
+      <p class="muted" data-hold>APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
     return;
   }
   view.innerHTML = `
@@ -1491,7 +1787,7 @@ async function settings(view, s) {
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}`, 'warn')}
     <div id="diagnostics">${diagnosticsPanel()}</div>
     ${dataLocationsPanel()}
-    <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
+    <p class="muted" data-hold>APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
 }
 
 // ---------------- end-of-event summary ----------------
@@ -1608,7 +1904,7 @@ async function help(view) {
         <li>Everything saves the moment you press a button. Closing the app is fine.</li>
         <li>Press SAVE BACKUP every 2 hours and at the end of each day. Files go to Downloads.</li>
         <li>Clearing the browser's site data, or uninstalling the app, ERASES records. Backups are the only protection.</li>
-        <li>Practicing? Use SETTINGS → ENTER TRAINING SIMULATION. The pink bar means nothing you do counts.</li>
+        <li>Practicing? Use SETTINGS → ENTER TRAINING SIMULATION. The bright SIMULATION bar means nothing you do counts.</li>
       </ul>`)}
     ${fold('help-glossary', false, 'GLOSSARY', `
       <ul>
@@ -1730,6 +2026,7 @@ async function onSubmit(ev) {
       toast('CONTRACT AUTHORIZATION CONFIRMED.');
       return;
     }
+    if (kind.startsWith('annex-') && annex.open) return annexSubmit(kind, fd);
     if (kind === 'economy') return saveEconomy(form);
     if (kind === 'warplan' && dev()) {
       const s = await store.settings();
@@ -1818,6 +2115,7 @@ async function onChange(ev) {
   }
   if (t.dataset.input === 'example-cat') { exampleSeen = new Set(); await showExample(); return; }
   if (t.dataset.input === 'distortion') { prefs.set('distortion', Number(t.value)); applyLook(); await rerenderKeep('#distortion'); return; }
+  if (t.dataset.input === 'example-access' && example) { Object.assign(example, parseAccess(t.value)); return; }
   if (t.dataset.input === 'draft-access' && draft) {
     Object.assign(draft, parseAccess(t.value));
     await rerenderKeep('#draft');
@@ -1873,6 +2171,7 @@ let pendingRestore = null;
 
 async function downloadBackup(label = 'BACKUP') {
   const payload = await store.exportData();
+  payload.annex = annex.forBackup(store.env);
   payload.codex = await exportCodex(); // shared by LIVE and TRAINING, so it is added here
   const s = await store.settings();
   const stamp = payload.exportedAt.replace(/[:]/g, '').replace(/\..+/, '').replace('T', '_');
@@ -1937,11 +2236,11 @@ async function onClick(ev) {
           return render();
         }
         case 'defaults-save':
-          prefs.set('defaults', JSON.stringify({ look: currentLookPrefs(), sound: soundSettings() }));
-          toast('CURRENT LOOK AND SOUND SAVED AS THE DEFAULT.'); return rerenderKeep('#defaults');
-        case 'defaults-apply': applyDefaults(); toast('DISPLAY AND SOUNDS RESET TO DEFAULT.'); return render();
+          prefs.set('defaults', JSON.stringify({ look: currentLookPrefs(), sound: soundSettings(), order: orders() }));
+          toast('CURRENT LOOK, SOUND AND PAGE LAYOUT SAVED AS THE DEFAULT.'); return rerenderKeep('#defaults');
+        case 'defaults-apply': applyDefaults(); toast('DISPLAY, SOUNDS AND PAGE LAYOUT RESET TO DEFAULT.'); return render();
         case 'defaults-factory': {
-          const ok = await confirmBox('RESTORE FACTORY DEFAULT?', '<p>Your saved default is replaced by the original factory look and sound. Current screen settings are not changed until you press RESET TO DEFAULT NOW.</p>', 'RESTORE FACTORY DEFAULT');
+          const ok = await confirmBox('RESTORE FACTORY DEFAULT?', '<p>Your saved default is replaced by the original factory look, sound and page layout. Current screen settings are not changed until you press RESET TO DEFAULT NOW.</p>', 'RESTORE FACTORY DEFAULT');
           if (!ok) return undefined;
           prefs.del('defaults'); toast('FACTORY DEFAULT RESTORED.'); return rerenderKeep('#defaults');
         }
@@ -1991,6 +2290,26 @@ async function onClick(ev) {
           toast(immersionOn() ? 'IMMERSION FILTER ON. REAL-WORLD TERMS HIDDEN.' : 'IMMERSION FILTER OFF.');
           return rerenderKeep('[data-action="immersion"]');
         case 'example': return showExample();
+        case 'publish-example': {
+          if (!dev() || !example) return undefined;
+          const plan = cleanPlan(s.warPlan);
+          const unsaved = example.goal && !plan[example.goal.list].some((g) => g.name.toLowerCase() === example.goal.name.toLowerCase());
+          const m = await store.createMission(example);
+          toast(`${m.id} PUBLISHED TO BOARD.${unsaved ? ' PRESS SAVE WAR PLAN SO IT COUNTS TOWARD ITS GOAL.' : ''}`);
+          return showExample(); // no redraw of the page, so unsaved answers stay
+        }
+        case 'arrange':
+          if (!dev()) return undefined;
+          if (arranging()) { stopArranging(); return undefined; }
+          startArranging(route().name, (o) => saveOrders({ ...orders(), ...o }), (keys) => {
+            const o = orders();
+            keys.forEach((k) => delete o[k]);
+            saveOrders(o);
+            toast('ORIGINAL ORDER RESTORED FOR THIS PAGE AND THE TABS.');
+            render();
+          });
+          return undefined;
+        case 'contrast': prefs.set('contrast', id); applyLook(); toast(`CONTRAST COLOR: ${CONTRASTS[id].label}`); return rerenderKeep('[data-action="contrast"]');
         case 'goal-mission': {
           const [list, name] = id.split('|');
           const opts = await store.generatorOptions();
@@ -2088,6 +2407,8 @@ async function onClick(ev) {
           await downloadBackup('BEFORE-RESTORE');
           await store.restore(pendingRestore);
           await store.repairMissions();
+          annex.lock();
+          annex.fromBackup(store.env, pendingRestore.annex);
           if (pendingRestore.codex) await importCodex(pendingRestore.codex); // adds entries, removes none
           pendingRestore = null; toast('RESTORE COMPLETE.'); location.hash = '#/home'; return render();
         }
@@ -2096,14 +2417,15 @@ async function onClick(ev) {
           if (!name?.trim()) return undefined;
           await downloadBackup('END-OF-EVENT');
           await store.startNewEvent(name.trim());
+          annex.lock(); annex.clear(store.env);
           toast(`NEW EVENT INITIALIZED: ${name.trim().toUpperCase()}`); location.hash = '#/home'; return render();
         }
         case 'wipe-training': {
           if (store.env !== 'training') return undefined;
           if (!(await confirmBox('ERASE TRAINING DATA?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>All training data and training settings are erased. Live records are not affected.</p>', 'ERASE TRAINING DATA'))) return undefined;
-          await store.wipeAll(); toast('TRAINING DATA ERASED.'); return render();
+          await store.wipeAll(); annex.lock(); annex.clear('training'); toast('TRAINING DATA ERASED.'); return render();
         }
-        default: return undefined;
+        default: return annex.open && action.startsWith('annex-') ? annexAction(action, id, s) : undefined;
       }
     });
   } finally {

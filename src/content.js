@@ -14,7 +14,7 @@
 //    provide (caps, game items, a trade partner), list them in `needs` and give
 //    a tangible `fallback` that can be handed over instead.
 //  - BUREAU PREP: `prep` says what the director must do first (issue a token,
-//    hide a drop). It is shown in pink on the mission card.
+//    hide a drop). It is shown in the contrast color on the mission card.
 //  - `issued: true`: the director hands the contractor something at assignment,
 //    so it can never be an open bounty. `single: true`: there is only one of the
 //    thing to recover, so only one contractor can hold the mission at a time.

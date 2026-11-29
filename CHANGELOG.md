@@ -4,6 +4,26 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-14 (2026-11-28)
+
+**New**
+- **Arrange** (Developer Mode): drag the sections of any page, the tabs, the COMMAND tiles and the QUICK ACTIONS into a new order. Used in every access mode, and saved with SAVE CURRENT AS DEFAULT.
+- **Contrast color** for warnings and sensitive details: pink, yellow, red or purple (SETTINGS → DISPLAY).
+- **Publish an example:** PUBLISH THIS EXAMPLE under the War Plan's example mission. Unsaved answers stay on the page.
+- **War Plan quantities** can be a total, "per person" or "per group".
+- **Startup text** changes every time.
+- **Distortion** also strikes when the page changes, harder the higher it is set.
+- A private, encrypted section for the director. Included in backups, still encrypted. Cleared by START NEW EVENT.
+
+**Security**
+- Five wrong codes in a row lock the code prompt: 1 minute, then 2, 4 and so on up to 30.
+- The app refuses to run any script that is not one of its own files, and can only connect to its own site and the field-map download.
+
+**Changed**
+- The example counter says how many core missions are built in and how many come from the Codex and the questionnaire.
+
+---
+
 ## 1.0.0-dev-13 (2026-11-28)
 
 **New**

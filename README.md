@@ -34,7 +34,7 @@ Every section heading has a **?** button that pops up a one-line explanation.
 
 ### Display
 Under SETTINGS → DISPLAY. These choices are saved on that one tablet and are not included in backups.
-- **Text color:** Green, Orange, Blue or White, after the Pip-Boy options in Fallout 3/New Vegas. Warnings are always pink.
+- **Text color:** Green, Orange, Blue or White, after the Pip-Boy options in Fallout 3/New Vegas. Warnings and sensitive details use the **contrast color** (pink, yellow, red or purple).
 - **Scanlines:** Off / Light / Heavy (Heavy is the default).
 - **Curved screen:** rounded CRT glass with darkened edges. It's only a visual effect, so buttons stay exactly where they appear.
 - **Daylight mode:** for bright sun.
@@ -56,7 +56,7 @@ Under SETTINGS → SOUNDS:
 ### Missions: tangible deliverables only
 - Every mission ends with something physical handed over at the terminal: event caps, game items, or a numbered Bureau sample/token. Nothing that can be faked by writing or drawing.
 - Missions that depend on the field (caps, game items, a trade partner) show **DEPENDS ON** and a physical **IF NOT POSSIBLE** substitute. Tick **ALWAYS FINISHABLE ONLY** to skip them.
-- **BUREAU PREP** (pink) tells you what to do before or while handing out a mission (issue a sealed sample, hide a dead-drop token).
+- **BUREAU PREP** (in the contrast color) tells you what to do before or while handing out a mission (issue a sealed sample, hide a dead-drop token).
 - **Whoever delivers gets paid.** On REVIEW, set **COMPLETED BY** if someone else brought the deliverable in. **Open bounties** need no assignment or rank: **CASH IN** pays the first person to deliver and closes the bounty. **Ranked missions** are assigned to a contractor who holds the listed rank or higher.
 - **Scored rewards** (on by default): Merit = difficulty + risk + strategic value + initiative, each 0–2 (total 0–2 → 1, 3–4 → 2, 5–6 → 3, 7–8 → 5). Credits (Requisition Chits) by benefit: minor 1, useful 2, major 3, critical 5.
 
@@ -97,7 +97,7 @@ Under SETTINGS → ECONOMY:
 - Data lives inside the browser on that one device. **Clearing browser data or uninstalling the app erases it.**
 - Press **SAVE BACKUP** about every 2 hours and at the end of each day. The file goes to Downloads. Copy it off the tablet.
 - Restoring checks the file first, then saves a safety backup of what's there now before replacing it.
-- **Training Simulation** is a completely separate set of records for practice. A pink bar shows when you're in it.
+- **Training Simulation** is a completely separate set of records for practice. A bright SIMULATION bar shows when you're in it.
 
 ## Getting it onto the tablet (decision still open)
 

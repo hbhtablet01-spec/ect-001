@@ -211,4 +211,16 @@ export function chainStepMission(chainId, stepIndex, seed, options = {}) {
   return m;
 }
 
+/**
+ * An order for an exact number of one named item, in the usual wording and at
+ * the usual reward. kind: 'stockpile' | 'recovery' | 'capture' (needs a rival).
+ */
+export function itemOrder({ name, count, kind = 'stockpile', difficulty, seed }, options = {}) {
+  const t = TEMPLATES.find((x) => x.id === { stockpile: 'stockpile', recovery: 'victory-recovery', capture: 'victory-capture' }[kind]);
+  const s = seed ?? makeSeed();
+  const m = buildFromTemplate(t, { seed: s, difficulty, fixed: { [t.goal.slot]: name, count: String(count) }, pools: { ...POOLS, ...options.pools } });
+  link(m, options, createRng(s));
+  return m;
+}
+
 export { CHAINS };
