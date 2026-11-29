@@ -11,45 +11,13 @@ const box = () => {
   return { m, get: (k, d) => m.get(k) ?? d, set: (k, v) => m.set(k, String(v)), del: (k) => m.delete(k) };
 };
 
-test('annex: only the code or the recovery key opens it, and nothing readable is stored', async () => {
-  const b = box();
-  const a = new Annex(b);
-  assert.equal(await a.unlock('SECRET1234'), false); // not set up
-  await a.create('SECRET1234', 'AAAA-BBBB-CCCC');
-  await a.save('live', { items: [cleanItem({ name: 'Fuel Rod', each: 1, units: 2 })] });
-  assert.ok(![...b.m.values()].join('').includes('Fuel'));
-  a.lock();
-  await assert.rejects(a.save('live', {}));
-  assert.equal(await a.unlock('SECRET9999'), false);
-  assert.equal(await a.unlock('secret1234'), true);
+test('annex: records are kept apart per environment and can be cleared', async () => {
+  const a = new Annex(box());
+  await a.save('live', { items: [{ name: 'Fuel Rod', units: 2 }] });
   assert.equal((await a.load('live')).items[0].name, 'Fuel Rod');
   assert.equal((await a.load('training')).items.length, 0);
-  a.lock();
-  assert.equal(await a.unlock('AAAABBBBCCCC', { recovery: true }), true);
-  await a.changeCode('NEWCODE777');
-  a.lock();
-  assert.equal(await a.unlock('SECRET1234'), false);
-  assert.equal(await a.unlock('NEWCODE777'), true);
-  assert.equal((await a.load('live')).items[0].name, 'Fuel Rod'); // records survive a code change
-});
-
-test('annex: backups restore to a blank terminal, never over a different key', async () => {
-  const b1 = box(); const a1 = new Annex(b1);
-  await a1.create('SECRET1234', 'K');
-  await a1.save('live', { items: [{ name: 'Rod' }] });
-  const saved = JSON.parse(JSON.stringify(a1.forBackup('live')));
-  const b2 = box(); const a2 = new Annex(b2);
-  a2.fromBackup('live', saved);
-  assert.equal(await a2.unlock('SECRET1234'), true);
-  assert.equal((await a2.load('live')).items[0].name, 'Rod');
-  const b3 = box(); const a3 = new Annex(b3);
-  await a3.create('OTHERCODE1', 'K');
-  await a3.save('live', { items: [{ name: 'Mine' }] });
-  a3.fromBackup('live', saved);
-  assert.equal((await a3.load('live')).items[0].name, 'Mine');
-  a3.fromBackup('live', undefined); // backup without CDC records changes nothing
-  assert.equal((await a3.load('live')).items[0].name, 'Mine');
-  assert.equal(new Annex(box()).forBackup('live'), undefined);
+  a.clear('live');
+  assert.equal((await a.load('live')).items.length, 0);
 });
 
 test('annex: quota sums per person, per group and fixed, with extras', () => {

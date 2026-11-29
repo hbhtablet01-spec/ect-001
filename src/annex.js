@@ -1,100 +1,15 @@
-// Encrypted storage for the private annex, plus its arithmetic.
-// A random data key encrypts the records (AES-GCM). That key is itself locked
-// twice: once with the private code, once with a recovery key. Without one of
-// the two, the records cannot be read, not even from a backup file.
-const ROUNDS = 310000;
-export const MIN_CODE = 8;
-const enc = new TextEncoder();
-const b64 = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
-const un64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+// The private annex: item quotas, the real purpose of orders, and hiding places.
+// How it is opened is undecided, so nothing in the app leads to it yet.
 const random = (n) => crypto.getRandomValues(new Uint8Array(n));
-const normal = (code) => String(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
-
-async function lockerFor(code, salt) {
-  const base = await crypto.subtle.importKey('raw', enc.encode(normal(code)), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ROUNDS }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-}
-async function seal(key, bytes) {
-  const iv = random(12);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes));
-  let s = '';
-  for (const b of ct) s += String.fromCharCode(b); // one at a time: records can be long
-  return { iv: b64(iv), ct: btoa(s) };
-}
-const unseal = async (key, box) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(box.iv) }, key, un64(box.ct)));
-async function wrap(raw, code) {
-  const salt = random(16);
-  return { salt: b64(salt), ...(await seal(await lockerFor(code, salt), raw)) };
-}
-async function unwrap(box, code) {
-  try { return await unseal(await lockerFor(code, un64(box.salt)), box); } catch { return null; }
-}
 
 export class Annex {
   /** box: text storage { get(key, fallback), set(key, text), del(key) } */
-  constructor(box) { this.box = box; this.key = null; this.raw = null; }
-
-  get record() { try { return JSON.parse(this.box.get('annexkey', 'null')); } catch { return null; } }
-  get open() { return !!this.key; }
-
-  async create(code, recovery) {
-    const raw = random(32);
-    this.box.set('annexkey', JSON.stringify({ id: b64(random(9)), code: await wrap(raw, code), recovery: await wrap(raw, recovery) }));
-    await this._use(raw);
-  }
-  async _use(raw) {
-    this.raw = raw;
-    this.key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
-  }
-
-  /** Opens with the private code (or, with recovery: true, the recovery key). */
-  async unlock(code, { recovery = false } = {}) {
-    const rec = this.record;
-    if (!rec || normal(code).length < MIN_CODE) return false;
-    const raw = await unwrap(recovery ? rec.recovery : rec.code, code);
-    if (!raw) return false;
-    await this._use(raw);
-    return true;
-  }
-  /** Is this the private code? Changes nothing. */
-  async matches(code) {
-    const rec = this.record;
-    return !!rec && normal(code).length >= MIN_CODE && !!(await unwrap(rec.code, code));
-  }
-  lock() { this.key = null; this.raw = null; }
-
-  async changeCode(code) {
-    const rec = this.record;
-    rec.code = await wrap(this.raw, code);
-    this.box.set('annexkey', JSON.stringify(rec));
-  }
-
+  constructor(box) { this.box = box; }
   async load(env) {
-    const blob = this.box.get(`annex:${env}`, null);
-    if (!blob) return cleanData();
-    return cleanData(JSON.parse(new TextDecoder().decode(await unseal(this.key, JSON.parse(blob)))));
+    try { return cleanData(JSON.parse(this.box.get(`annex:${env}`, '{}'))); } catch { return cleanData(); }
   }
-  async save(env, data) {
-    if (!this.key) throw new Error('LOCKED. NOTHING SAVED.');
-    this.box.set(`annex:${env}`, JSON.stringify(await seal(this.key, enc.encode(JSON.stringify(cleanData(data))))));
-  }
+  async save(env, data) { this.box.set(`annex:${env}`, JSON.stringify(cleanData(data))); }
   clear(env) { this.box.del(`annex:${env}`); }
-  destroy() { this.lock(); ['annexkey', 'annex:live', 'annex:training', 'annexnote'].forEach((k) => this.box.del(k)); }
-
-  // Backups carry the records still encrypted.
-  forBackup(env) {
-    const rec = this.record;
-    return rec ? { key: rec, blob: this.box.get(`annex:${env}`, null) } : undefined;
-  }
-  fromBackup(env, saved) {
-    if (!saved?.key?.id || !saved.key.code || !saved.key.recovery) return;
-    const mine = this.record;
-    // Records made under a different key can't be read here, so this terminal's own are kept.
-    if (mine && mine.id !== saved.key.id) { this.box.set('annexnote', '1'); return; }
-    if (!mine) this.box.set('annexkey', JSON.stringify(saved.key));
-    if (typeof saved.blob === 'string') this.box.set(`annex:${env}`, saved.blob);
-    else this.clear(env);
-  }
 }
 
 // ---------- records ----------

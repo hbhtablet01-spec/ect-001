@@ -6,7 +6,7 @@ const SPOTS = [ // [container, what can be moved inside it, small tiles]
   ['#view > form[data-form="warplan"]', ':scope > .panel', false],
   ['#view > .grid', ':scope > .stat', true],
   ['#view > .panel.quick', ':scope > .btn', true],
-  ['nav.main', ':scope > a:not([data-fixed])', true],
+  ['nav.main', ':scope > a', true],
 ];
 
 const slug = (t) => t.toUpperCase().replace(/[^A-Z ]/g, '').trim().replace(/\s+/g, '-').slice(0, 40);

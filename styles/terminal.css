@@ -338,7 +338,5 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 .arr-small { outline: 2px dashed var(--caution); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .arr-drag { opacity: .75; box-shadow: 0 0 14px var(--caution); }
 
-.annex-bar { background: #3B0A57; color: #F3D9FF; text-align: center; font-weight: bold; padding: 2px 6px; letter-spacing: .12em; text-shadow: none; }
-.annex-bar button { color: inherit; border-color: currentColor; min-height: 40px; padding: 4px 12px; }
 :root[data-arranging] .grid > .arr-handle { grid-column: 1 / -1; }
 :root[data-arranging] #view .panel.quick > h2 { display: none; }

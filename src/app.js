@@ -6,7 +6,7 @@ import { souvenirGif } from './souvenir.js';
 import { applyDistortion, pageBurst } from './distort.js';
 import { bootLines, loadingLine } from './startup.js';
 import { applyOrder, startArranging, stopArranging, arranging } from './arrange.js';
-import { Annex, BASIS, EXTRAS, MIN_CODE, cleanItem, itemStatus, keepTarget, newId } from './annex.js';
+import { Annex, BASIS, EXTRAS, cleanItem, itemStatus, newId } from './annex.js';
 import { cleanPlan, planText, planOptions, planProgress, PLAN_FIELDS, FOCUS } from './warplan.js';
 import { applyWear, watchWear } from './wear.js';
 import {
@@ -230,7 +230,6 @@ async function start() {
   const env = prefs.get('env', 'live');
   await switchEnv(env, { quiet: true });
   window.addEventListener('hashchange', async () => { stopArranging(); await render(); pageBurst(); });
-  watchAnnex();
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
@@ -311,7 +310,6 @@ const STANDBY_SVG = `<svg class="card" viewBox="0 0 400 300" role="img" aria-lab
 </svg>`;
 
 async function switchEnv(env, { quiet } = {}) {
-  annex.lock();
   store?.close();
   store = await new Store(env).open();
   store.codex = () => listEntries();
@@ -554,27 +552,12 @@ function makeRecoveryKey() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return [...crypto.getRandomValues(new Uint8Array(12))].map((b, i) => A[b % A.length] + (i === 3 || i === 7 ? '-' : '')).join('');
 }
-// Five wrong codes in a row lock the prompt: 1 minute, then 2, 4… up to 30.
-function lockedOut() {
-  const f = JSON.parse(prefs.get('codefails', '{"n":0,"until":0}'));
-  const left = Math.min(30 * 60, Math.ceil((f.until - Date.now()) / 1000));
-  if (left > 0) { toast(`TERMINAL LOCKED. TRY AGAIN IN ${left > 90 ? `${Math.ceil(left / 60)} MINUTES` : `${left} SECONDS`}.`, true); return true; }
-  return false;
-}
-function wrongCode(msg) {
-  const f = JSON.parse(prefs.get('codefails', '{"n":0,"until":0}'));
-  f.n += 1;
-  if (f.n % 5 === 0) f.until = Date.now() + 60e3 * Math.min(30, 2 ** (f.n / 5 - 1));
-  prefs.set('codefails', JSON.stringify(f));
-  toast(msg, true);
-}
 const codeRecord = () => { try { return JSON.parse(prefs.get('dcode', 'null')); } catch { return null; } };
 
 async function setDirectorCode() {
   const code = await ask('SET DEVELOPER CODE', 'Choose a code of 4 to 8 digits. It is needed to enter DEVELOPER mode. Do not share it with staff.', { secret: true });
   if (code == null) return false;
   if (!/^\d{4,8}$/.test(code)) { toast('CODE MUST BE 4 TO 8 DIGITS.', true); return false; }
-  if (await annex.matches(code)) { toast('CHOOSE A DIFFERENT CODE.', true); return false; }
   const again = await ask('CONFIRM DEVELOPER CODE', 'Enter the same code again.', { secret: true });
   if (again !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return false; }
   const key = makeRecoveryKey();
@@ -599,14 +582,9 @@ async function toDeveloper() {
     toast('FIRST, SET A DEVELOPER CODE.');
     if (!(await setDirectorCode())) return;
   } else {
-    if (lockedOut()) return;
     const code = await ask('DEVELOPER CODE REQUIRED', 'Enter the developer code to enter DEVELOPER mode.', { secret: true });
     if (code == null) return;
-    if (await sha(code, rec.salt) !== rec.hash) {
-      if (await annex.unlock(code)) { prefs.del('codefails'); openAnnex(); } else wrongCode('ACCESS DENIED. INCORRECT CODE.');
-      return;
-    }
-    prefs.del('codefails');
+    if (await sha(code, rec.salt) !== rec.hash) { toast('ACCESS DENIED. INCORRECT CODE.', true); return; }
   }
   prefs.set('layout', 'developer');
   toast('DEVELOPER MODE ACTIVE. ALL CONTROLS UNLOCKED.');
@@ -615,20 +593,11 @@ async function toDeveloper() {
 async function recoverCode() {
   const rec = codeRecord();
   if (!rec) { prefs.set('layout', 'developer'); return render(); }
-  if (lockedOut()) return undefined;
   const key = await ask('RECOVERY KEY', 'Enter the recovery key that was shown when the developer code was set (dashes optional).');
   if (key == null) return undefined;
   const norm = key.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const formatted = `${norm.slice(0, 4)}-${norm.slice(4, 8)}-${norm.slice(8)}`;
-  if (await sha(formatted, rec.rsalt) !== rec.rhash) {
-    if (await annex.unlock(norm, { recovery: true })) {
-      prefs.del('codefails');
-      openAnnex();
-      await setAnnexCode();
-    } else wrongCode('RECOVERY KEY NOT RECOGNIZED.');
-    return undefined;
-  }
-  prefs.del('codefails');
+  if (await sha(formatted, rec.rsalt) !== rec.rhash) { toast('RECOVERY KEY NOT RECOGNIZED.', true); return undefined; }
   prefs.del('dcode');
   prefs.set('layout', 'developer');
   toast('UNLOCKED. DEVELOPER CODE CLEARED: SET A NEW ONE NOW (SETTINGS → ACCESS MODE).');
@@ -643,7 +612,6 @@ async function render() {
   const training = store.env === 'training';
   const banners = [
     dev() ? '<div class="dev-bar">◆ DEVELOPER MODE — ALL CONTROLS UNLOCKED ◆</div>' : '',
-    annex.open ? '<div class="annex-bar">◆ CDC: EYES ONLY ◆ <button data-action="annex-lock">LOCK NOW</button></div>' : '',
     training ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : '',
   ].join('');
   $('#app').innerHTML = `
@@ -657,10 +625,10 @@ async function render() {
         <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
       </div>
     </header>
-    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}${annex.open ? `<a data-fixed href="#/annex" class="${name === 'annex' ? 'active' : ''}">CDC</a>` : ''}</nav>
+    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary, ...(annex.open ? { annex: annexScreen } : {}) };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary, ...(annexOpen() ? { annex: annexScreen } : {}) };
   await (screens[name] || home)(view, s, arg);
   if (view.isConnected) applyOrder(screens[name] ? name : 'home', orders());
   drawRefs(view).catch(console.error);
@@ -1161,52 +1129,9 @@ async function showExample() {
 }
 
 // ---------------- private annex ----------------
-// Opened by typing the private code into the DEVELOPER CODE box. Nothing on
-// screen shows that it exists while it is locked. Published orders are ordinary
-// missions; their real purpose is kept only in the encrypted annex records.
-const ANNEX_IDLE = 3 * 60e3;
-let annexSeen = 0;
-let annexWhere = null; // setting a code for the first time
-function watchAnnex() {
-  const touch = () => { annexSeen = Date.now(); };
-  for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, touch, true);
-  setInterval(() => { if (annex.open && Date.now() - annexSeen > ANNEX_IDLE) lockAnnex(); }, 5000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && annex.open) lockAnnex(); });
-  // First set-up: in Developer Mode, press and hold the APP VERSION line for 5 seconds.
-  const cancel = () => clearTimeout(annexWhere);
-  document.addEventListener('pointerdown', (e) => {
-    cancel();
-    if (!e.target.closest('[data-hold]') || !dev() || annex.record) return;
-    annexWhere = setTimeout(() => guard(() => setAnnexCode()), 5000);
-  });
-  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, cancel);
-  document.addEventListener('contextmenu', (e) => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
-}
-function openAnnex() {
-  annexSeen = Date.now();
-  toast('ACCESS GRANTED.');
-  if (location.hash === '#/annex') render(); else location.hash = '#/annex';
-}
-function lockAnnex() {
-  annex.lock();
-  closeModal();
-  if (route().name === 'annex') location.replace('#/home'); else render();
-}
-async function setAnnexCode() {
-  const first = !annex.record;
-  const code = await ask(first ? 'SET PRIVATE CODE' : 'NEW PRIVATE CODE', `At least ${MIN_CODE} letters or digits. Type it into the DEVELOPER CODE box to open the private section. Do not reuse the developer code or share it.`, { secret: true });
-  if (code == null) return;
-  if (code.replace(/[^A-Za-z0-9]/g, '').length < MIN_CODE) { toast(`CODE MUST HAVE AT LEAST ${MIN_CODE} LETTERS OR DIGITS. NOTHING CHANGED.`, true); return; }
-  const rec = codeRecord();
-  if (rec && await sha(code, rec.salt) === rec.hash) { toast('THAT IS THE DEVELOPER CODE. CHOOSE ANOTHER.', true); return; }
-  if (await ask('CONFIRM PRIVATE CODE', 'Enter the same code again.', { secret: true }) !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return; }
-  if (!first) { await annex.changeCode(code); toast('PRIVATE CODE CHANGED.'); return; }
-  const key = makeRecoveryKey();
-  await annex.create(code, key);
-  openAnnex();
-  showMessage('WRITE THIS RECOVERY KEY DOWN', `<p>If the private code is forgotten, press FORGOT CODE on the SETTINGS page (Base Mode) and enter this key. It is shown <b>only once</b>. Without the code or this key, the private records are lost for good.</p>
-    <p style="font-size:1.6rem;letter-spacing:.15em"><b>${key}</b></p><p class="caution">Keep it off the tablet.</p>`);
-}
+// Published orders are ordinary missions; their real purpose is kept only in
+// the annex records. There is NO WAY IN yet: how it is opened is undecided.
+const annexOpen = () => false;
 
 const annexBasis = (i) => (i.basis === 'total' ? `${i.each} IN TOTAL` : `${i.each} ${BASIS[i.basis]} × ${i.units}`) + (i.spare ? ` + ${i.spare} SPARE` : '');
 function annexItemForm(i = {}) {
@@ -1238,8 +1163,7 @@ async function annexScreen(view, s) {
   const live = ms.filter((m) => (m.status === 'available' || as.some((a) => a.missionId === m.id && a.status === 'assigned')) && !data.orders.some((o) => o.missionId === m.id));
   view.innerHTML = `
     <h1>&gt; CENTER FOR DISEASE CONTROL</h1>
-    <p class="caution">EYES ONLY. The real purpose of these orders is never shown anywhere else. Locks after 3 minutes without a touch, or when the screen turns off.</p>
-    ${prefs.get('annexnote', '') ? '<p class="caution">A restored backup held CDC records made under a different code. They were not loaded; these records were kept.</p>' : ''}
+    <p class="caution">EYES ONLY. The real purpose of these orders is never shown anywhere else.</p>
     <div class="panel"><h2>ITEM QUOTAS</h2>
       ${data.items.map((i) => {
         const st = itemStatus(i, data, ms, as);
@@ -1269,8 +1193,7 @@ async function annexScreen(view, s) {
       <label>REAL PURPOSE (ONLY YOU SEE THIS)</label><textarea name="purpose" maxlength="300" required></textarea>
       <button class="primary" type="submit">✓ SAVE</button></form>` : '<p class="muted">NO OTHER MISSIONS ON THE BOARD OR OUT WITH CONTRACTORS.</p>')}
     ${fold('annex-caches', true, `HIDING PLACES (${data.caches.filter((c) => !c.recovered).length})`, data.caches.slice().reverse().map((c) => `<p>${c.recovered ? '✓ RECOVERED: ' : ''}<b>${c.count} × ${esc(itemName(c.itemId))}</b> · ${esc(c.where)} <span class="muted">${fmtTime(c.at)}</span>
-      ${c.recovered ? '' : `<button data-action="annex-recovered" data-id="${esc(c.id)}">RECOVERED</button>`}<button class="warn" data-action="annex-dropcache" data-id="${esc(c.id)}">REMOVE…</button></p>`).join('') || '<p class="muted">NOTHING HIDDEN YET.</p>')}
-    ${fold('annex-control', false, 'CODE AND RECORDS', `<button data-action="annex-code">CHANGE PRIVATE CODE</button><button class="danger" data-action="annex-destroy">ERASE ALL CDC RECORDS…</button>`)}`;
+      ${c.recovered ? '' : `<button data-action="annex-recovered" data-id="${esc(c.id)}">RECOVERED</button>`}<button class="warn" data-action="annex-dropcache" data-id="${esc(c.id)}">REMOVE…</button></p>`).join('') || '<p class="muted">NOTHING HIDDEN YET.</p>')}`;
 }
 
 async function annexEdit(change) {
@@ -1298,11 +1221,6 @@ async function annexAction(action, id, s) {
     return i;
   };
   switch (action) {
-    case 'annex-lock': return lockAnnex();
-    case 'annex-code': return setAnnexCode();
-    case 'annex-destroy':
-      if (!(await confirmBox('ERASE ALL CDC RECORDS?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>Quotas, real purposes and hiding places are erased for LIVE and TRAINING, along with the private code. Missions on the board stay. Older backups still hold an encrypted copy.</p>', 'ERASE'))) return undefined;
-      annex.destroy(); toast('RECORDS ERASED.'); location.hash = '#/home'; return render();
     case 'annex-hand': { const [item, n] = id.split('|'); return annexEdit((d) => { find(d, item).byHand += Number(n); }); }
     case 'annex-remove':
       if (!(await confirmBox('REMOVE ITEM?', '<p>The quota and its hand counts are erased. Orders, missions and hiding places stay listed.</p>', 'REMOVE ITEM'))) return undefined;
@@ -1343,7 +1261,7 @@ function annexModal(html, onSave) {
     const fd = Object.fromEntries(new FormData(ev.target));
     if (busy) return; // stops double-taps
     busy = true;
-    await guard(async () => { if (!annex.open) return; await onSave(fd); closeModal(); });
+    await guard(async () => { if (!annexOpen()) return; await onSave(fd); closeModal(); });
     busy = false;
   });
   m.addEventListener('click', (ev) => { if (ev.target.closest('[data-close]')) closeModal(); });
@@ -1738,7 +1656,7 @@ async function settings(view, s) {
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
       ${common}
-      <p class="muted" data-hold>APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
+      <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
     return;
   }
   view.innerHTML = `
@@ -1787,7 +1705,7 @@ async function settings(view, s) {
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}`, 'warn')}
     <div id="diagnostics">${diagnosticsPanel()}</div>
     ${dataLocationsPanel()}
-    <p class="muted" data-hold>APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
+    <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
 }
 
 // ---------------- end-of-event summary ----------------
@@ -2026,7 +1944,7 @@ async function onSubmit(ev) {
       toast('CONTRACT AUTHORIZATION CONFIRMED.');
       return;
     }
-    if (kind.startsWith('annex-') && annex.open) return annexSubmit(kind, fd);
+    if (kind.startsWith('annex-') && annexOpen()) return annexSubmit(kind, fd);
     if (kind === 'economy') return saveEconomy(form);
     if (kind === 'warplan' && dev()) {
       const s = await store.settings();
@@ -2171,7 +2089,6 @@ let pendingRestore = null;
 
 async function downloadBackup(label = 'BACKUP') {
   const payload = await store.exportData();
-  payload.annex = annex.forBackup(store.env);
   payload.codex = await exportCodex(); // shared by LIVE and TRAINING, so it is added here
   const s = await store.settings();
   const stamp = payload.exportedAt.replace(/[:]/g, '').replace(/\..+/, '').replace('T', '_');
@@ -2407,8 +2324,6 @@ async function onClick(ev) {
           await downloadBackup('BEFORE-RESTORE');
           await store.restore(pendingRestore);
           await store.repairMissions();
-          annex.lock();
-          annex.fromBackup(store.env, pendingRestore.annex);
           if (pendingRestore.codex) await importCodex(pendingRestore.codex); // adds entries, removes none
           pendingRestore = null; toast('RESTORE COMPLETE.'); location.hash = '#/home'; return render();
         }
@@ -2417,15 +2332,15 @@ async function onClick(ev) {
           if (!name?.trim()) return undefined;
           await downloadBackup('END-OF-EVENT');
           await store.startNewEvent(name.trim());
-          annex.lock(); annex.clear(store.env);
+          annex.clear(store.env);
           toast(`NEW EVENT INITIALIZED: ${name.trim().toUpperCase()}`); location.hash = '#/home'; return render();
         }
         case 'wipe-training': {
           if (store.env !== 'training') return undefined;
           if (!(await confirmBox('ERASE TRAINING DATA?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>All training data and training settings are erased. Live records are not affected.</p>', 'ERASE TRAINING DATA'))) return undefined;
-          await store.wipeAll(); annex.lock(); annex.clear('training'); toast('TRAINING DATA ERASED.'); return render();
+          await store.wipeAll(); annex.clear('training'); toast('TRAINING DATA ERASED.'); return render();
         }
-        default: return annex.open && action.startsWith('annex-') ? annexAction(action, id, s) : undefined;
+        default: return annexOpen() && action.startsWith('annex-') ? annexAction(action, id, s) : undefined;
       }
     });
   } finally {
