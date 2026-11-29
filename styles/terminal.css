@@ -323,6 +323,7 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 @keyframes corrupt-bar { from { top: -60px; } to { top: 105%; } }
 
 /* [CLASSIFIED] */
+a.btn.on { background: var(--phosphor); color: var(--bg); text-shadow: none; }
 button.director-bar {
   display: block; width: 100%; margin: 0; padding: 4px 16px; min-height: 0; border: 0; text-align: center;
   color: var(--phosphor); font-size: .85rem; letter-spacing: .15em;

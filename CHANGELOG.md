@@ -4,6 +4,13 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-18 (2026-11-29)
+
+**Changed**
+- **The War Plan is now part of the [CLASSIFIED] page**, beside the agenda, and is seen and changed only in [CLASSIFIED] mode. Saved answers are kept. The WAR PLAN tab is gone.
+
+---
+
 ## 1.0.0-dev-17 (2026-11-29)
 
 **New**

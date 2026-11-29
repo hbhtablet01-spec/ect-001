@@ -26,7 +26,7 @@ features for files opened that way, so always use the start script.
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
 | MAP | Ballahack field map in the terminal's colors, stored for offline use |
 | CODEX | Lore entries with terminal-style portraits; edited in Developer Mode only |
-| WAR PLAN | Developer Mode: this year's goals, rivals and targets, which steer the mission generator |
+| [CLASSIFIED] | [CLASSIFIED] mode: the director's agenda, and the War Plan: this year's goals, rivals and targets, which steer the mission generator |
 | SETTINGS | Access mode (Base/[CLASSIFIED]/Developer), training mode, data safety (backup), display, sounds; in Developer: economy, ranks, limits, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 
@@ -70,7 +70,7 @@ Entries (people, factions, places, items, creatures, lore) open in a pop-up with
 Intel missions fill the Codex **INTEL INBOX** (Developer Mode), where reports are reviewed before they join the Codex. **SAVE SOUVENIR GIF** on an entry makes an animated picture to send to that player (SAVE WEB PAGE makes a stand-alone page).
 
 ### War Plan and no repeats
-WAR PLAN (Developer Mode) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Codex entries are used too, and their pictures are shown on missions that name them. **EXAMPLE MISSIONS** previews what the answers produce. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
+The War Plan ([CLASSIFIED] page) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Codex entries are used too, and their pictures are shown on missions that name them. **EXAMPLE MISSIONS** previews what the answers produce. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
 
 ### Wear and tear
 SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, a **DISTORTION** slider, and the **"?" MARKERS** switch.

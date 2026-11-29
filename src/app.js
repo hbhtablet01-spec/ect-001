@@ -340,7 +340,7 @@ function route() {
 }
 const NAV = [
   ['home', 'COMMAND'], ['contractors', 'CONTRACTORS'], ['missions', 'MISSIONS'],
-  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['warplan', 'WAR PLAN'], ['classified', '[CLASSIFIED]'], ['settings', 'SETTINGS'], ['help', 'HELP'],
+  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['classified', '[CLASSIFIED]'], ['settings', 'SETTINGS'], ['help', 'HELP'],
 ];
 
 // ---------------- pop-ups ----------------
@@ -359,7 +359,7 @@ const INFO = {
   manual: ['WRITE A MISSION BY HAND', 'Write your own mission. It goes straight onto the board when you press PUBLISH.'],
   bounties: ['OPEN BOUNTIES', 'Anyone may go after these, whatever their rank, and nobody has to sign up first. The first person to bring the deliverable in is paid with CASH IN, and the bounty closes. A player who is not registered yet can be added right there by callsign.'],
   board: ['RANKED MISSIONS', 'These are assigned to one contractor, who must hold the listed rank or higher. The rank limits who may TAKE the mission. If someone else steals the goods and delivers them, pick that person under COMPLETED BY on the REVIEW screen. Change WHO CAN DO IT to turn a mission into an open bounty or move its rank. Missions where the bureau hands something over, and chain parts, cannot be open bounties.'],
-  warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Developer Mode only. Cleared by START NEW EVENT, after a backup."],
+  warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Seen and changed only in [CLASSIFIED] mode. Cleared by START NEW EVENT, after a backup."],
   objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
   examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
   arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND to keep it as the default.'],
@@ -387,13 +387,12 @@ const INFO = {
       <li>Open bounties and ranked missions; read the Codex</li>
       <li>Field map, Training Simulation, display, sounds, reset to default, SAVE BACKUP, event summary, help</li></ul>
     <h3>[CLASSIFIED] ADDS ([CLASSIFIED] CODE)</h3><ul>
-      <li>Opens the [CLASSIFIED] page</li>
+      <li>Opens the [CLASSIFIED] page: the agenda and the War Plan questionnaire</li>
       <li>Shows Codex fields marked [CLASSIFIED]</li>
       <li>No Developer controls. Returns to BASE when the app is closed, or by tapping Director Access Enabled</li></ul>
     <h3>DEVELOPER ADDS (DEVELOPER CODE)</h3><ul>
       <li>Override rank, active-mission and budget limits</li>
       <li>Add, edit and remove Codex entries; accept intel reports; save souvenir files</li>
-      <li>War Plan questionnaire</li>
       <li>Reward corrections (REVERSE)</li>
       <li>Economy, ranks and limits setup</li>
       <li>Arrange the sections of any page</li>
@@ -644,10 +643,10 @@ async function render() {
         <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
       </div>
     </header>
-    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}${id === 'classified' && !director ? LOCK_ICON : ''}</a>`).join('')}</nav>
+    <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}${id === 'classified' && !director ? LOCK_ICON : ''}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary, classified: classifiedScreen };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, classified: classifiedScreen };
   await (screens[name] || home)(view, s, arg);
   if (view.isConnected) applyOrder(screens[name] ? name : 'home', orders());
   drawRefs(view).catch(console.error);
@@ -1078,10 +1077,6 @@ const PLAN_SECTIONS = [
   ['plan-kinds', 'ITEM KINDS THIS YEAR', ['itemKinds']],
 ];
 async function warplan(view, s) {
-  if (!dev()) {
-    view.innerHTML = '<h1>&gt; WAR PLAN</h1><div class="panel"><p class="caution">DEVELOPER MODE REQUIRED.</p></div>';
-    return;
-  }
   const plan = cleanPlan(s.warPlan);
   const progress = planProgress(plan, await store.all('assignments'));
   const opts = await store.generatorOptions();
@@ -1093,7 +1088,8 @@ async function warplan(view, s) {
       <textarea id="plan-${key}" name="${key}" rows="${kind === 'text' ? 2 : 4}" placeholder="${esc(example)}">${esc(planText(plan, key, kind))}</textarea>`;
   };
   view.innerHTML = `
-    <h1>&gt; WAR PLAN${q('warplan')}</h1>
+    <h1>&gt; [CLASSIFIED]: WAR PLAN${q('warplan')}</h1>
+    ${classifiedTabs('warplan')}
     <div class="panel"><h2>OBJECTIVES${q('objectives')}</h2>
       ${plan.condition ? `<p><b>OBJECTIVE:</b> ${esc(plan.condition)}</p>` : ''}${plan.deadline ? `<p><b>DEADLINE:</b> ${esc(plan.deadline)}</p>` : ''}
       ${progress.map((g) => `<div class="goal"><div><b>${esc(g.name)}</b> <span class="muted">${g.list === 'victory' ? 'VICTORY ITEM' : 'SUPPLY'}</span> · ${g.have} OF ${g.need}${g.have >= g.need ? ' ✓ SECURED' : ''}</div>
@@ -1165,8 +1161,10 @@ const DENIALS = [
   'YOUR GOVERNMENT KNOWS WHAT IS BEST FOR YOU.',
 ];
 let denial = -1;
-async function classifiedScreen(view, s) {
-  if (director) return annexScreen(view, s);
+// Two sections, so typing in the War Plan is never lost when the agenda redraws.
+const classifiedTabs = (on) => `<div>${[['agenda', 'AGENDA'], ['warplan', 'WAR PLAN']].map(([id, label]) => `<a class="btn${on === id ? ' on' : ''}" href="#/classified/${id}">${label}</a>`).join('')}</div>`;
+async function classifiedScreen(view, s, arg) {
+  if (director) return arg === 'warplan' ? warplan(view, s) : annexScreen(view, s);
   denial = (denial + 1 + Math.floor(Math.random() * (DENIALS.length - 1))) % DENIALS.length; // never the same twice in a row
   const rec = classifiedCode();
   view.innerHTML = `<div class="panel denied"><h1>[CLASSIFIED]</h1>
@@ -1198,7 +1196,7 @@ async function classifiedAction(action) {
   } else if (action === 'classified-set') {
     if (director || (dev() && !classifiedCode())) await setClassifiedCode();
   } else if (action === 'classified-reset' && dev()) {
-    if (!(await confirmBox('ERASE [CLASSIFIED] RECORDS?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The code and every record on this page are erased, for LIVE and TRAINING. Missions and the Codex are not changed: fields marked [CLASSIFIED] stay marked. A backup can bring the records back.</p>', 'ERASE'))) return;
+    if (!(await confirmBox('ERASE [CLASSIFIED] RECORDS?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The code, quotas, real purposes and hiding places are erased, for LIVE and TRAINING. The War Plan, missions and the Codex are not changed: fields marked [CLASSIFIED] stay marked. A backup can bring the records back.</p>', 'ERASE'))) return;
     annex.clear('live'); annex.clear('training'); prefs.del('ccode');
     toast('RECORDS ERASED. SET A NEW CODE.');
     await render();
@@ -1235,6 +1233,7 @@ async function annexScreen(view, s) {
   const live = ms.filter((m) => (m.status === 'available' || as.some((a) => a.missionId === m.id && a.status === 'assigned')) && !data.orders.some((o) => o.missionId === m.id));
   view.innerHTML = `
     <h1>&gt; [CLASSIFIED]: DIRECTOR'S AGENDA</h1>
+    ${classifiedTabs('agenda')}
     <p class="caution">CENTER FOR DISEASE CONTROL // EYES ONLY. Shown only in [CLASSIFIED] mode.</p>
     <div class="panel"><h2>ITEM QUOTAS</h2>
       ${data.items.map((i) => {
@@ -1366,7 +1365,7 @@ async function annexOrder(itemId, s) {
         <div><label>COVER STORY</label><select name="cover"><option value="stockpile">STOCKPILE ORDER</option><option value="recovery">VITAL RECOVERY</option>${opts.pools.rival.length ? '<option value="capture">ASSET CAPTURE FROM A RIVAL</option>' : ''}</select></div>
         <div><label>DIFFICULTY (SETS THE REWARD)</label><select name="difficulty">${DIFFICULTIES.map((d) => `<option value="${d}" ${d === 'standard' ? 'selected' : ''}>${d.toUpperCase()}</option>`).join('')}</select></div></div>
       <label>NOTE TO YOURSELF (OPTIONAL)</label><input name="note" maxlength="200" autocomplete="off">
-      ${goalList ? '<label><input type="checkbox" name="pub"> ALSO COUNT IT ON THE WAR PLAN (OTHER DEVELOPERS CAN SEE THAT TOTAL)</label>' : ''}
+      ${goalList ? '<label><input type="checkbox" name="pub"> ALSO COUNT IT ON THE WAR PLAN</label>' : ''}
       <label>WHO CAN DO IT</label><select name="access">${accessOptions(s.economy, { access: 'open', minRank: 0 })}</select>
       <p><b>WHAT CONTRACTORS WILL SEE:</b></p><div data-preview></div>
       <button class="primary" type="submit">✓ PUBLISH TO BOARD</button><button type="button" data-again>↻ REWORD</button><button type="button" data-close>CANCEL</button>
@@ -1907,7 +1906,7 @@ async function help(view) {
         <li><b>Ranked mission:</b> assigned on the ASSIGN tab to someone with the rank. If a thief delivers it, pick them under COMPLETED BY on the REVIEW tab.</li>
         <li><b>Intel mission:</b> when one is approved, type what was learned. It waits in the Codex inbox until a developer accepts it.</li>
         <li><b>No repeats:</b> the generator never makes the same core mission twice in an event unless ALLOW REPEATS is ticked.</li>
-        <li><b>War Plan</b> (Developer Mode): enter this year's victory items, supplies, rivals and targets, and missions are built around them.</li>
+        <li><b>War Plan</b> ([CLASSIFIED] page): enter this year's victory items, supplies, rivals and targets, and missions are built around them.</li>
       </ul>`)}
     ${fold('help-data', false, 'KEEPING DATA SAFE', `
       <ul>
@@ -2038,7 +2037,7 @@ async function onSubmit(ev) {
     }
     if (kind.startsWith('annex-') && annexOpen()) return annexSubmit(kind, fd);
     if (kind === 'economy') return saveEconomy(form);
-    if (kind === 'warplan' && dev()) {
+    if (kind === 'warplan' && director) {
       const s = await store.settings();
       s.warPlan = cleanPlan(fd);
       await store.saveSettings(s);
@@ -2304,7 +2303,7 @@ async function onClick(ev) {
           return rerenderKeep('[data-action="immersion"]');
         case 'example': return showExample();
         case 'publish-example': {
-          if (!dev() || !example) return undefined;
+          if (!director || !example) return undefined;
           const plan = cleanPlan(s.warPlan);
           const unsaved = example.goal && !plan[example.goal.list].some((g) => g.name.toLowerCase() === example.goal.name.toLowerCase());
           const m = await store.createMission(example);
