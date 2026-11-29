@@ -4,6 +4,13 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-19 (2026-11-29)
+
+**Changed**
+- The WAR PLAN tag on missions reads [CLASSIFIED], except in [CLASSIFIED] mode.
+
+---
+
 ## 1.0.0-dev-18 (2026-11-29)
 
 **Changed**

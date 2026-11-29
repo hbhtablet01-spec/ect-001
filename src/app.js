@@ -775,7 +775,7 @@ function missionCard(m, economy, extra = '') {
   return `<div class="card">
     <div class="head"><b>${esc(m.title)}</b><span>${m.id ? esc(m.id) : '<span class="caution">PROPOSAL</span>'}</span></div>
     <div><span class="tag access">${esc(accessLabel(m, economy))}</span><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.difficulty.toUpperCase())}</span><span class="tag">~${m.minutes} MIN</span>
-      ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? '<span class="tag">WAR PLAN</span>' : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
+      ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? `<span class="tag">${director ? 'WAR PLAN' : '[CLASSIFIED]'}</span>` : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
       ${m.reservedFor ? `<span class="tag caution">RESERVED: ${esc(m.reservedFor)}</span>` : ''}</div>
     ${refsHtml(m)}
     ${m.prep ? `<p class="caution"><b>BUREAU PREP:</b> ${esc(m.prep)}</p>` : ''}
