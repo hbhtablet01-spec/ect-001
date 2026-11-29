@@ -4,6 +4,15 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-15 (2026-11-29)
+
+**New**
+- **[CLASSIFIED] tab:** everyone sees it, only its own code opens it, and going to another page locks it. Set the code once in Developer Mode. Anyone else gets a denial message.
+- **[CLASSIFIED] Codex fields:** tick a role, affiliation, status, description or picture in the Codex editor to hide it. Hidden in Developer Mode, in search and on souvenirs too. The word [CLASSIFIED] typed anywhere in an entry is drawn as a solid block.
+- Backups include the [CLASSIFIED] records. START NEW EVENT clears them.
+
+---
+
 ## 1.0.0-dev-14 (2026-11-28)
 
 **New**

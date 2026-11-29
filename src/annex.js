@@ -1,5 +1,5 @@
 // The private annex: item quotas, the real purpose of orders, and hiding places.
-// How it is opened is undecided, so nothing in the app leads to it yet.
+// Shown only on the [CLASSIFIED] page, which has its own code.
 const random = (n) => crypto.getRandomValues(new Uint8Array(n));
 
 export class Annex {

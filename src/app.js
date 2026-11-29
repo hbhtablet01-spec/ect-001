@@ -26,7 +26,7 @@ import {
 } from './fieldmap.js';
 import {
   CODEX_CATEGORIES, CODEX_LIMITS, listEntries, getEntry, saveEntry, removeEntry, exportCodex, importCodex,
-  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile, roleLine,
+  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile, roleLine, CLASSIFIABLE, publicEntry,
 } from './codex.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -337,7 +337,7 @@ function route() {
 }
 const NAV = [
   ['home', 'COMMAND'], ['contractors', 'CONTRACTORS'], ['missions', 'MISSIONS'],
-  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['warplan', 'WAR PLAN'], ['settings', 'SETTINGS'], ['help', 'HELP'],
+  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['warplan', 'WAR PLAN'], ['classified', '[CLASSIFIED]'], ['settings', 'SETTINGS'], ['help', 'HELP'],
 ];
 
 // ---------------- pop-ups ----------------
@@ -362,7 +362,7 @@ const INFO = {
   arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND to keep it as the default.'],
   inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
   wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters, and one whenever the page changes. They always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
-  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed only in Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out.'],
+  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed only in Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out. Fields ticked [CLASSIFIED] are hidden from everyone, Developer Mode included; their real text is shown only on the [CLASSIFIED] page.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
   review: ['COMPLETION REVIEW', 'Players currently out on missions. When a deliverable comes in, check it against the list. If someone other than the assigned contractor brought it (for example, they took it from them), pick them under COMPLETED BY: they get paid instead. APPROVE pays, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
   ledger: ['REWARD LEDGER', 'Tracks every reward earned, owed and handed over.'],
@@ -405,7 +405,7 @@ const INFO = {
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
   display: ['DISPLAY', 'Text color, contrast color (warnings and sensitive details), text size, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
-  newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties and the War Plan for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
+  newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties, the War Plan and [CLASSIFIED] records for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
   datamap: ['WHERE DATA IS STORED', 'Exactly what the terminal saves and where it sits on Android and Apple devices, plus how to view or erase it. Developer Mode only. The section for the device you are using is marked THIS DEVICE.'],
   defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings, and the order of each page (ARRANGE), as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
   sounds: ['SOUNDS', 'Terminal sound effects. Turn everything on or off, set the volume, and switch each kind of sound on or off. TEST plays a sample. Saved on this tablet only.'],
@@ -608,6 +608,7 @@ async function recoverCode() {
 async function render() {
   stopArranging();
   const { name, arg } = route();
+  if (classifiedOpen && name !== 'classified') { classifiedOpen = false; closeModal(); } // leaving the page locks it
   const s = await store.settings();
   const training = store.env === 'training';
   const banners = [
@@ -625,10 +626,10 @@ async function render() {
         <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
       </div>
     </header>
-    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}</nav>
+    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}${id === 'classified' && !classifiedOpen ? LOCK_ICON : ''}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary, ...(annexOpen() ? { annex: annexScreen } : {}) };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary, classified: classifiedScreen };
   await (screens[name] || home)(view, s, arg);
   if (view.isConnected) applyOrder(screens[name] ? name : 'home', orders());
   drawRefs(view).catch(console.error);
@@ -743,7 +744,7 @@ const refsHtml = (m) => (m.refs?.length ? `<div class="refs no-immerse">${m.refs
 async function drawRefs(root = document) {
   const found = [...root.querySelectorAll('canvas[data-ref]')];
   if (!found.length) return;
-  const entries = Object.fromEntries((await listEntries()).map((e) => [e.id, e]));
+  const entries = Object.fromEntries((await listEntries()).map((e) => [e.id, publicEntry(e)]));
   await Promise.all(found.map(async (c) => {
     const e = entries[c.dataset.ref];
     if (!e) return; // removed from the Codex: show nothing
@@ -1129,9 +1130,64 @@ async function showExample() {
 }
 
 // ---------------- private annex ----------------
-// Published orders are ordinary missions; their real purpose is kept only in
-// the annex records. There is NO WAY IN yet: how it is opened is undecided.
-const annexOpen = () => false;
+// The [CLASSIFIED] tab. Everyone can see that it exists; only its own code opens
+// it, and going to any other page locks it again. Published orders are ordinary
+// missions; their real purpose is kept only in the records shown here.
+let classifiedOpen = false;
+const annexOpen = () => classifiedOpen;
+const classifiedCode = () => { try { return JSON.parse(prefs.get('ccode', 'null')); } catch { return null; } };
+const DENIALS = [
+  'CLEARANCE INSUFFICIENT. THIS INCIDENT HAS BEEN NOTED.',
+  'YOU ARE NOT AUTHORIZED TO KNOW THAT YOU ARE NOT AUTHORIZED.',
+  'REMAIN WHERE YOU ARE. A LOYALTY OFFICER IS NOT ON THE WAY.',
+  'CURIOSITY IS A REPORTABLE SYMPTOM.',
+  'THIS PAGE DOES NOT EXIST. NEITHER DID THE LAST PERSON WHO ASKED.',
+  'THE ENCLAVE THANKS YOU FOR YOUR INTEREST. STOP.',
+  'FILE SEALED BY ORDER OF THE PRESIDENT OF THE UNITED STATES.',
+  'ACCESS ATTEMPT LOGGED UNDER: "WILL BE A PROBLEM LATER."',
+  'YOUR GOVERNMENT KNOWS WHAT IS BEST FOR YOU.',
+];
+let denial = -1;
+async function classifiedScreen(view, s) {
+  if (classifiedOpen) return annexScreen(view, s);
+  denial = (denial + 1 + Math.floor(Math.random() * (DENIALS.length - 1))) % DENIALS.length; // never the same twice in a row
+  const rec = classifiedCode();
+  view.innerHTML = `<div class="panel denied"><h1>[CLASSIFIED]</h1>
+      <div class="bars" aria-hidden="true">${[62, 80, 45, 71].map((n) => `<i style="width:${n}%"></i>`).join('')}</div>
+      <p class="danger"><b>${DENIALS[denial]}</b></p>
+      ${rec || !dev() ? '<button data-action="classified-enter">ENTER CODE</button>' : '<button class="primary" data-action="classified-set">SET THE [CLASSIFIED] CODE</button>'}
+      ${rec && dev() ? '<div><button class="warn" data-action="classified-reset">CODE LOST? ERASE AND START OVER…</button></div>' : ''}</div>`;
+  play('deny');
+}
+async function setClassifiedCode() {
+  const code = await ask('SET [CLASSIFIED] CODE', 'Choose 4 to 8 digits, different from the developer code. There is no recovery key, so do not lose it.', { secret: true });
+  if (code == null) return;
+  if (!/^\d{4,8}$/.test(code)) { toast('CODE MUST BE 4 TO 8 DIGITS.', true); return; }
+  const d = codeRecord();
+  if (d && await sha(code, d.salt) === d.hash) { toast('THAT IS THE DEVELOPER CODE. CHOOSE ANOTHER.', true); return; }
+  if (await ask('CONFIRM [CLASSIFIED] CODE', 'Enter the same code again.', { secret: true }) !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return; }
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+  prefs.set('ccode', JSON.stringify({ salt, hash: await sha(code, salt) }));
+  classifiedOpen = route().name === 'classified';
+  toast('[CLASSIFIED] CODE SAVED.');
+  await render();
+}
+async function classifiedAction(action) {
+  if (action === 'classified-enter') {
+    const code = await ask('[CLASSIFIED]', 'ENTER CLEARANCE CODE.', { secret: true });
+    if (code == null) return;
+    const rec = classifiedCode();
+    if (rec && await sha(code, rec.salt) === rec.hash && route().name === 'classified') { classifiedOpen = true; toast('CLEARANCE ACCEPTED. WELCOME, DIRECTOR.'); } else toast('ACCESS DENIED.', true);
+    await render();
+  } else if (action === 'classified-set') {
+    if (classifiedOpen || (dev() && !classifiedCode())) await setClassifiedCode();
+  } else if (action === 'classified-reset' && dev()) {
+    if (!(await confirmBox('ERASE [CLASSIFIED] RECORDS?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The code and every record on this page are erased, for LIVE and TRAINING. Missions and the Codex are not changed: fields marked [CLASSIFIED] stay marked. A backup can bring the records back.</p>', 'ERASE'))) return;
+    annex.clear('live'); annex.clear('training'); prefs.del('ccode');
+    toast('RECORDS ERASED. SET A NEW CODE.');
+    await render();
+  }
+}
 
 const annexBasis = (i) => (i.basis === 'total' ? `${i.each} IN TOTAL` : `${i.each} ${BASIS[i.basis]} × ${i.units}`) + (i.spare ? ` + ${i.spare} SPARE` : '');
 function annexItemForm(i = {}) {
@@ -1162,8 +1218,8 @@ async function annexScreen(view, s) {
   };
   const live = ms.filter((m) => (m.status === 'available' || as.some((a) => a.missionId === m.id && a.status === 'assigned')) && !data.orders.some((o) => o.missionId === m.id));
   view.innerHTML = `
-    <h1>&gt; CENTER FOR DISEASE CONTROL</h1>
-    <p class="caution">EYES ONLY. The real purpose of these orders is never shown anywhere else.</p>
+    <h1>&gt; [CLASSIFIED]: DIRECTOR'S AGENDA</h1>
+    <p class="caution">CENTER FOR DISEASE CONTROL // EYES ONLY. What is here is shown nowhere else. Going to any other page locks it.</p>
     <div class="panel"><h2>ITEM QUOTAS</h2>
       ${data.items.map((i) => {
         const st = itemStatus(i, data, ms, as);
@@ -1193,7 +1249,11 @@ async function annexScreen(view, s) {
       <label>REAL PURPOSE (ONLY YOU SEE THIS)</label><textarea name="purpose" maxlength="300" required></textarea>
       <button class="primary" type="submit">✓ SAVE</button></form>` : '<p class="muted">NO OTHER MISSIONS ON THE BOARD OR OUT WITH CONTRACTORS.</p>')}
     ${fold('annex-caches', true, `HIDING PLACES (${data.caches.filter((c) => !c.recovered).length})`, data.caches.slice().reverse().map((c) => `<p>${c.recovered ? '✓ RECOVERED: ' : ''}<b>${c.count} × ${esc(itemName(c.itemId))}</b> · ${esc(c.where)} <span class="muted">${fmtTime(c.at)}</span>
-      ${c.recovered ? '' : `<button data-action="annex-recovered" data-id="${esc(c.id)}">RECOVERED</button>`}<button class="warn" data-action="annex-dropcache" data-id="${esc(c.id)}">REMOVE…</button></p>`).join('') || '<p class="muted">NOTHING HIDDEN YET.</p>')}`;
+      ${c.recovered ? '' : `<button data-action="annex-recovered" data-id="${esc(c.id)}">RECOVERED</button>`}<button class="warn" data-action="annex-dropcache" data-id="${esc(c.id)}">REMOVE…</button></p>`).join('') || '<p class="muted">NOTHING HIDDEN YET.</p>')}
+    ${fold('annex-codex', false, `CLASSIFIED CODEX FIELDS (${entries.filter((e) => e.classified?.length).length})`, entries.filter((e) => e.classified?.length).map((e) => `<div class="card no-immerse"><b>${esc(e.name)}</b>
+      ${e.classified.map((k) => `<p><span class="muted">${CLASSIFIABLE[k]}:</span> ${k === 'pic' ? '(picture hidden)' : esc(e[k]) || '(blank)'}</p>`).join('')}
+      <button data-action="annex-codexedit" data-id="${esc(e.id)}">EDIT</button></div>`).join('') || '<p class="muted">NONE. In Developer Mode, edit a Codex entry and tick the fields to classify.</p>')}
+    ${fold('annex-code', false, 'CODE', '<button data-action="classified-set">CHANGE THE [CLASSIFIED] CODE</button>')}`;
 }
 
 async function annexEdit(change) {
@@ -1248,6 +1308,7 @@ async function annexAction(action, id, s) {
         <button class="primary" type="submit">✓ SAVE</button><button type="button" data-close>CANCEL</button></form>`,
       (fd) => annexEdit((d) => { d.caches.push({ id: newId(), itemId: id, count: fd.count, where: fd.where, at: new Date().toISOString() }); }));
     }
+    case 'annex-codexedit': { const e = await getEntry(id); if (e) editCodexEntry(e, null, true); return undefined; }
     case 'annex-order': return annexOrder(id, s);
     default: return undefined;
   }
@@ -1350,7 +1411,7 @@ async function fileIntel(assignment) {
 let codexFilter = '';
 let codexSearch = '';
 async function codex(view) {
-  const all = await listEntries();
+  const all = (await listEntries()).map(publicEntry);
   const needle = codexSearch.toUpperCase();
   const shown = all.filter((e) => (!codexFilter || e.category === codexFilter)
     && (!needle || [e.name, e.title, e.affiliation, e.description].join(' ').toUpperCase().includes(needle)));
@@ -1376,10 +1437,13 @@ async function codex(view) {
       <h2>${esc(c)}</h2>
       <div class="codex-list no-immerse">${list.map((e) => `<button class="codex-item" data-action="codex-open" data-id="${esc(e.id)}">
         <canvas class="portrait" data-portrait="${esc(e.id)}" aria-hidden="true"></canvas>
-        <span><b>${esc(e.name)}</b>${e.title ? `<br><span class="muted">${esc(roleLine(e))}</span>` : ''}</span></button>`).join('')}</div>`).join('')
+        <span><b>${esc(e.name)}</b>${e.title ? `<br><span class="muted">${sealed(roleLine(e))}</span>` : ''}</span></button>`).join('')}</div>`).join('')
       || `<p class="muted">${all.length ? 'NO MATCHING ENTRIES.' : `NO CODEX ENTRIES ON FILE.${dev() ? ' PRESS ADD ENTRY TO CREATE ONE.' : ''}`}</p>`}`;
   await Promise.all(shown.map((e) => drawEntry($(`[data-portrait="${CSS.escape(e.id)}"]`, view), e)));
 }
+
+// Escapes text and draws the word [CLASSIFIED] as a solid block.
+const sealed = (t) => esc(t).replaceAll('[CLASSIFIED]', '<span class="classified">[CLASSIFIED]</span>');
 
 async function drawEntry(canvas, e) {
   if (!canvas) return;
@@ -1387,18 +1451,19 @@ async function drawEntry(canvas, e) {
 }
 
 async function openCodexEntry(id) {
-  const e = await getEntry(id);
-  if (!e) { toast('ENTRY NOT FOUND.', true); return; }
+  const full = await getEntry(id);
+  if (!full) { toast('ENTRY NOT FOUND.', true); return; }
+  const e = publicEntry(full); // hidden fields never reach the screen or a souvenir
   const m = openModal(`<div class="codex-entry no-immerse">
       <p class="muted">ENCLAVE ARCHIVE // ${esc(e.category)}</p>
       <div class="codex-top">
         <div class="portrait-frame"><canvas class="portrait big" role="img" aria-label="Picture of ${esc(e.name)}"></canvas></div>
         <div><h2>${esc(e.name)}</h2>
-          ${e.title ? `<p>${esc(roleLine(e))}</p>` : ''}
-          <p><span class="muted">AFFILIATION:</span> ${esc(e.affiliation || 'N/A')}</p>
-          <p><span class="muted">STATUS:</span> ${esc(e.status || 'N/A')}</p></div>
+          ${e.title ? `<p>${sealed(roleLine(e))}</p>` : ''}
+          <p><span class="muted">AFFILIATION:</span> ${sealed(e.affiliation || 'N/A')}</p>
+          <p><span class="muted">STATUS:</span> ${sealed(e.status || 'N/A')}</p></div>
       </div>
-      <p class="codex-text">${esc(e.description) || '<span class="muted">NO FURTHER INFORMATION ON FILE.</span>'}</p>
+      <p class="codex-text">${sealed(e.description) || '<span class="muted">NO FURTHER INFORMATION ON FILE.</span>'}</p>
     </div>
     <button class="primary" data-close>CLOSE</button>
     ${dev() ? '<button data-gif>⬇ SAVE SOUVENIR GIF</button><button data-souvenir>⬇ SAVE WEB PAGE</button><button data-edit>EDIT</button><button class="danger" data-remove>REMOVE ENTRY…</button>' : ''}`, 'wide');
@@ -1420,7 +1485,7 @@ async function openCodexEntry(id) {
         downloadFile(f.name, f.html, 'text/html');
         toast(`SAVED TO DOWNLOADS: ${f.name}`);
       });
-    } else if (ev.target.closest('[data-edit]')) editCodexEntry(e);
+    } else if (ev.target.closest('[data-edit]')) editCodexEntry(full);
     else if (ev.target.closest('[data-remove]')) {
       const ok = await confirmBox(`REMOVE ${e.name}?`, `<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The entry and its picture are erased from this tablet. Older backup or Codex files still contain them.</p>`, 'REMOVE ENTRY');
       if (!ok || !dev()) return;
@@ -1431,9 +1496,13 @@ async function openCodexEntry(id) {
 }
 
 // Add or edit an entry (Developer Mode only).
-function editCodexEntry(e = {}, report = null) {
-  if (!dev()) return;
-  const field = (k, label, hint = '') => `<label>${label}</label><input name="${k}" maxlength="${CODEX_LIMITS[k]}" value="${esc(e[k])}" placeholder="${esc(hint)}" autocomplete="off" ${k === 'name' ? 'required' : ''}>`;
+// unsealed: opened from the [CLASSIFIED] page, so hidden fields are shown and can be unmarked.
+function editCodexEntry(e = {}, report = null, unsealed = false) {
+  if (!dev() && !(unsealed && classifiedOpen)) return;
+  const hidden = unsealed ? [] : (e.classified ?? []);
+  const isHidden = (k) => hidden.includes(k);
+  const tick = (k) => `<label><input type="checkbox" name="seal-${k}" ${e.classified?.includes(k) ? 'checked' : ''} ${isHidden(k) ? 'disabled' : ''}> [CLASSIFIED]</label>`;
+  const field = (k, label, hint = '') => `<label>${label}</label><input name="${k}" maxlength="${CODEX_LIMITS[k]}" value="${isHidden(k) ? '[CLASSIFIED]' : esc(e[k])}" ${isHidden(k) ? 'disabled' : ''} placeholder="${esc(hint)}" autocomplete="off" ${k === 'name' ? 'required' : ''}>${k === 'name' ? '' : tick(k)}`;
   const m = openModal(`<h2>${e.id ? 'EDIT' : 'NEW'} CODEX ENTRY</h2>
     <form data-modal-form>
       <label>CATEGORY</label><select name="category">${CODEX_CATEGORIES.map((c) => `<option ${c === e.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
@@ -1441,9 +1510,10 @@ function editCodexEntry(e = {}, report = null) {
       ${field('title', 'RANK / ROLE / SHORT TAGLINE', 'e.g. Director, Center for Disease Control')}
       ${field('affiliation', 'AFFILIATION (OPTIONAL)', 'e.g. Enclave')}
       ${field('status', 'STATUS (OPTIONAL)', 'e.g. Active, Missing, Classified')}
-      <label>DESCRIPTION</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}">${esc(e.description)}</textarea>
+      <label>DESCRIPTION</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}" ${isHidden('description') ? 'disabled' : ''}>${isHidden('description') ? '[CLASSIFIED]' : esc(e.description)}</textarea>${tick('description')}
+      ${hidden.length ? '<p class="muted">Classified fields can be read, changed or unmarked only on the [CLASSIFIED] page.</p>' : ''}
       <label><input type="checkbox" name="inMissions" ${e.inMissions === false ? '' : 'checked'}> MISSIONS MAY USE THIS ENTRY</label>
-      <label>PICTURE</label><input type="file" accept="image/*" data-pic>
+      <label>PICTURE</label>${tick('pic')}<input type="file" accept="image/*" data-pic ${isHidden('pic') ? 'disabled' : ''}>
       <div class="codex-top"><div class="portrait-frame"><canvas class="portrait big"></canvas></div>
         <div data-crop hidden>
           <label>ZOOM</label><input type="range" data-c="zoom" min="0.5" max="4" step="0.05" value="1">
@@ -1451,7 +1521,7 @@ function editCodexEntry(e = {}, report = null) {
           <label>UP / DOWN</label><input type="range" data-c="y" min="0" max="1" step="0.01" value="0.5">
           <label>BRIGHTNESS</label><input type="range" data-c="bright" min="-100" max="100" step="5" value="0">
           <label><input type="checkbox" data-c="invert"> INVERT (FOR DARK DRAWINGS ON WHITE)</label></div></div>
-      <button type="button" class="warn" data-nopic ${e.pic ? '' : 'hidden'}>REMOVE PICTURE</button>
+      <button type="button" class="warn" data-nopic ${e.pic && !isHidden('pic') ? '' : 'hidden'}>REMOVE PICTURE</button>
       <div><button class="primary" type="submit">✓ SAVE ENTRY</button><button type="button" data-close>CANCEL</button></div>
     </form>`, 'wide');
   const canvas = $('canvas', m);
@@ -1463,7 +1533,7 @@ function editCodexEntry(e = {}, report = null) {
       const cut = cropPortrait(img, crop);
       pic = cut.toDataURL('image/jpeg', 0.85);
       await drawPortrait(canvas, cut);
-    } else await drawEntry(canvas, { pic, category: $('[name=category]', m).value });
+    } else await drawEntry(canvas, { pic: isHidden('pic') ? null : pic, category: $('[name=category]', m).value });
   };
   preview();
   m.addEventListener('input', (ev) => { if (ev.target.dataset.c) preview(); });
@@ -1487,10 +1557,12 @@ function editCodexEntry(e = {}, report = null) {
   });
   m.addEventListener('submit', async (ev) => {
     ev.preventDefault(); ev.stopPropagation();
-    if (!dev()) return;
+    if (!dev() && !(unsealed && classifiedOpen)) return;
     const fd = Object.fromEntries(new FormData(ev.target));
     await guard(async () => {
-      const saved = await saveEntry({ ...fd, inMissions: fd.inMissions === 'on', id: e.id, pic, source: e.source, pending: false });
+      const kept = Object.fromEntries(hidden.filter((k) => k !== 'pic').map((k) => [k, e[k]])); // not shown, so not changed
+      const classified = Object.keys(CLASSIFIABLE).filter((k) => isHidden(k) || fd[`seal-${k}`] === 'on');
+      const saved = await saveEntry({ ...fd, ...kept, classified, inMissions: fd.inMissions === 'on', id: e.id, pic, source: e.source, pending: false });
       if (report) await removeEntry(report.id);
       closeModal();
       toast(`CODEX ENTRY SAVED: ${saved.name}`);
@@ -1582,8 +1654,9 @@ function dataLocationsPanel() {
       <tr><td>Live records: contractors, missions, assignments, rewards, activity log</td><td>Browser database <b>ect-live</b> (IndexedDB)</td></tr>
       <tr><td>Training records</td><td>Browser database <b>ect-training</b> (IndexedDB)</td></tr>
       <tr><td>Codex entries and their pictures (also inside backups)</td><td>Browser database <b>ect-codex</b> (IndexedDB)</td></tr>
+      <tr><td>[CLASSIFIED] records (also inside backups, readable there)</td><td>Browser key-value store (localStorage), keys starting <b>ect:annex</b></td></tr>
       <tr><td>Field map image (not in backups)</td><td>Browser database <b>ect-map</b> (IndexedDB)</td></tr>
-      <tr><td>Map waypoints, display, sounds, layout, saved defaults, open panels, developer-code fingerprint, last diagnostics, battery log</td><td>Browser key-value store (localStorage), keys starting <b>ect:</b></td></tr>
+      <tr><td>Map waypoints, display, sounds, layout, saved defaults, open panels, developer-code and [CLASSIFIED]-code fingerprints, last diagnostics, battery log</td><td>Browser key-value store (localStorage), keys starting <b>ect:</b></td></tr>
       <tr><td>Offline copy of the app itself (no player data)</td><td>Browser cache <b>ect-v${esc(APP_VERSION)}</b></td></tr>
       <tr><td>Backups, diagnostics reports, event summaries</td><td>Ordinary files: <b>.json</b> (backups) and <b>.txt</b></td></tr>
     </table></div>
@@ -1699,7 +1772,7 @@ async function settings(view, s) {
       <input type="file" accept=".json,application/json" data-input="restore">
       <div id="restore-preview"></div>`)}
     ${fold('set-newevent', false, `START NEW EVENT${q('newevent')}`, `
-      <p>Saves a backup first, then clears contractors, assignments, rewards, finished bounties and the War Plan. Keeps the mission board, the Codex and all settings.
+      <p>Saves a backup first, then clears contractors, assignments, rewards, finished bounties, the War Plan and [CLASSIFIED] records. Keeps the mission board, the Codex and all settings.
         Look at the <a href="#/summary">EVENT SUMMARY</a> first. It's cleared too.</p>
       <button class="warn" data-action="new-event">START NEW EVENT…</button>
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}`, 'warn')}
@@ -2089,6 +2162,7 @@ let pendingRestore = null;
 
 async function downloadBackup(label = 'BACKUP') {
   const payload = await store.exportData();
+  payload.annex = await annex.load(store.env);
   payload.codex = await exportCodex(); // shared by LIVE and TRAINING, so it is added here
   const s = await store.settings();
   const stamp = payload.exportedAt.replace(/[:]/g, '').replace(/\..+/, '').replace('T', '_');
@@ -2324,11 +2398,12 @@ async function onClick(ev) {
           await downloadBackup('BEFORE-RESTORE');
           await store.restore(pendingRestore);
           await store.repairMissions();
+          if (pendingRestore.annex) await annex.save(store.env, pendingRestore.annex);
           if (pendingRestore.codex) await importCodex(pendingRestore.codex); // adds entries, removes none
           pendingRestore = null; toast('RESTORE COMPLETE.'); location.hash = '#/home'; return render();
         }
         case 'new-event': {
-          const name = await ask('START NEW EVENT', 'Name for the new event (e.g. REV 2027). Contractors, assignments, rewards, finished bounties and the War Plan are cleared after a backup is saved.', { value: s.eventName });
+          const name = await ask('START NEW EVENT', 'Name for the new event (e.g. REV 2027). Contractors, assignments, rewards, finished bounties, the War Plan and [CLASSIFIED] records are cleared after a backup is saved.', { value: s.eventName });
           if (!name?.trim()) return undefined;
           await downloadBackup('END-OF-EVENT');
           await store.startNewEvent(name.trim());
@@ -2340,7 +2415,9 @@ async function onClick(ev) {
           if (!(await confirmBox('ERASE TRAINING DATA?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>All training data and training settings are erased. Live records are not affected.</p>', 'ERASE TRAINING DATA'))) return undefined;
           await store.wipeAll(); annex.clear('training'); toast('TRAINING DATA ERASED.'); return render();
         }
-        default: return annexOpen() && action.startsWith('annex-') ? annexAction(action, id, s) : undefined;
+        default:
+          if (action.startsWith('classified-')) return classifiedAction(action);
+          return annexOpen() && action.startsWith('annex-') ? annexAction(action, id, s) : undefined;
       }
     });
   } finally {

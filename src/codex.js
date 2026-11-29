@@ -6,6 +6,15 @@ export const CODEX_CATEGORIES = [
   'ENCLAVE PERSONNEL', 'WASTELANDERS', 'FACTIONS', 'LOCATIONS', 'ITEMS & TECHNOLOGY', 'CREATURES & CONTAGIONS', 'HISTORY & LORE',
 ];
 export const CODEX_LIMITS = { name: 60, title: 80, affiliation: 80, status: 40, description: 4000, source: 120 };
+// Fields that can be marked [CLASSIFIED]: shown only on the [CLASSIFIED] page.
+export const CLASSIFIABLE = { title: 'ROLE', affiliation: 'AFFILIATION', status: 'STATUS', description: 'DESCRIPTION', pic: 'PICTURE' };
+export const CLASSIFIED = '[CLASSIFIED]';
+/** A copy that is safe to show: the real text of marked fields is not in it. */
+export function publicEntry(e) {
+  const out = { ...e };
+  for (const k of e?.classified ?? []) out[k] = k === 'pic' ? null : CLASSIFIED;
+  return out;
+}
 const PIC_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_PIC_CHARS = 400000;
 
@@ -43,6 +52,7 @@ export function cleanEntry(raw) {
     pic: typeof raw?.pic === 'string' && raw.pic.length <= MAX_PIC_CHARS && PIC_PATTERN.test(raw.pic) ? raw.pic : null,
     pending: raw?.pending === true, // filed by an intel mission, not accepted yet
     source: text('source'),
+    classified: Object.keys(CLASSIFIABLE).filter((k) => Array.isArray(raw?.classified) && raw.classified.includes(k)),
     inMissions: raw?.inMissions !== false, // may the mission generator use this entry?
     forId: /^[\w-]{1,60}$/.test(raw?.forId ?? '') ? raw.forId : null, // inbox report about an existing entry
     updatedAt: Number.isNaN(Date.parse(raw?.updatedAt)) ? new Date().toISOString() : new Date(raw.updatedAt).toISOString(),

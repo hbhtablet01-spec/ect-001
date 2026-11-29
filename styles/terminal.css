@@ -322,6 +322,22 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 @keyframes corrupt-static { from { transform: translate(0, 0); } to { transform: translate(120px, 90px); } }
 @keyframes corrupt-bar { from { top: -60px; } to { top: 105%; } }
 
+/* [CLASSIFIED] */
+.classified { background: var(--caution); color: var(--on-caution, #000); padding: 0 .3em; font-weight: bold; text-shadow: none; }
+nav.main svg.lock { margin-left: 8px; }
+.denied { text-align: center; padding: 26px 14px; border-color: var(--danger); animation: denied .5s steps(1) both; }
+.denied h1 { font-size: 2.2rem; letter-spacing: .15em; color: var(--danger); overflow-wrap: anywhere; }
+.denied .bars { display: grid; gap: 8px; justify-items: center; margin: 18px 0; }
+.denied .bars i { height: 1.1em; background: var(--green); opacity: .75; }
+@keyframes denied {
+  0% { transform: translateX(-14px) skewX(9deg); filter: brightness(1.8); }
+  20% { transform: translateX(18px) skewX(-12deg); filter: none; }
+  40% { transform: translate(-8px, 5px); }
+  60% { transform: translateX(6px) skewX(5deg); }
+  80% { transform: translateX(-3px); }
+  100% { transform: none; filter: none; }
+}
+
 /* ARRANGE (Developer Mode): sections shrink to a drag bar. */
 .arrange-bar { margin: 12px 16px; border-style: dashed; border-color: var(--caution); }
 .arr-handle {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
-import { cleanEntry, saveEntry, listEntries, removeEntry, exportCodex, importCodex, buildSouvenir, CODEX_CATEGORIES } from '../src/codex.js';
+import { cleanEntry, saveEntry, listEntries, removeEntry, publicEntry, exportCodex, importCodex, buildSouvenir, CODEX_CATEGORIES } from '../src/codex.js';
 
 const PIC = 'data:image/jpeg;base64,AAAA';
 const reset = () => { globalThis.indexedDB = new IDBFactory(); };
@@ -14,6 +14,23 @@ test('codex: save, list in category order, remove', async () => {
   assert.deepEqual((await listEntries()).map((e) => e.name), ['AUTUMN', 'BOYD', 'RAVEN ROCK']);
   await removeEntry(b.id);
   assert.equal((await listEntries()).length, 2);
+});
+
+test('codex: classified fields are kept in the file but not in the public copy', async () => {
+  reset();
+  const a = await saveEntry({ name: 'A', title: 'SECRET ROLE', description: 'SECRET TEXT', status: 'Active', pic: PIC, classified: ['title', 'description', 'pic', 'name', 'bogus'] });
+  assert.deepEqual(a.classified, ['title', 'description', 'pic']);
+  const p = publicEntry(a);
+  assert.doesNotMatch(JSON.stringify(p), /SECRET|base64/);
+  assert.equal(p.title, '[CLASSIFIED]');
+  assert.equal(p.status, 'Active');
+  assert.equal(a.title, 'SECRET ROLE');
+  const file = JSON.parse(JSON.stringify(await exportCodex()));
+  reset();
+  await importCodex(file);
+  assert.equal((await listEntries())[0].description, 'SECRET TEXT');
+  assert.deepEqual((await listEntries())[0].classified, a.classified);
+  assert.deepEqual(publicEntry({ name: 'OLD', title: 'x' }), { name: 'OLD', title: 'x' }); // entries from older versions
 });
 
 test('codex: editing keeps the same entry', async () => {
