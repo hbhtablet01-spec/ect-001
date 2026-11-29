@@ -317,16 +317,16 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 #crt .corrupt b { position: absolute; left: 0; right: 0; height: calc(4px + var(--distort) * 46px); opacity: calc(var(--distort) * .5); background: linear-gradient(to bottom, transparent, var(--glow) 45%, rgba(0,0,0,.6) 55%, transparent); animation: corrupt-bar 7s linear infinite; }
 #crt .corrupt b:nth-of-type(2) { animation-duration: 11s; animation-delay: -4s; }
 #crt .corrupt b:nth-of-type(3) { animation-duration: 17s; animation-delay: -9s; animation-direction: reverse; }
-#crt .corrupt.paging { background: repeating-linear-gradient(to bottom, transparent 0 9px, rgba(0,0,0,.5) 9px 12px, transparent 12px 23px); }
-#crt .corrupt.paging i { opacity: calc(.06 + var(--distort) * .4); }
+#crt .corrupt.paging { background: repeating-linear-gradient(to bottom, transparent 0 9px, rgba(0,0,0,calc(.12 + var(--distort) * .18)) 9px 12px, transparent 12px 23px); }
+#crt .corrupt.paging i { opacity: calc(.03 + var(--distort) * .22); }
 @keyframes corrupt-static { from { transform: translate(0, 0); } to { transform: translate(120px, 90px); } }
 @keyframes corrupt-bar { from { top: -60px; } to { top: 105%; } }
 
 /* [CLASSIFIED] */
 .classified { background: var(--caution); color: var(--on-caution, #000); padding: 0 .3em; font-weight: bold; text-shadow: none; }
 nav.main svg.lock { margin-left: 8px; }
-.denied { text-align: center; padding: 26px 14px; border-color: var(--danger); animation: denied .5s steps(1) both; }
-.denied h1 { font-size: 2.2rem; letter-spacing: .15em; color: var(--danger); overflow-wrap: anywhere; }
+.denied { text-align: center; padding: 26px 14px; border-color: var(--caution); animation: denied .5s steps(1) both; }
+.denied h1 { font-size: 2.2rem; letter-spacing: .15em; color: var(--caution); overflow-wrap: anywhere; }
 .denied .bars { display: grid; gap: 8px; justify-items: center; margin: 18px 0; }
 .denied .bars i { height: 1.1em; background: var(--green); opacity: .75; }
 @keyframes denied {

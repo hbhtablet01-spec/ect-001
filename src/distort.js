@@ -43,7 +43,7 @@ const rnd = (n) => Math.floor(Math.random() * n);
 function burst(paging = false) {
   const app = document.getElementById('app');
   restore();
-  const power = level / 100;
+  const power = (level / 100) * (paging ? 0.4 : 1); // a page change is a lighter touch than a random burst
   let last = 90 + 320 * power;
   // Never while someone is typing or a pop-up is open.
   const busy = document.hidden || document.getElementById('modal') || document.activeElement?.matches?.('#app input:not([type=range]), #app textarea, #app select');
@@ -61,12 +61,12 @@ function burst(paging = false) {
       const el = parts[rnd(parts.length)];
       set(el, 'transform', `translateX(${(Math.random() - 0.5) * 60 * power}px) skewX(${(Math.random() - 0.5) * 16 * power}deg)`);
     }
-    if (level >= 35) {
+    if (level >= 35 && !paging) {
       document.querySelector('#warp feDisplacementMap').setAttribute('scale', String(4 + 52 * power ** 1.4));
       document.querySelector('#warp feTurbulence').setAttribute('seed', String(rnd(90)));
       set(app, 'filter', 'url(#warp)');
     }
-    if (level >= 20) {
+    if (power >= 0.2) {
       const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT, {
         acceptNode: (n) => (n.nodeValue.trim().length > 2 && !n.parentElement.closest('textarea, select, option, script, style') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
       });
@@ -81,8 +81,8 @@ function burst(paging = false) {
       }
     }
     if (paging) { // changing pages always shows something, however low the setting
-      last = 120 + 330 * power;
-      set(app, 'transform', `translateY(${Math.round(4 + 26 * power)}px) skewX(${((Math.random() - 0.5) * 10 * power).toFixed(2)}deg)`);
+      last = 100 + 250 * power;
+      set(app, 'transform', `translateY(${Math.round(2 + 12 * power)}px) skewX(${((Math.random() - 0.5) * 4 * power).toFixed(2)}deg)`);
       const layer = document.querySelector('#crt .corrupt');
       if (layer) { layer.classList.add('paging'); undo.push(() => layer.classList.remove('paging')); }
     }

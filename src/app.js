@@ -1154,7 +1154,7 @@ async function classifiedScreen(view, s) {
   const rec = classifiedCode();
   view.innerHTML = `<div class="panel denied"><h1>[CLASSIFIED]</h1>
       <div class="bars" aria-hidden="true">${[62, 80, 45, 71].map((n) => `<i style="width:${n}%"></i>`).join('')}</div>
-      <p class="danger"><b>${DENIALS[denial]}</b></p>
+      <p class="caution"><b>${DENIALS[denial]}</b></p>
       ${rec || !dev() ? '<button data-action="classified-enter">ENTER CODE</button>' : '<button class="primary" data-action="classified-set">SET THE [CLASSIFIED] CODE</button>'}
       ${rec && dev() ? '<div><button class="warn" data-action="classified-reset">CODE LOST? ERASE AND START OVER…</button></div>' : ''}</div>`;
   play('deny');

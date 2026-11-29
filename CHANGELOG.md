@@ -4,6 +4,14 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-16 (2026-11-29)
+
+**Changed**
+- The distortion when the page changes is much lighter and shorter. Random bursts are unchanged.
+- The locked [CLASSIFIED] window follows the contrast color.
+
+---
+
 ## 1.0.0-dev-15 (2026-11-29)
 
 **New**
