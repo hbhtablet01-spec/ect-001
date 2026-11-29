@@ -27,7 +27,7 @@ features for files opened that way, so always use the start script.
 | MAP | Ballahack field map in the terminal's colors, stored for offline use |
 | CODEX | Lore entries with terminal-style portraits; edited in Developer Mode only |
 | WAR PLAN | Developer Mode: this year's goals, rivals and targets, which steer the mission generator |
-| SETTINGS | Access mode (Base/Developer), training mode, data safety (backup), display, sounds; in Developer: economy, ranks, limits, restore, new event, diagnostics |
+| SETTINGS | Access mode (Base/[CLASSIFIED]/Developer), training mode, data safety (backup), display, sounds; in Developer: economy, ranks, limits, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 
 Every section heading has a **?** button that pops up a one-line explanation.
@@ -49,8 +49,9 @@ Under SETTINGS → SOUNDS:
 - **Startup:** the app opens on a "PLEASE STAND BY" test card, then types out the startup text. Tap to skip.
 - **Event summary:** COMMAND → EVENT SUMMARY shows registrations, completions, success rate, average time, rewards and the most active contractors. It can be copied or saved as a text file.
 
-### Access modes: Base and Developer
+### Access modes: Base, [CLASSIFIED] and Developer
 - **Base:** everything needed to run the bureau, including generator filters, hand-written missions, withdraw, mark inactive, cancel, and deleting a contractor made by mistake. No code.
+- **[CLASSIFIED]:** shows classified Codex fields and the [CLASSIFIED] page. Needs its own code (set once in Developer Mode, no recovery key). No Developer controls. A plain **Director Access Enabled** line shows at the top: tap it to return to Base. Closing the app also returns to Base.
 - **Developer:** adds limit overrides, reward corrections, economy/ranks/limits and scored-reward setup, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **developer code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
 
 ### Missions: tangible deliverables only

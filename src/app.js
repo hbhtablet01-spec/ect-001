@@ -41,8 +41,11 @@ const prefs = {
 };
 // Access modes. BASE needs no code. DEVELOPER needs the developer code.
 // (Older versions stored 'simple', 'basic' or 'complex': all of those are BASE now.)
-const TIERS = { base: 'BASE', developer: 'DEVELOPER' };
-const tier = () => (prefs.get('layout', 'base') === 'developer' ? 'developer' : 'base');
+// [CLASSIFIED] (director) only reveals what is hidden elsewhere. It is never saved,
+// so closing the app always returns to BASE.
+const TIERS = { base: 'BASE', director: '[CLASSIFIED]', developer: 'DEVELOPER' };
+let director = false;
+const tier = () => (director ? 'director' : prefs.get('layout', 'base') === 'developer' ? 'developer' : 'base');
 const dev = () => tier() === 'developer';
 // Solid padlock drawn in the current text color, so it follows the display palette.
 const LOCK_ICON = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path fill="currentColor" d="M3 8V5.5a5 5 0 0 1 10 0V8h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h1Zm2.5 0h5V5.5a2.5 2.5 0 0 0-5 0V8Z"/></svg>';
@@ -362,7 +365,7 @@ const INFO = {
   arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND to keep it as the default.'],
   inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
   wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters, and one whenever the page changes. They always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
-  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed only in Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out. Fields ticked [CLASSIFIED] are hidden from everyone, Developer Mode included; their real text is shown only on the [CLASSIFIED] page.'],
+  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed only in Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out. Fields ticked [CLASSIFIED] are hidden from everyone, Developer Mode included; their real text is shown only in [CLASSIFIED] mode, and changed only on the [CLASSIFIED] page.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
   review: ['COMPLETION REVIEW', 'Players currently out on missions. When a deliverable comes in, check it against the list. If someone other than the assigned contractor brought it (for example, they took it from them), pick them under COMPLETED BY: they get paid instead. APPROVE pays, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
   ledger: ['REWARD LEDGER', 'Tracks every reward earned, owed and handed over.'],
@@ -370,7 +373,7 @@ const INFO = {
   owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
-  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. DEVELOPER can change setup or erase records and needs the developer code.',
+  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. [CLASSIFIED] shows what is hidden in the other modes and needs its own code. DEVELOPER can change setup or erase records and needs the developer code. One mode at a time.',
     `<h3>BASE MODE</h3><ul>
       <li>Register contractors, view service records, write officer notes</li>
       <li>Generate missions (any type) and start chain missions</li>
@@ -383,6 +386,10 @@ const INFO = {
       <li>CANCEL an assignment</li>
       <li>Open bounties and ranked missions; read the Codex</li>
       <li>Field map, Training Simulation, display, sounds, reset to default, SAVE BACKUP, event summary, help</li></ul>
+    <h3>[CLASSIFIED] ADDS ([CLASSIFIED] CODE)</h3><ul>
+      <li>Opens the [CLASSIFIED] page</li>
+      <li>Shows Codex fields marked [CLASSIFIED]</li>
+      <li>No Developer controls. Returns to BASE when the app is closed, or by tapping Director Access Enabled</li></ul>
     <h3>DEVELOPER ADDS (DEVELOPER CODE)</h3><ul>
       <li>Override rank, active-mission and budget limits</li>
       <li>Add, edit and remove Codex entries; accept intel reports; save souvenir files</li>
@@ -571,9 +578,18 @@ async function setDirectorCode() {
 
 // BASE: no code needed.
 function toBase() {
+  director = false;
+  closeModal();
   prefs.set('layout', 'base');
   toast('BASE MODE ACTIVE.');
   render();
+}
+// [CLASSIFIED]: reveals hidden information. One mode at a time.
+async function toDirector(msg) {
+  prefs.set('layout', 'base');
+  director = true;
+  toast(msg);
+  await render();
 }
 // DEVELOPER: needs the developer code (set one first if there is none yet).
 async function toDeveloper() {
@@ -586,6 +602,7 @@ async function toDeveloper() {
     if (code == null) return;
     if (await sha(code, rec.salt) !== rec.hash) { toast('ACCESS DENIED. INCORRECT CODE.', true); return; }
   }
+  director = false;
   prefs.set('layout', 'developer');
   toast('DEVELOPER MODE ACTIVE. ALL CONTROLS UNLOCKED.');
   render();
@@ -599,6 +616,7 @@ async function recoverCode() {
   const formatted = `${norm.slice(0, 4)}-${norm.slice(4, 8)}-${norm.slice(8)}`;
   if (await sha(formatted, rec.rsalt) !== rec.rhash) { toast('RECOVERY KEY NOT RECOGNIZED.', true); return undefined; }
   prefs.del('dcode');
+  director = false;
   prefs.set('layout', 'developer');
   toast('UNLOCKED. DEVELOPER CODE CLEARED: SET A NEW ONE NOW (SETTINGS → ACCESS MODE).');
   return render();
@@ -608,7 +626,6 @@ async function recoverCode() {
 async function render() {
   stopArranging();
   const { name, arg } = route();
-  if (classifiedOpen && name !== 'classified') { classifiedOpen = false; closeModal(); } // leaving the page locks it
   const s = await store.settings();
   const training = store.env === 'training';
   const banners = [
@@ -616,6 +633,7 @@ async function render() {
     training ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : '',
   ].join('');
   $('#app').innerHTML = `
+    ${director ? '<button class="director-bar" data-action="to-base" title="Return to Base Mode">Director Access Enabled</button>' : ''}
     ${banners ? `<div class="banners">${banners}</div>` : ''}
     <header class="top">
       <div class="brand">ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}</div>
@@ -626,7 +644,7 @@ async function render() {
         <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
       </div>
     </header>
-    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}${id === 'classified' && !classifiedOpen ? LOCK_ICON : ''}</a>`).join('')}</nav>
+    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}${id === 'classified' && !director ? LOCK_ICON : ''}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
   const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary, classified: classifiedScreen };
@@ -744,7 +762,7 @@ const refsHtml = (m) => (m.refs?.length ? `<div class="refs no-immerse">${m.refs
 async function drawRefs(root = document) {
   const found = [...root.querySelectorAll('canvas[data-ref]')];
   if (!found.length) return;
-  const entries = Object.fromEntries((await listEntries()).map((e) => [e.id, publicEntry(e)]));
+  const entries = Object.fromEntries((await listEntries()).map((e) => [e.id, codexView(e)]));
   await Promise.all(found.map(async (c) => {
     const e = entries[c.dataset.ref];
     if (!e) return; // removed from the Codex: show nothing
@@ -1130,11 +1148,10 @@ async function showExample() {
 }
 
 // ---------------- private annex ----------------
-// The [CLASSIFIED] tab. Everyone can see that it exists; only its own code opens
-// it, and going to any other page locks it again. Published orders are ordinary
+// The [CLASSIFIED] tab. Everyone can see that it exists; it opens only in
+// [CLASSIFIED] mode, which has its own code. Published orders are ordinary
 // missions; their real purpose is kept only in the records shown here.
-let classifiedOpen = false;
-const annexOpen = () => classifiedOpen;
+const annexOpen = () => director;
 const classifiedCode = () => { try { return JSON.parse(prefs.get('ccode', 'null')); } catch { return null; } };
 const DENIALS = [
   'CLEARANCE INSUFFICIENT. THIS INCIDENT HAS BEEN NOTED.',
@@ -1149,7 +1166,7 @@ const DENIALS = [
 ];
 let denial = -1;
 async function classifiedScreen(view, s) {
-  if (classifiedOpen) return annexScreen(view, s);
+  if (director) return annexScreen(view, s);
   denial = (denial + 1 + Math.floor(Math.random() * (DENIALS.length - 1))) % DENIALS.length; // never the same twice in a row
   const rec = classifiedCode();
   view.innerHTML = `<div class="panel denied"><h1>[CLASSIFIED]</h1>
@@ -1168,19 +1185,18 @@ async function setClassifiedCode() {
   if (await ask('CONFIRM [CLASSIFIED] CODE', 'Enter the same code again.', { secret: true }) !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return; }
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   prefs.set('ccode', JSON.stringify({ salt, hash: await sha(code, salt) }));
-  classifiedOpen = route().name === 'classified';
-  toast('[CLASSIFIED] CODE SAVED.');
-  await render();
+  if (director) toast('[CLASSIFIED] CODE CHANGED.');
+  else await toDirector('[CLASSIFIED] CODE SAVED.');
 }
 async function classifiedAction(action) {
   if (action === 'classified-enter') {
     const code = await ask('[CLASSIFIED]', 'ENTER CLEARANCE CODE.', { secret: true });
     if (code == null) return;
     const rec = classifiedCode();
-    if (rec && await sha(code, rec.salt) === rec.hash && route().name === 'classified') { classifiedOpen = true; toast('CLEARANCE ACCEPTED. WELCOME, DIRECTOR.'); } else toast('ACCESS DENIED.', true);
-    await render();
+    if (rec && await sha(code, rec.salt) === rec.hash) await toDirector('CLEARANCE ACCEPTED. WELCOME, DIRECTOR.');
+    else { toast('ACCESS DENIED.', true); await render(); }
   } else if (action === 'classified-set') {
-    if (classifiedOpen || (dev() && !classifiedCode())) await setClassifiedCode();
+    if (director || (dev() && !classifiedCode())) await setClassifiedCode();
   } else if (action === 'classified-reset' && dev()) {
     if (!(await confirmBox('ERASE [CLASSIFIED] RECORDS?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The code and every record on this page are erased, for LIVE and TRAINING. Missions and the Codex are not changed: fields marked [CLASSIFIED] stay marked. A backup can bring the records back.</p>', 'ERASE'))) return;
     annex.clear('live'); annex.clear('training'); prefs.del('ccode');
@@ -1219,7 +1235,7 @@ async function annexScreen(view, s) {
   const live = ms.filter((m) => (m.status === 'available' || as.some((a) => a.missionId === m.id && a.status === 'assigned')) && !data.orders.some((o) => o.missionId === m.id));
   view.innerHTML = `
     <h1>&gt; [CLASSIFIED]: DIRECTOR'S AGENDA</h1>
-    <p class="caution">CENTER FOR DISEASE CONTROL // EYES ONLY. What is here is shown nowhere else. Going to any other page locks it.</p>
+    <p class="caution">CENTER FOR DISEASE CONTROL // EYES ONLY. Shown only in [CLASSIFIED] mode.</p>
     <div class="panel"><h2>ITEM QUOTAS</h2>
       ${data.items.map((i) => {
         const st = itemStatus(i, data, ms, as);
@@ -1411,7 +1427,7 @@ async function fileIntel(assignment) {
 let codexFilter = '';
 let codexSearch = '';
 async function codex(view) {
-  const all = (await listEntries()).map(publicEntry);
+  const all = (await listEntries()).map(codexView);
   const needle = codexSearch.toUpperCase();
   const shown = all.filter((e) => (!codexFilter || e.category === codexFilter)
     && (!needle || [e.name, e.title, e.affiliation, e.description].join(' ').toUpperCase().includes(needle)));
@@ -1442,6 +1458,9 @@ async function codex(view) {
   await Promise.all(shown.map((e) => drawEntry($(`[data-portrait="${CSS.escape(e.id)}"]`, view), e)));
 }
 
+// A Codex entry as the current access mode may see it.
+const codexView = (e) => (director ? e : publicEntry(e));
+
 // Escapes text and draws the word [CLASSIFIED] as a solid block.
 const sealed = (t) => esc(t).replaceAll('[CLASSIFIED]', '<span class="classified">[CLASSIFIED]</span>');
 
@@ -1453,7 +1472,7 @@ async function drawEntry(canvas, e) {
 async function openCodexEntry(id) {
   const full = await getEntry(id);
   if (!full) { toast('ENTRY NOT FOUND.', true); return; }
-  const e = publicEntry(full); // hidden fields never reach the screen or a souvenir
+  const e = codexView(full); // hidden fields never reach the screen or a souvenir (those need Developer Mode)
   const m = openModal(`<div class="codex-entry no-immerse">
       <p class="muted">ENCLAVE ARCHIVE // ${esc(e.category)}</p>
       <div class="codex-top">
@@ -1498,7 +1517,7 @@ async function openCodexEntry(id) {
 // Add or edit an entry (Developer Mode only).
 // unsealed: opened from the [CLASSIFIED] page, so hidden fields are shown and can be unmarked.
 function editCodexEntry(e = {}, report = null, unsealed = false) {
-  if (!dev() && !(unsealed && classifiedOpen)) return;
+  if (!dev() && !(unsealed && director)) return;
   const hidden = unsealed ? [] : (e.classified ?? []);
   const isHidden = (k) => hidden.includes(k);
   const tick = (k) => `<label><input type="checkbox" name="seal-${k}" ${e.classified?.includes(k) ? 'checked' : ''} ${isHidden(k) ? 'disabled' : ''}> [CLASSIFIED]</label>`;
@@ -1511,7 +1530,7 @@ function editCodexEntry(e = {}, report = null, unsealed = false) {
       ${field('affiliation', 'AFFILIATION (OPTIONAL)', 'e.g. Enclave')}
       ${field('status', 'STATUS (OPTIONAL)', 'e.g. Active, Missing, Classified')}
       <label>DESCRIPTION</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}" ${isHidden('description') ? 'disabled' : ''}>${isHidden('description') ? '[CLASSIFIED]' : esc(e.description)}</textarea>${tick('description')}
-      ${hidden.length ? '<p class="muted">Classified fields can be read, changed or unmarked only on the [CLASSIFIED] page.</p>' : ''}
+      ${hidden.length ? '<p class="muted">Classified fields can be read only in [CLASSIFIED] mode, and changed or unmarked only on the [CLASSIFIED] page.</p>' : ''}
       <label><input type="checkbox" name="inMissions" ${e.inMissions === false ? '' : 'checked'}> MISSIONS MAY USE THIS ENTRY</label>
       <label>PICTURE</label>${tick('pic')}<input type="file" accept="image/*" data-pic ${isHidden('pic') ? 'disabled' : ''}>
       <div class="codex-top"><div class="portrait-frame"><canvas class="portrait big"></canvas></div>
@@ -1557,7 +1576,7 @@ function editCodexEntry(e = {}, report = null, unsealed = false) {
   });
   m.addEventListener('submit', async (ev) => {
     ev.preventDefault(); ev.stopPropagation();
-    if (!dev() && !(unsealed && classifiedOpen)) return;
+    if (!dev() && !(unsealed && director)) return;
     const fd = Object.fromEntries(new FormData(ev.target));
     await guard(async () => {
       const kept = Object.fromEntries(hidden.filter((k) => k !== 'pic').map((k) => [k, e[k]])); // not shown, so not changed
@@ -1717,9 +1736,9 @@ async function settings(view, s) {
   const environmentPanel = fold('set-environment', false, `ENVIRONMENT: ${training ? 'SIMULATION' : 'LIVE'}${q('environment')}`, `
       <p>NOW IN: <b>${training ? 'TRAINING SIMULATION' : 'LIVE EVENT'}</b>. The two have completely separate records.</p>
       <button class="${training ? 'primary' : 'warn'}" data-action="env" data-env="${training ? 'live' : 'training'}">${training ? 'RETURN TO LIVE' : 'ENTER TRAINING SIMULATION'}</button>`, training ? 'warn' : '');
-  const tierBtn = (id) => `<button data-action="${id === 'developer' ? 'to-developer' : 'to-base'}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id === 'developer' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
+  const tierBtn = (id) => `<button data-action="${{ base: 'to-base', director: 'to-director', developer: 'to-developer' }[id]}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id !== 'base' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
   const layoutPanel = fold('set-access', true, `ACCESS MODE: ${TIERS[t]}${q('layout')}`, `
-      <p class="muted">BASE = everyday running, no code. DEVELOPER = setup, record corrections and erasing (developer code).</p>
+      <p class="muted">BASE = everyday running, no code. [CLASSIFIED] = reveals what is hidden (its own code). DEVELOPER = setup, record corrections and erasing (developer code).</p>
       <div>${Object.keys(TIERS).map(tierBtn).join('')}</div>
       ${t === 'developer'
         ? `<button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER CODE' : 'SET DEVELOPER CODE'}</button>`
@@ -1906,7 +1925,7 @@ async function help(view) {
         <li><b>Chain mission</b> — a story in parts; finishing one part unlocks the next for that player.</li>
         <li><b>Owed</b> — earned but not yet physically handed over.</li>
         <li><b>Recorded only</b> — a reward like Merit that is tracked, not handed over.</li>
-        <li><b>Access mode</b> — BASE is the everyday mode, no code. DEVELOPER can change setup or erase records and needs the developer code.</li>
+        <li><b>Access mode</b> — BASE is the everyday mode, no code. [CLASSIFIED] reveals hidden information and needs its own code. DEVELOPER can change setup or erase records and needs the developer code.</li>
       </ul>`)}`;
 }
 
@@ -2262,6 +2281,9 @@ async function onClick(ev) {
         case 'curve': prefs.set('curve', look().curve === 'on' ? 'off' : 'on'); applyLook(); return render();
         case 'bootpref': prefs.set('boot', prefs.get('boot', 'on') === 'on' ? 'off' : 'on'); return render();
         case 'to-base': return toBase();
+        case 'to-director':
+          if (director) return undefined;
+          return classifiedAction(dev() && !classifiedCode() ? 'classified-set' : 'classified-enter');
         case 'to-developer': return toDeveloper();
         case 'recover-code': return recoverCode();
         case 'set-code': if (await setDirectorCode()) toast('DEVELOPER CODE SAVED.'); return render();

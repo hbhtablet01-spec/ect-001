@@ -4,6 +4,16 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-17 (2026-11-29)
+
+**New**
+- **[CLASSIFIED] access mode**, beside Base and Developer, opened with the [CLASSIFIED] code. Shows classified Codex fields and pictures, and opens the [CLASSIFIED] page. No Developer controls. A plain "Director Access Enabled" line shows at the top; tap it to return to Base. Closing the app also returns to Base.
+
+**Changed**
+- The [CLASSIFIED] page no longer locks when you go to another page: it stays open while the mode is on.
+
+---
+
 ## 1.0.0-dev-16 (2026-11-29)
 
 **Changed**
