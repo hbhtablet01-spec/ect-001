@@ -54,23 +54,48 @@ export function cleanPlan(raw = {}) {
 export const planText = (plan, key, kind) => (kind === 'goal' ? plan[key].map((g) => `${g.name}, ${g.need}`).join('\n')
   : kind === 'list' ? plan[key].join('\n') : plan[key]);
 
-/** Turns a plan into word lists for the generator. */
-export function planOptions(rawPlan, defaults) {
+/**
+ * Turns the plan and the Codex into word lists for the generator.
+ * Order of preference: War Plan, then Codex, then the built-in subjects.
+ * Codex: Wastelanders become intel targets and contacts; Factions, Locations,
+ * Items, Creatures and Lore become intel subjects; Enclave Personnel sign the
+ * orders ("Requested by"). Entries can opt out (inMissions: false).
+ */
+export function planOptions(rawPlan, defaults, codex = []) {
   const plan = cleanPlan(rawPlan);
-  const mix = (mine, builtIn) => [...mine, ...builtIn.filter((x) => !mine.some((m) => m.toLowerCase() === x.toLowerCase()))];
+  const usable = codex.filter((e) => e.inMissions !== false && !e.pending);
+  const named = (...cats) => usable.filter((e) => cats.includes(e.category)).map((e) => tidy(e.name));
+  const mix = (...lists) => {
+    const seen = new Set();
+    return lists.flat().filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase()));
+  };
+  const own = new Set(named('ENCLAVE PERSONNEL').map((x) => x.toLowerCase()));
+  const ally = new Set(plan.allies.map((x) => x.toLowerCase()));
+  const fromCodex = {
+    person: named('WASTELANDERS'), place: named('LOCATIONS'), thing: named('ITEMS & TECHNOLOGY'),
+    concept: named('HISTORY & LORE', 'CREATURES & CONTAGIONS'),
+    faction: named('FACTIONS').filter((x) => !ally.has(x.toLowerCase()) && !/\benclave\b/i.test(x)),
+  };
   const pools = {
     victoryItem: plan.victory.map((g) => g.name),
     supply: plan.supplies.map((g) => g.name),
     rival: plan.rivals,
+    faction: mix(plan.rivals, fromCodex.faction),
     alliesNote: [plan.allies.length ? ` Do not take from: ${plan.allies.join(', ')}.` : ''],
-    person: mix(plan.people, defaults.person),
-    place: mix(plan.places, defaults.place),
-    thing: mix(plan.items, defaults.thing),
-    concept: mix(plan.concepts, defaults.concept),
+    person: mix(plan.people, fromCodex.person, defaults.person).filter((x) => !own.has(x.toLowerCase())),
+    place: mix(plan.places, fromCodex.place, defaults.place),
+    thing: mix(plan.items, fromCodex.thing, defaults.thing),
+    concept: mix(plan.concepts, fromCodex.concept, defaults.concept),
+    // Only real, named things: used by missions that make no sense without one.
+    contact: fromCodex.person,
+    knownPlace: mix(plan.places, fromCodex.place),
+    knownItem: mix(plan.items, fromCodex.thing).filter((x) => !plan.victory.some((g) => g.name.toLowerCase() === x.toLowerCase())),
     ...(plan.itemKinds.length ? { itemType: plan.itemKinds } : {}),
   };
-  const planned = new Set([plan.people, plan.places, plan.items, plan.concepts].flat().map((x) => x.toLowerCase()));
-  return { pools, planned, focus: plan.focus };
+  const planned = new Map();
+  for (const x of Object.values(fromCodex).flat()) planned.set(x.toLowerCase(), 1);
+  for (const x of [plan.people, plan.places, plan.items, plan.concepts, plan.rivals].flat()) planned.set(x.toLowerCase(), 2);
+  return { pools, planned, focus: plan.focus, sponsors: named('ENCLAVE PERSONNEL'), codex: codex.filter((e) => !e.pending).map((e) => ({ id: e.id, name: tidy(e.name) })) };
 }
 
 /** How much of each goal has been delivered, from approved missions. */

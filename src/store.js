@@ -9,7 +9,7 @@ import { POOLS } from './content.js';
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-12';
+export const APP_VERSION = '1.0.0-dev-13';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -43,6 +43,7 @@ export class Store {
     this.env = env;
     this.idb = idb;
     this.db = null;
+    this.codex = async () => []; // set by the app: where Codex entries come from
   }
 
   async open() {
@@ -203,7 +204,7 @@ export class Store {
       ...this._access(data),
     };
     // Everything else the generator made that must survive publishing.
-    for (const k of ['needs', 'fallback', 'prep', 'score', 'tier', 'issued', 'single', 'vital', 'intel', 'goal']) {
+    for (const k of ['needs', 'fallback', 'prep', 'score', 'tier', 'issued', 'single', 'vital', 'intel', 'goal', 'sponsor', 'refs']) {
       if (data[k] != null) m[k] = structuredClone(data[k]);
     }
     this._checkAccess(m);
@@ -247,7 +248,7 @@ export class Store {
   /** Generator options from this event's War Plan, plus the cores already used. */
   async generatorOptions() {
     const s = await this.settings();
-    return { ...planOptions(s.warPlan, POOLS), used: await this.usedCores() };
+    return { ...planOptions(s.warPlan, POOLS, await this.codex().catch(() => [])), used: await this.usedCores() };
   }
 
   async setMissionAccess(id, access) {

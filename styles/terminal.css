@@ -115,7 +115,6 @@ button, .btn {
   text-shadow: inherit;
 }
 a.btn { display: inline-flex; align-items: center; text-decoration: none; vertical-align: middle; }
-input[type=checkbox] { accent-color: var(--green); }
 button:active, a.btn:active { background: var(--phosphor); color: var(--bg); }
 button.primary { background: var(--phosphor); color: var(--bg); text-shadow: none; }
 button.warn { border-color: var(--caution); color: var(--caution); }
@@ -136,7 +135,13 @@ input, select, textarea {
   background: var(--bg); color: var(--phosphor); border: 2px solid var(--dim);
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--phosphor); }
-input[type=checkbox] { width: 28px; height: 28px; min-height: 0; vertical-align: middle; }
+input[type=checkbox] {
+  appearance: none; -webkit-appearance: none; width: 28px; height: 28px; min-height: 0; padding: 0; vertical-align: middle;
+  background: var(--bg); border: 2px solid var(--green); display: inline-grid; place-content: center; cursor: pointer;
+}
+input[type=checkbox]::before { content: ""; width: 16px; height: 16px; background: var(--phosphor); transform: scale(0); }
+input[type=checkbox]:checked::before { transform: scale(1); }
+input[type=checkbox]:checked { border-color: var(--phosphor); }
 input.num { width: 90px; }
 textarea { min-height: 90px; }
 input::file-selector-button { font: inherit; font-weight: bold; background: transparent; color: var(--phosphor); border: 2px solid var(--phosphor); padding: 4px 10px; margin-right: 10px; }
@@ -297,3 +302,20 @@ canvas.portrait.big { width: 240px; height: 240px; display: block; }
 progress { width: 100%; height: 18px; appearance: none; border: 2px solid var(--green); background: var(--bg); }
 progress::-webkit-progress-bar { background: var(--bg); }
 progress::-webkit-progress-value { background: var(--phosphor); }
+
+/* Codex pictures on missions. */
+.refs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+button.ref { display: inline-flex; align-items: center; gap: 12px; padding: 8px; margin: 0; text-align: left; border-color: var(--green); }
+button.ref canvas.portrait { width: 140px; height: 140px; }
+button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
+
+/* DISTORTION (src/distort.js). --distort runs 0 to 1. */
+:root[data-distort="on"] #app { text-shadow: calc(var(--distort) * 4px) 0 rgba(255,0,70,.55), calc(var(--distort) * -4px) 0 rgba(0,190,255,.5); }
+#crt .corrupt { display: none; overflow: hidden; }
+:root[data-distort="on"] #crt .corrupt { display: block; }
+#crt .corrupt i { position: absolute; inset: -160px; opacity: calc(var(--distort) * .2); mix-blend-mode: screen; animation: corrupt-static .9s steps(6) infinite; }
+#crt .corrupt b { position: absolute; left: 0; right: 0; height: calc(4px + var(--distort) * 46px); opacity: calc(var(--distort) * .5); background: linear-gradient(to bottom, transparent, var(--glow) 45%, rgba(0,0,0,.6) 55%, transparent); animation: corrupt-bar 7s linear infinite; }
+#crt .corrupt b:nth-of-type(2) { animation-duration: 11s; animation-delay: -4s; }
+#crt .corrupt b:nth-of-type(3) { animation-duration: 17s; animation-delay: -9s; animation-direction: reverse; }
+@keyframes corrupt-static { from { transform: translate(0, 0); } to { transform: translate(120px, 90px); } }
+@keyframes corrupt-bar { from { top: -60px; } to { top: 105%; } }

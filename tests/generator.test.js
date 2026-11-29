@@ -4,7 +4,17 @@ import { generateMission, buildFromTemplate, validateMission, chainStepMission, 
 import { TEMPLATES, CATEGORIES, NEEDS, POOLS } from '../src/content.js';
 import { cleanPlan, planOptions, planProgress } from '../src/warplan.js';
 
-const PLAN = planOptions({ victory: 'Fusion Core, 3\nBunker Keycard', supplies: 'Rad-Away, 10', rivals: 'Raiders\nGunners', allies: 'Vault 9', people: 'Dr. Morrow' }, POOLS);
+const PLAN = planOptions({ victory: 'Fusion Core, 3\nBunker Keycard', supplies: 'Rad-Away, 10', rivals: 'Raiders\nGunners', allies: 'Vault 9', people: 'Dr. Morrow' }, POOLS, [
+  { id: 'c1', name: 'TRADER JOAN', category: 'WASTELANDERS' },
+  { id: 'c2', name: 'OLD MILL', category: 'LOCATIONS' },
+  { id: 'c3', name: 'PULSE COIL', category: 'ITEMS & TECHNOLOGY' },
+  { id: 'c4', name: 'GUNNERS', category: 'FACTIONS' },
+  { id: 'c5', name: 'VAULT 9', category: 'FACTIONS' },
+  { id: 'c6', name: 'COLONEL TEST', category: 'ENCLAVE PERSONNEL' },
+  { id: 'c7', name: 'HIDDEN MAN', category: 'WASTELANDERS', inMissions: false },
+  { id: 'c8', name: 'UNREVIEWED', category: 'WASTELANDERS', pending: true },
+  { id: 'c9', name: 'Fusion Core', category: 'ITEMS & TECHNOLOGY' },
+]);
 const PLAN_POOLS = { ...POOLS, ...PLAN.pools };
 
 test('every template builds a valid mission', () => {
@@ -164,7 +174,7 @@ test('war plan missions only appear once the plan names something', () => {
       assert.equal(m.goal.list, 'victory');
     }
   }
-  assert.equal(seen.size, 4);
+  assert.equal(seen.size, 5);
 });
 
 test('named intel subjects come before built-in ones', () => {
@@ -195,4 +205,40 @@ test('plan progress counts approved goal missions only', () => {
   const goal = (name, count, status) => ({ status, snapshot: { goal: { list: 'victory', name, count } } });
   const r = planProgress({ victory: 'Fusion Core, 3' }, [goal('fusion core', 2, 'approved'), goal('Fusion Core', 1, 'failed'), goal('Fusion Core', 1, 'assigned')]);
   assert.deepEqual(r, [{ list: 'victory', name: 'Fusion Core', need: 3, have: 2 }]);
+});
+
+test('codex entries feed missions, with picture references', () => {
+  const seen = { refs: new Set(), sponsor: 0 };
+  for (let s = 0; s < 1500; s++) {
+    const m = generateMission({ seed: s, ...PLAN }).mission;
+    const text = JSON.stringify(m);
+    assert.ok(!/HIDDEN MAN|UNREVIEWED/.test(text), text);
+    assert.notEqual(m.intel?.subject, 'COLONEL TEST', 'never spy on our own');
+    assert.notEqual(m.generation.slots.faction, 'VAULT 9', 'allies are not intel targets');
+    if (m.sponsor) { seen.sponsor += 1; assert.match(m.objective, /Requested by COLONEL TEST\./); assert.ok(m.refs.includes('c6')); }
+    for (const id of m.refs ?? []) seen.refs.add(id);
+    if (m.generation.slots.victoryItem === 'Fusion Core') assert.ok(m.refs.includes('c9'));
+    if (m.generation.slots.rival === 'Gunners') assert.ok(m.refs.includes('c4'));
+  }
+  assert.ok(seen.sponsor > 300 && seen.sponsor < 900);
+  for (const id of ['c1', 'c2', 'c3', 'c4', 'c6', 'c9']) assert.ok(seen.refs.has(id), id);
+  assert.ok(!seen.refs.has('c5'));
+});
+
+test('order of preference: war plan, then codex, then built-in', () => {
+  const t = TEMPLATES.filter((x) => x.id === 'intel-person');
+  const used = new Set(); const got = [];
+  for (let i = 0; i < 3; i++) { const m = generateMission({ ...PLAN, templates: t, used }).mission; used.add(coreKeyOf(m)); got.push(m); }
+  assert.deepEqual(got.slice(0, 2).map((m) => m.intel.subject), ['Dr. Morrow', 'TRADER JOAN']);
+  assert.equal(got[1].intel.codexId, 'c1');
+  assert.ok(POOLS.person.includes(got[2].intel.subject));
+});
+
+test('no codex: no sponsor, no references, no codex-only missions', () => {
+  for (let s = 0; s < 200; s++) {
+    const m = generateMission({ seed: s }).mission;
+    assert.equal(m.sponsor, undefined);
+    assert.equal(m.refs, undefined);
+    assert.ok(!['courier', 'site-drop', 'item-recovery'].includes(m.templateId));
+  }
 });

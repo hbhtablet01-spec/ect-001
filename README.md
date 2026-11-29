@@ -66,13 +66,13 @@ MAP tab: press **GET MAP** once while on Wi-Fi. It downloads Ballahack Airsoft's
 ### Codex
 Entries (people, factions, places, items, creatures, lore) open in a pop-up with a portrait redrawn in the display color. Add, edit and remove in Developer Mode only. Use character names, never real names. Entries live on the device, not in this repository; they are included in SAVE BACKUP, and **SAVE / LOAD CODEX FILE** moves them between devices.
 
-Intel missions fill the Codex **INTEL INBOX** (Developer Mode), where reports are reviewed before they join the Codex. **SAVE SOUVENIR FILE** on an entry makes a stand-alone page to send to that player.
+Intel missions fill the Codex **INTEL INBOX** (Developer Mode), where reports are reviewed before they join the Codex. **SAVE SOUVENIR GIF** on an entry makes an animated picture to send to that player (SAVE WEB PAGE makes a stand-alone page).
 
 ### War Plan and no repeats
-WAR PLAN (Developer Mode) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
+WAR PLAN (Developer Mode) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Codex entries are used too, and their pictures are shown on missions that name them. **EXAMPLE MISSIONS** previews what the answers produce. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
 
 ### Wear and tear
-SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, and the **"?" MARKERS** switch.
+SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, a **DISTORTION** slider, and the **"?" MARKERS** switch.
 
 ### Immersion Filter
 SETTINGS → DISPLAY → **IMMERSION FILTER**. Swaps real-world words on screen for in-world ones (Ballahack Airsoft → the Wasteland, players → wastelanders, tablet → terminal) and hides web addresses. Display only: records and backups are unchanged.

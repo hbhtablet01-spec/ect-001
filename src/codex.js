@@ -43,6 +43,8 @@ export function cleanEntry(raw) {
     pic: typeof raw?.pic === 'string' && raw.pic.length <= MAX_PIC_CHARS && PIC_PATTERN.test(raw.pic) ? raw.pic : null,
     pending: raw?.pending === true, // filed by an intel mission, not accepted yet
     source: text('source'),
+    inMissions: raw?.inMissions !== false, // may the mission generator use this entry?
+    forId: /^[\w-]{1,60}$/.test(raw?.forId ?? '') ? raw.forId : null, // inbox report about an existing entry
     updatedAt: Number.isNaN(Date.parse(raw?.updatedAt)) ? new Date().toISOString() : new Date(raw.updatedAt).toISOString(),
   };
   if (!e.name) throw new Error('NAME REQUIRED');
@@ -217,6 +219,7 @@ export function placeholderPortrait(category) {
 }
 
 // ---------- souvenir / review file ----------
+export const roleLine = (e) => (/^n\/a$/i.test(e.title) ? 'ROLE: N/A' : e.title);
 export const SOUVENIR_COLORS = { bg: '#050F08', phosphor: '#1AFF80' };
 const safe = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -226,7 +229,7 @@ const safe = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
  * `portrait` is a picture already drawn in SOUVENIR_COLORS.
  */
 export function buildSouvenir(entry, portrait, footer) {
-  const row = (label, v) => (v ? `<p><span>${label}:</span> ${safe(v)}</p>` : '');
+  const row = (label, v) => `<p><span>${label}:</span> ${safe(v || 'N/A')}</p>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${safe(entry.name)} - Enclave Archive</title>
@@ -252,7 +255,7 @@ footer{border-top:1px dashed #0C5A2E;margin-top:20px;padding-top:10px;font-size:
 </style></head><body><main>
 <p class="bar">ENCLAVE ARCHIVE // ${safe(entry.category)}</p>
 <div class="top"><div class="pic"><img src="${safe(portrait)}" alt="${safe(entry.name)}"></div>
-<div class="who"><h1>${safe(entry.name)}</h1>${entry.title ? `<p>${safe(entry.title)}</p>` : ''}${row('AFFILIATION', entry.affiliation)}${row('STATUS', entry.status)}</div></div>
+<div class="who"><h1>${safe(entry.name)}</h1>${entry.title ? `<p>${safe(roleLine(entry))}</p>` : ''}${row('AFFILIATION', entry.affiliation)}${row('STATUS', entry.status)}</div></div>
 <div class="text">${safe(entry.description) || 'NO FURTHER INFORMATION ON FILE.'}</div>
 <footer>${safe(footer)}</footer>
 </main></body></html>

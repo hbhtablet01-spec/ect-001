@@ -4,6 +4,24 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-13 (2026-11-28)
+
+**New**
+- **The Codex and War Plan both fill in missions.** Wastelanders become intel targets and couriers' contacts; factions, locations, items, creatures and lore become subjects; Enclave personnel sign orders ("Requested by"). War Plan names come first, then Codex, then the built-in ones. Enclave members are never intel targets and allies are never targets. MISSIONS MAY USE THIS ENTRY turns it off per entry.
+- **Codex pictures on missions:** anything a mission names that is in the Codex shows its picture on the board, the briefing and the review screen. Tap it to read the file.
+- Three mission types that use named entries: Sealed Dispatch (deliver to a contact), Field Cache, Artifact Recovery.
+- Intel on someone already in the Codex is added to their existing file.
+- **Example missions** at the bottom of the War Plan, with REFRESH: uses the answers as typed, before saving.
+- **Distortion slider** (SETTINGS → DISPLAY).
+- **Souvenir GIF** for a Codex entry, with moving scanline band. Made on the device.
+
+**Changed**
+- Tick boxes match the terminal colors.
+- Blank Codex affiliation and status show N/A.
+- The speed test adds a run with Distortion at 100.
+
+---
+
 ## 1.0.0-dev-12 (2026-11-28)
 
 **New**

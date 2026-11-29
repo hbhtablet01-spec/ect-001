@@ -1,8 +1,10 @@
 // Screens and buttons. Everything that saves data goes through store.js.
 import { Store, APP_VERSION } from './store.js';
 import { generateMission, chainStepMission, countCores, coreKeyOf, CHAINS } from './generator.js';
-import { CATEGORIES, DIFFICULTIES, NEEDS, TEMPLATES } from './content.js';
-import { cleanPlan, planText, planProgress, PLAN_FIELDS, FOCUS } from './warplan.js';
+import { CATEGORIES, DIFFICULTIES, NEEDS, TEMPLATES, POOLS } from './content.js';
+import { souvenirGif } from './souvenir.js';
+import { applyDistortion } from './distort.js';
+import { cleanPlan, planText, planOptions, planProgress, PLAN_FIELDS, FOCUS } from './warplan.js';
 import { applyWear, watchWear } from './wear.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
@@ -21,7 +23,7 @@ import {
 } from './fieldmap.js';
 import {
   CODEX_CATEGORIES, CODEX_LIMITS, listEntries, getEntry, saveEntry, removeEntry, exportCodex, importCodex,
-  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile,
+  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile, roleLine,
 } from './codex.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -83,13 +85,14 @@ function look() {
     curve: prefs.get('curve', 'on') === 'off' ? 'off' : 'on',
     damage: SCAN_LEVELS.includes(prefs.get('damage', 'off')) ? prefs.get('damage', 'off') : 'off',
     dust: SCAN_LEVELS.includes(prefs.get('dust', 'off')) ? prefs.get('dust', 'off') : 'off',
+    distortion: Math.max(0, Math.min(100, Number(prefs.get('distortion', 0)) || 0)),
     text: TEXT_SIZES.includes(Number(prefs.get('textsize', 100))) ? Number(prefs.get('textsize', 100)) : 100,
   };
 }
-const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, text ${l.text}%`; };
+const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, distortion ${l.distortion}%, text ${l.text}%`; };
 
 // ---------------- defaults (set by the director in DEVELOPER mode) ----------------
-const FACTORY_LOOK = { color: 'green', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', helpmarks: 'on' };
+const FACTORY_LOOK = { color: 'green', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', distortion: 0, helpmarks: 'on' };
 function savedDefaults() {
   try {
     const d = JSON.parse(prefs.get('defaults', 'null'));
@@ -99,11 +102,11 @@ function savedDefaults() {
 }
 function currentLookPrefs() {
   const l = look();
-  return { color: l.color, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off'), damage: l.damage, dust: l.dust, helpmarks: helpMarks() ? 'on' : 'off' };
+  return { color: l.color, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off'), damage: l.damage, dust: l.dust, distortion: l.distortion, helpmarks: helpMarks() ? 'on' : 'off' };
 }
 function describeDefaults(d) {
   const s = d.sound;
-  return `${PALETTES[d.look.color]?.label ?? d.look.color} text · ${d.look.theme === 'day' ? 'daylight' : 'night'} mode · scanlines ${String(d.look.scanlines).toUpperCase()} · curve ${String(d.look.curve).toUpperCase()} · startup text ${String(d.look.boot).toUpperCase()} · text ${d.look.textsize}% · immersion ${String(d.look.immersion).toUpperCase()} · damage ${String(d.look.damage).toUpperCase()} · dust ${String(d.look.dust).toUpperCase()} · help markers ${String(d.look.helpmarks).toUpperCase()} · sounds ${s.on ? `ON ${s.volume}%, crunch ${s.crunch}%` : 'OFF'}${s.hum ? `, hum ${s.humVolume}%` : ''}`;
+  return `${PALETTES[d.look.color]?.label ?? d.look.color} text · ${d.look.theme === 'day' ? 'daylight' : 'night'} mode · scanlines ${String(d.look.scanlines).toUpperCase()} · curve ${String(d.look.curve).toUpperCase()} · startup text ${String(d.look.boot).toUpperCase()} · text ${d.look.textsize}% · immersion ${String(d.look.immersion).toUpperCase()} · damage ${String(d.look.damage).toUpperCase()} · dust ${String(d.look.dust).toUpperCase()} · distortion ${d.look.distortion}% · help markers ${String(d.look.helpmarks).toUpperCase()} · sounds ${s.on ? `ON ${s.volume}%, crunch ${s.crunch}%` : 'OFF'}${s.hum ? `, hum ${s.humVolume}%` : ''}`;
 }
 function applyDefaults(d = savedDefaults()) {
   for (const [k, v] of Object.entries(d.look)) prefs.set(k, v);
@@ -124,6 +127,7 @@ function applyLook(override = {}) {
   root.dataset.curve = l.curve;
   root.dataset.damage = l.damage;
   applyWear(l.damage, l.dust, l.day);
+  applyDistortion(l.distortion);
   root.style.setProperty('--text-scale', l.text / 100);
   $('meta[name=theme-color]')?.setAttribute('content', pal.bg);
 }
@@ -300,6 +304,7 @@ const STANDBY_SVG = `<svg class="card" viewBox="0 0 400 300" role="img" aria-lab
 async function switchEnv(env, { quiet } = {}) {
   store?.close();
   store = await new Store(env).open();
+  store.codex = () => listEntries();
   prefs.set('env', env);
   draft = null;
   if (!quiet) toast(env === 'training' ? 'TRAINING SIMULATION ENGAGED. LIVE RECORDS UNTOUCHED.' : 'LIVE OPERATIONS RESUMED.');
@@ -345,9 +350,10 @@ const INFO = {
   board: ['RANKED MISSIONS', 'These are assigned to one contractor, who must hold the listed rank or higher. The rank limits who may TAKE the mission. If someone else steals the goods and delivers them, pick that person under COMPLETED BY on the REVIEW screen. Change WHO CAN DO IT to turn a mission into an open bounty or move its rank. Missions where the bureau hands something over, and chain parts, cannot be open bounties.'],
   warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Developer Mode only. Cleared by START NEW EVENT, after a backup."],
   objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
+  examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter).'],
   inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
-  wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. Pictures only: buttons work the same.'],
-  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed only in Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts.'],
+  wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters that always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
+  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed only in Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
   review: ['COMPLETION REVIEW', 'Players currently out on missions. When a deliverable comes in, check it against the list. If someone other than the assigned contractor brought it (for example, they took it from them), pick them under COMPLETED BY: they get paid instead. APPROVE pays, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
   ledger: ['REWARD LEDGER', 'Tracks every reward earned, owed and handed over.'],
@@ -612,6 +618,7 @@ async function render() {
   const view = $('#view');
   const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary };
   await (screens[name] || home)(view, s, arg);
+  drawRefs(view).catch(console.error);
 }
 
 // ---------------- screens ----------------
@@ -718,12 +725,28 @@ async function contractor(view, s, id) {
     </div>`;
 }
 
+// Codex pictures for whatever a mission names. Tap one to read its file.
+const refsHtml = (m) => (m.refs?.length ? `<div class="refs no-immerse">${m.refs.map((id) => `<button type="button" class="ref" data-action="codex-open" data-id="${esc(id)}" hidden><canvas class="portrait" data-ref="${esc(id)}" aria-hidden="true"></canvas><span></span></button>`).join('')}</div>` : '');
+async function drawRefs(root = document) {
+  const found = [...root.querySelectorAll('canvas[data-ref]')];
+  if (!found.length) return;
+  const entries = Object.fromEntries((await listEntries()).map((e) => [e.id, e]));
+  await Promise.all(found.map(async (c) => {
+    const e = entries[c.dataset.ref];
+    if (!e) return; // removed from the Codex: show nothing
+    c.parentElement.querySelector('span').textContent = e.name;
+    c.parentElement.hidden = false;
+    await drawEntry(c, e);
+  }));
+}
+
 function missionCard(m, economy, extra = '') {
   return `<div class="card">
     <div class="head"><b>${esc(m.title)}</b><span>${m.id ? esc(m.id) : '<span class="caution">PROPOSAL</span>'}</span></div>
     <div><span class="tag access">${esc(accessLabel(m, economy))}</span><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.difficulty.toUpperCase())}</span><span class="tag">~${m.minutes} MIN</span>
       ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? '<span class="tag">WAR PLAN</span>' : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
       ${m.reservedFor ? `<span class="tag caution">RESERVED: ${esc(m.reservedFor)}</span>` : ''}</div>
+    ${refsHtml(m)}
     ${m.prep ? `<p class="caution"><b>BUREAU PREP:</b> ${esc(m.prep)}</p>` : ''}
     <p><b>OBJECTIVE:</b> ${esc(m.objective)}</p>
     <p><b>DELIVERABLE:</b> ${esc(m.deliverable)}</p>
@@ -888,6 +911,7 @@ async function review(view, s) {
     <h1>&gt; COMPLETION REVIEW (${active.length})${q('review')}</h1>
     ${active.map((a) => `<div class="card">
       <div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(a.id)} · ${esc(name[a.contractorId] ?? a.contractorId)}</span></div>
+      ${refsHtml(a.snapshot)}
       <p><b>DELIVERABLE:</b> ${esc(a.snapshot.deliverable)}</p>
       <p><b>CHECK:</b></p><ul class="check">${a.snapshot.verification.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
       ${a.snapshot.fallback ? `<p><b>OR ACCEPT INSTEAD:</b> ${esc(a.snapshot.fallback)}</p>` : ''}
@@ -1050,7 +1074,33 @@ async function warplan(view, s) {
         <select id="plan-focus" name="focus">${Object.entries(FOCUS).map(([k, v]) => `<option value="${k}" ${k === plan.focus ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
       ${PLAN_SECTIONS.map(([key, title, fields], i) => fold(key, i === 1, title, fields.map(field).join(''))).join('')}
       <button class="primary" type="submit">✓ SAVE WAR PLAN</button>
-    </form>`;
+    </form>
+    <div class="panel"><h2>EXAMPLE MISSIONS${q('examples')}</h2>
+      <p class="muted">What the generator makes from the questionnaire <b>as it reads right now</b>, saved or not, plus the Codex. Examples are never posted.</p>
+      <label for="example-cat">KIND OF MISSION</label>
+      <select id="example-cat" data-input="example-cat"><option value="">ANY</option>${CATEGORIES.map((c) => `<option>${esc(c)}</option>`).join('')}</select>
+      <button class="primary" data-action="example">↻ REFRESH EXAMPLE</button>
+      <div id="example"></div></div>`;
+  exampleSeen = new Set();
+  await showExample();
+}
+
+// Examples don't repeat until every possible core mission has been shown.
+let exampleSeen = new Set();
+async function showExample() {
+  const form = $('form[data-form="warplan"]');
+  const box = $('#example');
+  if (!form || !box) return;
+  const s = await store.settings();
+  const opts = { ...planOptions(cleanPlan(Object.fromEntries(new FormData(form))), POOLS, await listEntries()), category: $('#example-cat').value || undefined };
+  let { total, left } = countCores({ ...opts, used: exampleSeen });
+  if (!left) { exampleSeen = new Set(); left = total; }
+  const r = generateMission({ ...opts, used: exampleSeen });
+  if (r.error) { box.innerHTML = `<p class="caution">${esc(opts.category === 'Asset Capture' ? 'NOTHING TO CAPTURE YET. FILL IN VICTORY ITEMS, SUPPLIES OR RIVALS ABOVE.' : r.error)}</p>`; return; }
+  exampleSeen.add(coreKeyOf(r.mission));
+  Object.assign(r.mission, parseAccess(suggestedMinRank(s.economy, r.mission.difficulty)));
+  box.innerHTML = `<p>EXAMPLE ${total - left + 1} OF ${total} POSSIBLE CORE MISSIONS</p>${missionCard(r.mission, s.economy)}`;
+  await drawRefs(box);
 }
 
 // ---------------- intel: from a finished mission to the Codex inbox ----------------
@@ -1062,7 +1112,7 @@ async function fileIntel(assignment) {
   if (store.env === 'training') { toast('SIMULATION: INTEL IS NOT FILED IN THE REAL CODEX.'); return; }
   const who = await store.get('contractors', assignment.completedBy ?? assignment.contractorId);
   const stub = await saveEntry({
-    pending: true, category: intel.category, name: intel.subject.slice(0, CODEX_LIMITS.name), description: '',
+    pending: true, forId: intel.codexId, category: intel.category, name: intel.subject.slice(0, CODEX_LIMITS.name), description: '',
     source: `${assignment.id} · delivered by ${who?.callsign ?? assignment.contractorId}`,
   });
   await new Promise((resolve) => {
@@ -1101,7 +1151,7 @@ async function codex(view) {
       <button data-action="codex-export">⬇ SAVE CODEX FILE</button>
       <label>LOAD A CODEX FILE (ADDS ENTRIES, REMOVES NONE)</label>
       <input type="file" accept=".json,application/json" data-input="codexfile"></div>
-      ${fold('codex-inbox', true, `INTEL INBOX (${inbox.length})${q('inbox')}`, inbox.map((e) => `<div class="card no-immerse"><div class="head"><b>${esc(e.name)}</b><span class="muted">${esc(e.category)}</span></div>
+      ${fold('codex-inbox', true, `INTEL INBOX (${inbox.length})${q('inbox')}`, inbox.map((e) => `<div class="card no-immerse"><div class="head"><b>${esc(e.name)}</b><span class="muted">${e.forId ? 'UPDATE TO AN EXISTING FILE' : esc(e.category)}</span></div>
         <p class="muted">${esc(e.source)}</p><p class="codex-text">${esc(e.description) || 'NO DETAILS TYPED IN YET.'}</p>
         <button class="primary" data-action="inbox-accept" data-id="${esc(e.id)}">REVIEW AND ADD…</button>
         <button class="warn" data-action="inbox-discard" data-id="${esc(e.id)}">DISCARD…</button></div>`).join('') || '<p class="muted">NO REPORTS WAITING.</p>')}` : ''}
@@ -1114,7 +1164,7 @@ async function codex(view) {
       <h2>${esc(c)}</h2>
       <div class="codex-list no-immerse">${list.map((e) => `<button class="codex-item" data-action="codex-open" data-id="${esc(e.id)}">
         <canvas class="portrait" data-portrait="${esc(e.id)}" aria-hidden="true"></canvas>
-        <span><b>${esc(e.name)}</b>${e.title ? `<br><span class="muted">${esc(e.title)}</span>` : ''}</span></button>`).join('')}</div>`).join('')
+        <span><b>${esc(e.name)}</b>${e.title ? `<br><span class="muted">${esc(roleLine(e))}</span>` : ''}</span></button>`).join('')}</div>`).join('')
       || `<p class="muted">${all.length ? 'NO MATCHING ENTRIES.' : `NO CODEX ENTRIES ON FILE.${dev() ? ' PRESS ADD ENTRY TO CREATE ONE.' : ''}`}</p>`}`;
   await Promise.all(shown.map((e) => drawEntry($(`[data-portrait="${CSS.escape(e.id)}"]`, view), e)));
 }
@@ -1132,17 +1182,27 @@ async function openCodexEntry(id) {
       <div class="codex-top">
         <div class="portrait-frame"><canvas class="portrait big" role="img" aria-label="Picture of ${esc(e.name)}"></canvas></div>
         <div><h2>${esc(e.name)}</h2>
-          ${e.title ? `<p>${esc(e.title)}</p>` : ''}
-          ${e.affiliation ? `<p><span class="muted">AFFILIATION:</span> ${esc(e.affiliation)}</p>` : ''}
-          ${e.status ? `<p><span class="muted">STATUS:</span> ${esc(e.status)}</p>` : ''}</div>
+          ${e.title ? `<p>${esc(roleLine(e))}</p>` : ''}
+          <p><span class="muted">AFFILIATION:</span> ${esc(e.affiliation || 'N/A')}</p>
+          <p><span class="muted">STATUS:</span> ${esc(e.status || 'N/A')}</p></div>
       </div>
       <p class="codex-text">${esc(e.description) || '<span class="muted">NO FURTHER INFORMATION ON FILE.</span>'}</p>
     </div>
     <button class="primary" data-close>CLOSE</button>
-    ${dev() ? '<button data-souvenir>⬇ SAVE SOUVENIR FILE</button><button data-edit>EDIT</button><button class="danger" data-remove>REMOVE ENTRY…</button>' : ''}`, 'wide');
+    ${dev() ? '<button data-gif>⬇ SAVE SOUVENIR GIF</button><button data-souvenir>⬇ SAVE WEB PAGE</button><button data-edit>EDIT</button><button class="danger" data-remove>REMOVE ENTRY…</button>' : ''}`, 'wide');
   m.addEventListener('click', async (ev) => {
     if (ev.target === m || ev.target.closest('[data-close]')) closeModal();
-    else if (ev.target.closest('[data-souvenir]')) {
+    else if (ev.target.closest('[data-gif]')) {
+      const btn = ev.target.closest('[data-gif]');
+      btn.disabled = true;
+      toast('MAKING THE GIF. THIS TAKES A FEW SECONDS…');
+      await guard(async () => {
+        const f = await souvenirGif(e, `ENCLAVE COMMAND TERMINAL // ${(await store.settings()).eventName}`);
+        downloadFile(f.name, f.bytes, 'image/gif');
+        toast(`SAVED TO DOWNLOADS: ${f.name} (${(f.bytes.length / 1048576).toFixed(1)} MB)`);
+      });
+      btn.disabled = false;
+    } else if (ev.target.closest('[data-souvenir]')) {
       await guard(async () => {
         const f = await souvenirFile(e, `ENCLAVE COMMAND TERMINAL // ${(await store.settings()).eventName}`);
         downloadFile(f.name, f.html, 'text/html');
@@ -1159,7 +1219,7 @@ async function openCodexEntry(id) {
 }
 
 // Add or edit an entry (Developer Mode only).
-function editCodexEntry(e = {}) {
+function editCodexEntry(e = {}, report = null) {
   if (!dev()) return;
   const field = (k, label, hint = '') => `<label>${label}</label><input name="${k}" maxlength="${CODEX_LIMITS[k]}" value="${esc(e[k])}" placeholder="${esc(hint)}" autocomplete="off" ${k === 'name' ? 'required' : ''}>`;
   const m = openModal(`<h2>${e.id ? 'EDIT' : 'NEW'} CODEX ENTRY</h2>
@@ -1170,6 +1230,7 @@ function editCodexEntry(e = {}) {
       ${field('affiliation', 'AFFILIATION (OPTIONAL)', 'e.g. Enclave')}
       ${field('status', 'STATUS (OPTIONAL)', 'e.g. Active, Missing, Classified')}
       <label>DESCRIPTION</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}">${esc(e.description)}</textarea>
+      <label><input type="checkbox" name="inMissions" ${e.inMissions === false ? '' : 'checked'}> MISSIONS MAY USE THIS ENTRY</label>
       <label>PICTURE</label><input type="file" accept="image/*" data-pic>
       <div class="codex-top"><div class="portrait-frame"><canvas class="portrait big"></canvas></div>
         <div data-crop hidden>
@@ -1217,7 +1278,8 @@ function editCodexEntry(e = {}) {
     if (!dev()) return;
     const fd = Object.fromEntries(new FormData(ev.target));
     await guard(async () => {
-      const saved = await saveEntry({ ...fd, id: e.id, pic, source: e.source, pending: false });
+      const saved = await saveEntry({ ...fd, inMissions: fd.inMissions === 'on', id: e.id, pic, source: e.source, pending: false });
+      if (report) await removeEntry(report.id);
       closeModal();
       toast(`CODEX ENTRY SAVED: ${saved.name}`);
       await render();
@@ -1242,6 +1304,8 @@ function displayPanel() {
       <label>WEAR AND TEAR${q('wear')}</label>
       <button data-action="wear" data-id="damage">DAMAGE: ${l.damage.toUpperCase()}</button>
       <button data-action="wear" data-id="dust">DUST: ${l.dust.toUpperCase()}</button>
+      <label for="distortion">DISTORTION: ${l.distortion}%</label>
+      <input id="distortion" type="range" min="0" max="100" step="5" value="${l.distortion}" data-input="distortion">
       <label>HELP MARKERS</label>
       <button data-action="helpmarks" class="${helpMarks() ? 'selected' : ''}">"?" MARKERS: ${helpMarks() ? 'ON' : 'OFF'}</button>
       <label>IMMERSION${q('immersion')}</label>
@@ -1590,7 +1654,7 @@ async function doBenchmark() {
       progress,
       counts: recordCounts,
       timeScreens,
-      setEffects: (scan, curve, damage = 'off', dust = 'off') => applyLook({ scan, curve, damage, dust }),
+      setEffects: (scan, curve, damage = 'off', dust = 'off', distortion = 0) => applyLook({ scan, curve, damage, dust, distortion }),
       restoreEffects: () => applyLook(),
     });
     prefs.set('lastbench', JSON.stringify(report));
@@ -1661,6 +1725,7 @@ async function onSubmit(ev) {
       const c = await store.get('contractors', a.contractorId);
       await render();
       $('#briefing').innerHTML = briefingHtml(a, c, (await store.settings()).economy);
+      await drawRefs($('#briefing'));
       $('#briefing').scrollIntoView();
       toast('CONTRACT AUTHORIZATION CONFIRMED.');
       return;
@@ -1751,6 +1816,8 @@ async function onChange(ev) {
     if (soundKey !== 'humVolume') play('confirm', { force: true });
     rerenderKeep('#sounds');
   }
+  if (t.dataset.input === 'example-cat') { exampleSeen = new Set(); await showExample(); return; }
+  if (t.dataset.input === 'distortion') { prefs.set('distortion', Number(t.value)); applyLook(); await rerenderKeep('#distortion'); return; }
   if (t.dataset.input === 'draft-access' && draft) {
     Object.assign(draft, parseAccess(t.value));
     await rerenderKeep('#draft');
@@ -1923,6 +1990,7 @@ async function onClick(ev) {
           applyImmersion();
           toast(immersionOn() ? 'IMMERSION FILTER ON. REAL-WORLD TERMS HIDDEN.' : 'IMMERSION FILTER OFF.');
           return rerenderKeep('[data-action="immersion"]');
+        case 'example': return showExample();
         case 'goal-mission': {
           const [list, name] = id.split('|');
           const opts = await store.generatorOptions();
@@ -1934,7 +2002,14 @@ async function onClick(ev) {
           return undefined;
         }
         case 'codex-open': return openCodexEntry(id);
-        case 'inbox-accept': { const e = await getEntry(id); if (e) editCodexEntry(e); return undefined; }
+        case 'inbox-accept': {
+          const e = await getEntry(id);
+          const known = e?.forId ? await getEntry(e.forId) : null;
+          // News about someone already on file is added to the end of that file.
+          if (known && !known.pending) editCodexEntry({ ...known, description: `${known.description}\n\nFIELD REPORT: ${e.description}`.trim().slice(0, CODEX_LIMITS.description) }, e);
+          else if (e) editCodexEntry(e);
+          return undefined;
+        }
         case 'inbox-discard':
           if (!dev() || !(await confirmBox('DISCARD REPORT?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The contractor keeps the reward. Only this report is erased.</p>', 'DISCARD REPORT'))) return undefined;
           await removeEntry(id); toast('REPORT DISCARDED.'); return render();

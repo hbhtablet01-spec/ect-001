@@ -34,11 +34,31 @@ function coresOf(t, pools, { difficulty, planned } = {}) {
   for (const fixed of combos) {
     for (const d of diffs) {
       const key = keyFor(t, d, fixed);
-      if (!out.has(key)) out.set(key, { key, difficulties: [], fixed, planned: Object.values(fixed).some((v) => planned?.has(v.toLowerCase())) });
+      if (!out.has(key)) out.set(key, { key, difficulties: [], fixed, planned: Math.max(0, ...Object.values(fixed).map((v) => planned?.get(v.toLowerCase()) ?? 0)) });
       out.get(key).difficulties.push(d);
     }
   }
   return [...out.values()];
+}
+
+// War Plan subjects first, then Codex ones, then the built-in ones.
+function preferred(cores) {
+  const best = Math.max(...cores.map((c) => c.planned));
+  return cores.filter((c) => c.planned === best);
+}
+
+// Ties a finished mission to the Codex: pictures for anything it names, an
+// Enclave officer as sponsor now and then, and which file new intel belongs to.
+function link(mission, { codex = [], sponsors = [] }, rng) {
+  if (sponsors.length && rng.next() < 0.4) {
+    mission.sponsor = rng.pick(sponsors);
+    mission.objective += ` Requested by ${mission.sponsor}.`;
+  }
+  const idOf = (name) => codex.find((e) => e.name.toLowerCase() === String(name).toLowerCase())?.id;
+  const named = [...Object.entries(mission.generation.slots).filter(([k]) => k !== 'alliesNote').map(([, v]) => v), mission.sponsor];
+  const refs = [...new Set(named.map(idOf).filter(Boolean))];
+  if (refs.length) mission.refs = refs;
+  if (mission.intel && idOf(mission.intel.subject)) mission.intel.codexId = idOf(mission.intel.subject);
 }
 
 function matching(options) {
@@ -140,12 +160,11 @@ export function generateMission(options = {}) {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     const pick = rng.weighted(candidates);
     if (!pick) break;
-    // Subjects named in the War Plan come before the built-in ones.
-    const first = pick.cores.filter((c) => c.planned);
-    const core = rng.pick(first.length ? first : pick.cores);
+    const core = rng.pick(preferred(pick.cores));
     const seed = Math.floor(rng.next() * 0xffffffff) >>> 0;
     const mission = buildFromTemplate(pick.template, { seed, difficulty: rng.pick(core.difficulties), fixed: core.fixed, pools });
     if (options.maxMinutes && mission.minutes > options.maxMinutes) mission.minutes = options.maxMinutes;
+    link(mission, options, rng);
     if (validateMission(mission).length === 0) return { mission };
   }
   return { error: 'GENERATOR COULD NOT BUILD A VALID DIRECTIVE. Check the content library.' };
@@ -172,7 +191,8 @@ export function missingMissionFields(m) {
 }
 
 /** One part of a chain. Picks a core mission not used yet when there is one. */
-export function chainStepMission(chainId, stepIndex, seed, { pools, planned, used } = {}) {
+export function chainStepMission(chainId, stepIndex, seed, options = {}) {
+  const { pools, planned, used } = options;
   const chain = CHAINS.find((c) => c.id === chainId);
   if (!chain || stepIndex < 0 || stepIndex >= chain.steps.length) return null;
   const template = TEMPLATES.find((t) => t.id === chain.steps[stepIndex]);
@@ -182,10 +202,10 @@ export function chainStepMission(chainId, stepIndex, seed, { pools, planned, use
   const cores = coresOf(template, all, { planned });
   const unused = cores.filter((c) => !used?.has(c.key));
   const from = unused.length ? unused : cores;
-  const first = from.filter((c) => c.planned);
   const rng = createRng(s);
-  const core = rng.pick(first.length ? first : from);
+  const core = rng.pick(preferred(from));
   const m = buildFromTemplate(template, { seed: s, difficulty: rng.pick(core.difficulties), fixed: core.fixed, pools: all });
+  link(m, options, rng);
   m.title = `${chain.title} — PART ${stepIndex + 1} OF ${chain.steps.length}`;
   m.chain = { id: chainId, step: stepIndex, total: chain.steps.length };
   return m;

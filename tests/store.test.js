@@ -365,11 +365,12 @@ test('published intel and war plan missions keep their extra fields', async () =
   const s = await store.settings();
   s.warPlan = { victory: [{ name: 'Fusion Core', need: 3 }], rivals: ['Raiders'] };
   await store.saveSettings(s);
+  store.codex = async () => [{ id: 'c1', name: 'JOAN', category: 'WASTELANDERS' }, { id: 'c2', name: 'COL', category: 'ENCLAVE PERSONNEL' }];
   const opts = await store.generatorOptions();
   for (let seed = 0; seed < 60; seed++) {
     const g = generateMission({ seed, ...opts }).mission;
     const m = await store.createMission(g);
-    for (const k of ['intel', 'goal', 'vital']) assert.deepEqual(m[k], g[k], `${g.templateId} ${k}`);
+    for (const k of ['intel', 'goal', 'vital', 'sponsor', 'refs']) assert.deepEqual(m[k], g[k], `${g.templateId} ${k}`);
   }
 });
 
