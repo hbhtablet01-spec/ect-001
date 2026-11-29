@@ -4,10 +4,12 @@
 import {
   defaultEconomy, rewardFor, budgetProblems, validateEconomy, balances, meetsRank, rankNameAt,
 } from './economy.js';
-import { chainStepMission, validateMission, missingMissionFields } from './generator.js';
+import { chainStepMission, validateMission, missingMissionFields, coreKeyOf } from './generator.js';
+import { POOLS } from './content.js';
+import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-11';
+export const APP_VERSION = '1.0.0-dev-12';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -30,6 +32,7 @@ export function defaultSettings() {
     maxActivePerContractor: 2,
     economy: defaultEconomy(),
     recentTemplateIds: [],
+    warPlan: cleanPlan(),
     lastBackupAt: null,
   };
 }
@@ -200,7 +203,7 @@ export class Store {
       ...this._access(data),
     };
     // Everything else the generator made that must survive publishing.
-    for (const k of ['needs', 'fallback', 'prep', 'score', 'tier', 'issued', 'single']) {
+    for (const k of ['needs', 'fallback', 'prep', 'score', 'tier', 'issued', 'single', 'vital', 'intel', 'goal']) {
       if (data[k] != null) m[k] = structuredClone(data[k]);
     }
     this._checkAccess(m);
@@ -232,6 +235,19 @@ export class Store {
     if (m.access !== 'open') return;
     if (m.chain) throw new Error('CHAIN PARTS CANNOT BE OPEN BOUNTIES');
     if (m.issued) throw new Error('THIS MISSION NEEDS AN ITEM ISSUED, SO IT CANNOT BE AN OPEN BOUNTY');
+  }
+
+  /** Core missions already on the board or played this event, so the generator won't repeat them. */
+  async usedCores() {
+    const [ms, as] = await Promise.all([this.all('missions'), this.all('assignments')]);
+    const played = new Set(as.map((a) => a.missionId));
+    return new Set(ms.filter((m) => m.status !== 'withdrawn' || played.has(m.id)).map(coreKeyOf).filter(Boolean));
+  }
+
+  /** Generator options from this event's War Plan, plus the cores already used. */
+  async generatorOptions() {
+    const s = await this.settings();
+    return { ...planOptions(s.warPlan, POOLS), used: await this.usedCores() };
   }
 
   async setMissionAccess(id, access) {
@@ -312,6 +328,7 @@ export class Store {
   async review(assignmentId, decision, note = '', { completedBy = null } = {}) {
     if (!['approve', 'revise', 'fail', 'cancel'].includes(decision)) throw new Error('bad decision');
     const settings = await this.settings();
+    const genOptions = await this.generatorOptions();
     const tx = this.db.transaction(['meta', 'assignments', 'ledger', 'missions', 'contractors', 'log'], 'readwrite');
     const os = tx.objectStore('assignments');
     const a = await req(os.get(assignmentId));
@@ -347,7 +364,7 @@ export class Store {
       }
       const ch = a.snapshot.chain;
       if (ch && ch.step + 1 < ch.total) {
-        const next = chainStepMission(ch.id, ch.step + 1);
+        const next = chainStepMission(ch.id, ch.step + 1, undefined, genOptions);
         if (next) {
           next.id = await this._nextId(tx, 'OP');
           next.status = 'available';
@@ -494,11 +511,13 @@ export class Store {
     // Chain follow-ups were reserved for old contractors; drop them.
     const missions = await req(tx.objectStore('missions').getAll());
     for (const m of missions) {
-      if (m.reservedFor) tx.objectStore('missions').delete(m.id);
+      // Finished bounties are gone too, so their core missions can come up again.
+      if (m.reservedFor || m.status === 'claimed') tx.objectStore('missions').delete(m.id);
       else if (m.status === 'taken') { m.status = 'available'; tx.objectStore('missions').put(m); }
     }
     const row = await req(meta.get('settings'));
     if (eventName) row.value.eventName = eventName;
+    row.value.warPlan = cleanPlan(); // circumstances change every year
     meta.put(row);
     await done(tx);
   }

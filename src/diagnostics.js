@@ -111,9 +111,9 @@ export async function runBenchmark(hooks) {
   report.records = await hooks.counts();
   try {
     report.graphics = {};
-    for (const [label, scan, curve] of [['EFFECTS OFF', 'off', 'off'], ['LIGHT + CURVE', 'light', 'on'], ['HEAVY + CURVE', 'heavy', 'on']]) {
+    for (const [label, scan, curve, damage, dust] of [['EFFECTS OFF', 'off', 'off'], ['LIGHT + CURVE', 'light', 'on'], ['HEAVY + CURVE', 'heavy', 'on'], ['EVERYTHING HEAVY', 'heavy', 'on', 'heavy', 'heavy']]) {
       p(`GRAPHICS TEST: ${label}… DO NOT TOUCH THE SCREEN`);
-      hooks.setEffects(scan, curve);
+      hooks.setEffects(scan, curve, damage, dust);
       await sleep(400);
       report.graphics[label] = await measureFrames(4000);
     }

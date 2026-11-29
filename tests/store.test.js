@@ -359,3 +359,32 @@ test('a published generated mission pays its reward sheet, not the table', async
   assert.equal(a.reward.merit, 3); // 2 difficulty + 1 risk + 2 value + 1 initiative = 6
   assert.equal(a.reward.chits, 3); // major benefit
 });
+
+test('published intel and war plan missions keep their extra fields', async () => {
+  const { store } = await fresh();
+  const s = await store.settings();
+  s.warPlan = { victory: [{ name: 'Fusion Core', need: 3 }], rivals: ['Raiders'] };
+  await store.saveSettings(s);
+  const opts = await store.generatorOptions();
+  for (let seed = 0; seed < 60; seed++) {
+    const g = generateMission({ seed, ...opts }).mission;
+    const m = await store.createMission(g);
+    for (const k of ['intel', 'goal', 'vital']) assert.deepEqual(m[k], g[k], `${g.templateId} ${k}`);
+  }
+});
+
+test('used cores: board and played missions count, unplayed withdrawn ones do not, new event resets', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'A' });
+  const m = await store.createMission(bountyMission(30));
+  assert.equal((await store.usedCores()).size, 1);
+  await store.setMissionStatus(m.id, 'withdrawn');
+  assert.equal((await store.usedCores()).size, 0);
+  const n = await store.createMission(bountyMission(31));
+  await store.cashIn(n.id, c.id);
+  assert.equal((await store.usedCores()).size, 1);
+  const s = await store.settings(); s.warPlan = { rivals: ['Raiders'] }; await store.saveSettings(s);
+  await store.startNewEvent('NEXT');
+  assert.equal((await store.usedCores()).size, 0);
+  assert.deepEqual((await store.settings()).warPlan.rivals, []);
+});

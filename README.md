@@ -26,6 +26,7 @@ features for files opened that way, so always use the start script.
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
 | MAP | Ballahack field map in the terminal's colors, stored for offline use |
 | CODEX | Lore entries with terminal-style portraits; edited in Developer Mode only |
+| WAR PLAN | Developer Mode: this year's goals, rivals and targets, which steer the mission generator |
 | SETTINGS | Access mode (Base/Developer), training mode, data safety (backup), display, sounds; in Developer: economy, ranks, limits, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 
@@ -50,7 +51,7 @@ Under SETTINGS → SOUNDS:
 
 ### Access modes: Base and Developer
 - **Base:** everything needed to run the bureau, including generator filters, hand-written missions, withdraw, mark inactive, cancel, and deleting a contractor made by mistake. No code.
-- **Developer:** adds limit overrides, reward corrections, economy/ranks/limits and scored-reward setup, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **director code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
+- **Developer:** adds limit overrides, reward corrections, economy/ranks/limits and scored-reward setup, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **developer code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
 
 ### Missions: tangible deliverables only
 - Every mission ends with something physical handed over at the terminal: event caps, game items, or a numbered Bureau sample/token. Nothing that can be faked by writing or drawing.
@@ -64,6 +65,14 @@ MAP tab: press **GET MAP** once while on Wi-Fi. It downloads Ballahack Airsoft's
 
 ### Codex
 Entries (people, factions, places, items, creatures, lore) open in a pop-up with a portrait redrawn in the display color. Add, edit and remove in Developer Mode only. Use character names, never real names. Entries live on the device, not in this repository; they are included in SAVE BACKUP, and **SAVE / LOAD CODEX FILE** moves them between devices.
+
+Intel missions fill the Codex **INTEL INBOX** (Developer Mode), where reports are reviewed before they join the Codex. **SAVE SOUVENIR FILE** on an entry makes a stand-alone page to send to that player.
+
+### War Plan and no repeats
+WAR PLAN (Developer Mode) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
+
+### Wear and tear
+SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, and the **"?" MARKERS** switch.
 
 ### Immersion Filter
 SETTINGS → DISPLAY → **IMMERSION FILTER**. Swaps real-world words on screen for in-world ones (Ballahack Airsoft → the Wasteland, players → wastelanders, tablet → terminal) and hides web addresses. Display only: records and backups are unchanged.

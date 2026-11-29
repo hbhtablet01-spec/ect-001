@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
-import { cleanEntry, saveEntry, listEntries, removeEntry, exportCodex, importCodex, CODEX_CATEGORIES } from '../src/codex.js';
+import { cleanEntry, saveEntry, listEntries, removeEntry, exportCodex, importCodex, buildSouvenir, CODEX_CATEGORIES } from '../src/codex.js';
 
 const PIC = 'data:image/jpeg;base64,AAAA';
 const reset = () => { globalThis.indexedDB = new IDBFactory(); };
@@ -47,4 +47,22 @@ test('codex: file round trip; newer wins; nothing is removed', async () => {
   assert.deepEqual(await importCodex(file), { added: 1, updated: 0, unchanged: 0, skipped: 0 });
   assert.equal((await listEntries())[0].pic, PIC);
   await assert.rejects(importCodex({ format: 'ECT-BACKUP' }), /NOT A CODEX/);
+});
+
+test('codex: intel reports wait in the inbox until accepted, and travel in files', async () => {
+  reset();
+  const stub = await saveEntry({ name: 'a trading post', category: 'LOCATIONS', pending: true, source: 'ASN-0001' });
+  assert.equal((await listEntries()).length, 0);
+  assert.equal((await listEntries({ pending: true })).length, 1);
+  assert.equal((await exportCodex()).entries.length, 1);
+  await saveEntry({ ...stub, name: 'Megaton', pending: false });
+  assert.equal((await listEntries({ pending: true })).length, 0);
+  assert.equal((await listEntries())[0].name, 'MEGATON');
+});
+
+test('codex: souvenir file has no scripts and escapes everything', () => {
+  const html = buildSouvenir({ name: '<script>x</script>', category: 'LOCATIONS', title: 'a"b', description: '<img src=x onerror=y>' }, 'data:image/png;base64,AAAA', 'f<b>');
+  assert.ok(!/<script|<img src=x|f<b>/.test(html));
+  assert.ok(!/https?:/.test(html));
+  assert.match(html, /&lt;img src=x/);
 });

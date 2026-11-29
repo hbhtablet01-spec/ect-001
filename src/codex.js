@@ -3,9 +3,9 @@
 // and untouched by START NEW EVENT. Pictures are never part of the app files.
 
 export const CODEX_CATEGORIES = [
-  'ENCLAVE PERSONNEL', 'FACTIONS', 'LOCATIONS', 'ITEMS & TECHNOLOGY', 'CREATURES & CONTAGIONS', 'HISTORY & LORE',
+  'ENCLAVE PERSONNEL', 'WASTELANDERS', 'FACTIONS', 'LOCATIONS', 'ITEMS & TECHNOLOGY', 'CREATURES & CONTAGIONS', 'HISTORY & LORE',
 ];
-export const CODEX_LIMITS = { name: 60, title: 80, affiliation: 80, status: 40, description: 4000 };
+export const CODEX_LIMITS = { name: 60, title: 80, affiliation: 80, status: 40, description: 4000, source: 120 };
 const PIC_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_PIC_CHARS = 400000;
 
@@ -41,14 +41,17 @@ export function cleanEntry(raw) {
     status: text('status'),
     description: text('description'),
     pic: typeof raw?.pic === 'string' && raw.pic.length <= MAX_PIC_CHARS && PIC_PATTERN.test(raw.pic) ? raw.pic : null,
+    pending: raw?.pending === true, // filed by an intel mission, not accepted yet
+    source: text('source'),
     updatedAt: Number.isNaN(Date.parse(raw?.updatedAt)) ? new Date().toISOString() : new Date(raw.updatedAt).toISOString(),
   };
   if (!e.name) throw new Error('NAME REQUIRED');
   return e;
 }
 
-export async function listEntries() {
-  const all = await withEntries('readonly', (s) => req(s.getAll()));
+/** Accepted entries, or the intel inbox with { pending: true }. */
+export async function listEntries({ pending = false } = {}) {
+  const all = (await withEntries('readonly', (s) => req(s.getAll()))).filter((e) => !!e.pending === pending);
   return all.sort((a, b) => CODEX_CATEGORIES.indexOf(a.category) - CODEX_CATEGORIES.indexOf(b.category) || a.name.localeCompare(b.name));
 }
 export const getEntry = (id) => withEntries('readonly', (s) => req(s.get(id)));
@@ -61,7 +64,7 @@ export const removeEntry = (id) => withEntries('readwrite', (s) => req(s.delete(
 
 // ---------- files ----------
 export async function exportCodex() {
-  return { format: 'ECT-CODEX', version: 1, exportedAt: new Date().toISOString(), entries: await listEntries() };
+  return { format: 'ECT-CODEX', version: 1, exportedAt: new Date().toISOString(), entries: [...await listEntries(), ...await listEntries({ pending: true })] };
 }
 
 /**
@@ -91,16 +94,19 @@ const SCREEN = 160; // size of the visible "terminal pixels"
 
 /**
  * Cuts a square out of a picture and turns it gray.
- * crop: { zoom 1-4, x 0-1, y 0-1 (where the square sits), bright -100..100 }
+ * crop: { zoom 0.5-4 (below 1 shows the whole picture), x 0-1, y 0-1 (where
+ * the square sits), bright -100..100, invert }
  */
-export function cropPortrait(img, { zoom = 1, x = 0.5, y = 0.5, bright = 0 } = {}) {
+export function cropPortrait(img, { zoom = 1, x = 0.5, y = 0.5, bright = 0, invert = false } = {}) {
   const side = Math.min(img.width, img.height) / zoom;
   const c = document.createElement('canvas');
   c.width = STORED; c.height = STORED;
   const ctx = c.getContext('2d', { willReadFrequently: true });
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = backdrop(img);
   ctx.fillRect(0, 0, STORED, STORED);
-  ctx.drawImage(img, (img.width - side) * x, (img.height - side) * y, side, side, 0, 0, STORED, STORED);
+  const k = STORED / side;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, -(img.width - side) * x * k, -(img.height - side) * y * k, img.width * k, img.height * k);
   const d = ctx.getImageData(0, 0, STORED, STORED);
   const px = d.data;
   const hist = new Uint32Array(256);
@@ -115,12 +121,33 @@ export function cropPortrait(img, { zoom = 1, x = 0.5, y = 0.5, bright = 0 } = {
   for (let n = 0; lo < 254 && (n += hist[lo]) < cut; lo++);
   for (let n = 0; hi > lo + 1 && (n += hist[hi]) < cut; hi--);
   for (let i = 0; i < gray.length; i++) {
-    const v = ((gray[i] - lo) / (hi - lo)) * 255 + bright;
+    const v = ((gray[i] - lo) / (hi - lo)) * 255 * (invert ? -1 : 1) + (invert ? 255 : 0) + bright;
     px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v;
     px[i * 4 + 3] = 255;
   }
   ctx.putImageData(d, 0, 0);
   return c;
+}
+
+// Color behind see-through pictures and around small ones: the opposite of the
+// ink for transparent logos, otherwise the picture's own border.
+function backdrop(img) {
+  const n = 24;
+  const c = document.createElement('canvas');
+  c.width = n; c.height = n;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, n, n);
+  const px = ctx.getImageData(0, 0, n, n).data;
+  let alpha = 0; let ink = 0; let border = 0; let edges = 0;
+  for (let i = 0; i < n * n; i++) {
+    const a = px[i * 4 + 3] / 255;
+    const l = (px[i * 4] * 77 + px[i * 4 + 1] * 150 + px[i * 4 + 2] * 29) / 256;
+    alpha += a; ink += l * a;
+    if (i < n || i >= n * (n - 1) || i % n === 0 || i % n === n - 1) { border += l; edges += 1; }
+  }
+  if (alpha < n * n * 0.95) return alpha && ink / alpha < 128 ? '#fff' : '#000';
+  const v = Math.round(border / edges);
+  return `rgb(${v},${v},${v})`;
 }
 
 const loadImage = (src) => new Promise((resolve, reject) => {
@@ -142,13 +169,13 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
 /**
  * Draws a portrait as chunky, dithered terminal pixels in the current text
- * color, with raster lines. `source` is a canvas or a stored picture.
+ * color (or `colors`), with raster lines. `source` is a canvas or a stored picture.
  */
-export async function drawPortrait(canvas, source) {
+export async function drawPortrait(canvas, source, colors = null) {
   const img = typeof source === 'string' ? await loadImage(source) : source;
   const css = getComputedStyle(document.documentElement);
-  let dark = rgb(css.getPropertyValue('--bg').trim());
-  let light = rgb(css.getPropertyValue('--phosphor').trim());
+  let dark = rgb(colors?.bg ?? css.getPropertyValue('--bg').trim());
+  let light = rgb(colors?.phosphor ?? css.getPropertyValue('--phosphor').trim());
   // Daylight mode has dark text on a light screen: swap so faces aren't negatives.
   if (dark[0] + dark[1] + dark[2] > light[0] + light[1] + light[2]) [dark, light] = [light, dark];
   canvas.width = SCREEN; canvas.height = SCREEN;
@@ -178,7 +205,7 @@ export function placeholderPortrait(category) {
   ctx.fillStyle = '#1c1c1c';
   ctx.fillRect(0, 0, STORED, STORED);
   ctx.fillStyle = '#8a8a8a';
-  if (category === CODEX_CATEGORIES[0]) {
+  if (CODEX_CATEGORIES.indexOf(category) < 2) {
     ctx.beginPath(); ctx.arc(160, 125, 58, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(160, 300, 115, 100, 0, 0, Math.PI * 2); ctx.fill();
   } else {
@@ -187,4 +214,53 @@ export function placeholderPortrait(category) {
     ctx.fillText('?', 160, 170);
   }
   return c;
+}
+
+// ---------- souvenir / review file ----------
+export const SOUVENIR_COLORS = { bg: '#050F08', phosphor: '#1AFF80' };
+const safe = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/**
+ * One entry as a single stand-alone web page: basic green, light scanlines.
+ * No scripts and no internet, so it opens on any phone or computer.
+ * `portrait` is a picture already drawn in SOUVENIR_COLORS.
+ */
+export function buildSouvenir(entry, portrait, footer) {
+  const row = (label, v) => (v ? `<p><span>${label}:</span> ${safe(v)}</p>` : '');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${safe(entry.name)} - Enclave Archive</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#020302;color:#1AFF80;font:17px/1.5 "Courier New","Lucida Console",monospace;text-shadow:0 0 3px #1AFF8066}
+body{min-height:100vh;display:flex;justify-content:center;align-items:flex-start;padding:26px 14px}
+main{width:100%;max-width:760px;background:#050F08;border:2px solid #14B85C;border-radius:26px;padding:22px 20px;box-shadow:inset 0 0 80px 10px rgba(0,0,0,.75),0 0 24px #1AFF8033;position:relative;overflow:hidden}
+main::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;background:repeating-linear-gradient(to bottom,transparent 0 2px,rgba(0,0,0,.25) 2px 4px)}
+main::after{content:"";position:absolute;left:0;right:0;top:0;height:140px;pointer-events:none;z-index:2;opacity:.25;background:linear-gradient(to bottom,transparent,#1AFF8066 50%,transparent);animation:roll 8s linear infinite}
+@keyframes roll{from{transform:translateY(-160px)}to{transform:translateY(110vh)}}
+@media (prefers-reduced-motion:reduce){main::after{display:none}}
+.bar,footer,span{color:#14B85C}
+.bar{border-bottom:1px dashed #0C5A2E;padding-bottom:8px;margin:0 0 16px;letter-spacing:.08em}
+.top{display:flex;flex-wrap:wrap;gap:20px}
+.pic{padding:8px;border:2px solid #14B85C;align-self:flex-start}
+.pic img{display:block;width:240px;max-width:100%;height:auto;image-rendering:pixelated}
+.who{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+h1{font-size:1.5rem;letter-spacing:.06em;margin:.1em 0 .4em}
+.who p{margin:.4em 0}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px dashed #0C5A2E;margin:18px 0 0;padding-top:14px}
+footer{border-top:1px dashed #0C5A2E;margin-top:20px;padding-top:10px;font-size:.8rem}
+</style></head><body><main>
+<p class="bar">ENCLAVE ARCHIVE // ${safe(entry.category)}</p>
+<div class="top"><div class="pic"><img src="${safe(portrait)}" alt="${safe(entry.name)}"></div>
+<div class="who"><h1>${safe(entry.name)}</h1>${entry.title ? `<p>${safe(entry.title)}</p>` : ''}${row('AFFILIATION', entry.affiliation)}${row('STATUS', entry.status)}</div></div>
+<div class="text">${safe(entry.description) || 'NO FURTHER INFORMATION ON FILE.'}</div>
+<footer>${safe(footer)}</footer>
+</main></body></html>
+`;
+}
+
+export async function souvenirFile(entry, footer) {
+  const canvas = document.createElement('canvas');
+  await drawPortrait(canvas, entry.pic ?? placeholderPortrait(entry.category), SOUVENIR_COLORS);
+  return { name: `CODEX_${entry.name.replace(/\W+/g, '_')}.html`, html: buildSouvenir(entry, canvas.toDataURL('image/png'), footer) };
 }

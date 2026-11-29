@@ -4,6 +4,26 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-12 (2026-11-28)
+
+**New**
+- **War Plan** (Developer Mode): a questionnaire for this year's victory items, survival supplies, rivals, allies, intel targets and item kinds. Missions are built around the answers, progress toward each goal is counted as missions are approved, and MAKE A MISSION writes one for a goal. Cleared by START NEW EVENT.
+- **Asset Capture missions** from the War Plan: capture a victory item from a rival, recover one, stockpile supplies, raid a rival. Victory items and supplies are VITAL: no substitute is accepted.
+- **Field Intelligence missions** about a person, place, item, concept or rival faction, plus a new chain. Proof is physical: signed slips, rubbings, photos, or the item itself. Approved reports go to the Codex INTEL INBOX, where a developer accepts or discards them.
+- **No repeats:** the generator never makes the same core mission twice in an event (different names, diseases and serial numbers don't count as different). It shows how many are left. ALLOW REPEATS turns this off.
+- **Damage and Dust** display effects, each OFF / LIGHT / HEAVY.
+- **Help marker switch:** hide or show every "?" (SETTINGS → DISPLAY, any access mode).
+- **Souvenir file** for a Codex entry: one stand-alone page with no scripts. Opens on any phone or computer.
+- Codex: WASTELANDERS category; picture options to show the whole image and to invert dark drawings.
+
+**Changed**
+- Settings and Help are drop-downs.
+- "Director code" is now "developer code".
+- Missing-information, reason, new-event and erase prompts match the terminal.
+- The speed test also measures every effect on HEAVY.
+
+---
+
 ## 1.0.0-dev-11 (2026-11-28)
 
 **Fixed**

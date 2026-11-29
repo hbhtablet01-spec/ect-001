@@ -1,7 +1,9 @@
 // Screens and buttons. Everything that saves data goes through store.js.
 import { Store, APP_VERSION } from './store.js';
-import { generateMission, chainStepMission, CHAINS } from './generator.js';
-import { CATEGORIES, DIFFICULTIES, NEEDS } from './content.js';
+import { generateMission, chainStepMission, countCores, coreKeyOf, CHAINS } from './generator.js';
+import { CATEGORIES, DIFFICULTIES, NEEDS, TEMPLATES } from './content.js';
+import { cleanPlan, planText, planProgress, PLAN_FIELDS, FOCUS } from './warplan.js';
+import { applyWear, watchWear } from './wear.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
   PRESETS, applyPreset, addCurrency, formatReward, balances, rankFor, currencyName, totalsPromised, rewardFor,
@@ -19,7 +21,7 @@ import {
 } from './fieldmap.js';
 import {
   CODEX_CATEGORIES, CODEX_LIMITS, listEntries, getEntry, saveEntry, removeEntry, exportCodex, importCodex,
-  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait,
+  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile,
 } from './codex.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -32,7 +34,7 @@ const prefs = {
   set(k, v) { try { localStorage.setItem(`ect:${k}`, v); } catch { /* private mode */ } },
   del(k) { try { localStorage.removeItem(`ect:${k}`); } catch { /* ignore */ } },
 };
-// Access modes. BASE needs no code. DEVELOPER needs the director code.
+// Access modes. BASE needs no code. DEVELOPER needs the developer code.
 // (Older versions stored 'simple', 'basic' or 'complex': all of those are BASE now.)
 const TIERS = { base: 'BASE', developer: 'DEVELOPER' };
 const tier = () => (prefs.get('layout', 'base') === 'developer' ? 'developer' : 'base');
@@ -79,13 +81,15 @@ function look() {
     day: prefs.get('theme', 'dark') === 'day',
     scan: scanPref === 'on' ? 'heavy' : (SCAN_LEVELS.includes(scanPref) ? scanPref : 'light'),
     curve: prefs.get('curve', 'on') === 'off' ? 'off' : 'on',
+    damage: SCAN_LEVELS.includes(prefs.get('damage', 'off')) ? prefs.get('damage', 'off') : 'off',
+    dust: SCAN_LEVELS.includes(prefs.get('dust', 'off')) ? prefs.get('dust', 'off') : 'off',
     text: TEXT_SIZES.includes(Number(prefs.get('textsize', 100))) ? Number(prefs.get('textsize', 100)) : 100,
   };
 }
-const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, text ${l.text}%`; };
+const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, text ${l.text}%`; };
 
 // ---------------- defaults (set by the director in DEVELOPER mode) ----------------
-const FACTORY_LOOK = { color: 'green', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on', textsize: 100, immersion: 'off' };
+const FACTORY_LOOK = { color: 'green', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', helpmarks: 'on' };
 function savedDefaults() {
   try {
     const d = JSON.parse(prefs.get('defaults', 'null'));
@@ -95,11 +99,11 @@ function savedDefaults() {
 }
 function currentLookPrefs() {
   const l = look();
-  return { color: l.color, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off') };
+  return { color: l.color, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off'), damage: l.damage, dust: l.dust, helpmarks: helpMarks() ? 'on' : 'off' };
 }
 function describeDefaults(d) {
   const s = d.sound;
-  return `${PALETTES[d.look.color]?.label ?? d.look.color} text · ${d.look.theme === 'day' ? 'daylight' : 'night'} mode · scanlines ${String(d.look.scanlines).toUpperCase()} · curve ${String(d.look.curve).toUpperCase()} · startup text ${String(d.look.boot).toUpperCase()} · text ${d.look.textsize}% · immersion ${String(d.look.immersion).toUpperCase()} · sounds ${s.on ? `ON ${s.volume}%, crunch ${s.crunch}%` : 'OFF'}${s.hum ? `, hum ${s.humVolume}%` : ''}`;
+  return `${PALETTES[d.look.color]?.label ?? d.look.color} text · ${d.look.theme === 'day' ? 'daylight' : 'night'} mode · scanlines ${String(d.look.scanlines).toUpperCase()} · curve ${String(d.look.curve).toUpperCase()} · startup text ${String(d.look.boot).toUpperCase()} · text ${d.look.textsize}% · immersion ${String(d.look.immersion).toUpperCase()} · damage ${String(d.look.damage).toUpperCase()} · dust ${String(d.look.dust).toUpperCase()} · help markers ${String(d.look.helpmarks).toUpperCase()} · sounds ${s.on ? `ON ${s.volume}%, crunch ${s.crunch}%` : 'OFF'}${s.hum ? `, hum ${s.humVolume}%` : ''}`;
 }
 function applyDefaults(d = savedDefaults()) {
   for (const [k, v] of Object.entries(d.look)) prefs.set(k, v);
@@ -118,6 +122,8 @@ function applyLook(override = {}) {
   root.dataset.theme = mode;
   root.dataset.scan = l.scan;
   root.dataset.curve = l.curve;
+  root.dataset.damage = l.damage;
+  applyWear(l.damage, l.dust, l.day);
   root.style.setProperty('--text-scale', l.text / 100);
   $('meta[name=theme-color]')?.setAttribute('content', pal.bg);
 }
@@ -198,12 +204,14 @@ async function start() {
   applyLook();
   applyImmersion();
   startImmersionWatch();
+  watchWear();
   const env = prefs.get('env', 'live');
   await switchEnv(env, { quiet: true });
   window.addEventListener('hashchange', render);
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
+  document.addEventListener('invalid', onInvalid, true);
   // Remember which fold-out sections are open (the "toggle" event doesn't bubble, so listen on capture).
   document.addEventListener('toggle', (e) => {
     const key = e.target.dataset?.fold;
@@ -316,7 +324,7 @@ function route() {
 }
 const NAV = [
   ['home', 'COMMAND'], ['contractors', 'CONTRACTORS'], ['missions', 'MISSIONS'],
-  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['settings', 'SETTINGS'], ['help', 'HELP'],
+  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['warplan', 'WAR PLAN'], ['settings', 'SETTINGS'], ['help', 'HELP'],
 ];
 
 // ---------------- pop-ups ----------------
@@ -330,11 +338,15 @@ const INFO = {
   record: ['SERVICE RECORD', "One player's file: rank, rewards earned and owed, officer notes and mission history."],
   history: ['ASSIGNMENT HISTORY', 'Every mission this player has been given and how it ended.'],
   control: ['MISSION CONTROL', 'Where missions are made: generate one automatically, start a story chain, or write your own.'],
-  generator: ['PROCEDURAL GENERATOR', 'Builds a new mission from the terminal\'s mission library. Nothing goes on the board until you press PUBLISH. Don\'t like it? Press REGENERATE. Missions that depend on caps, items or trading always come with an IF NOT POSSIBLE task the player can do instead. Tick ALWAYS FINISHABLE ONLY to skip them.'],
+  generator: ['PROCEDURAL GENERATOR', 'Builds a new mission from the terminal\'s mission library. Nothing goes on the board until you press PUBLISH. Don\'t like it? Press REGENERATE. Missions that depend on caps, items or trading always come with an IF NOT POSSIBLE task the player can do instead. Tick ALWAYS FINISHABLE ONLY to skip them. The same core mission is never made twice in an event unless ALLOW REPEATS is ticked. New names, diseases and serial numbers do not count as new.'],
   chains: ['CHAIN MISSIONS', "Multi-part story missions. Starting one posts part 1. When a player's part is approved, the next part unlocks just for that player."],
   manual: ['WRITE A MISSION BY HAND', 'Write your own mission. It goes straight onto the board when you press PUBLISH.'],
   bounties: ['OPEN BOUNTIES', 'Anyone may go after these, whatever their rank, and nobody has to sign up first. The first person to bring the deliverable in is paid with CASH IN, and the bounty closes. A player who is not registered yet can be added right there by callsign.'],
   board: ['RANKED MISSIONS', 'These are assigned to one contractor, who must hold the listed rank or higher. The rank limits who may TAKE the mission. If someone else steals the goods and delivers them, pick that person under COMPLETED BY on the REVIEW screen. Change WHO CAN DO IT to turn a mission into an open bounty or move its rank. Missions where the bureau hands something over, and chain parts, cannot be open bounties.'],
+  warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Developer Mode only. Cleared by START NEW EVENT, after a backup."],
+  objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
+  inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
+  wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. Pictures only: buttons work the same.'],
   codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed only in Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
   review: ['COMPLETION REVIEW', 'Players currently out on missions. When a deliverable comes in, check it against the list. If someone other than the assigned contractor brought it (for example, they took it from them), pick them under COMPLETED BY: they get paid instead. APPROVE pays, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
@@ -343,7 +355,7 @@ const INFO = {
   owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
-  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. DEVELOPER can change setup or erase records and needs the director code.',
+  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. DEVELOPER can change setup or erase records and needs the developer code.',
     `<h3>BASE MODE</h3><ul>
       <li>Register contractors, view service records, write officer notes</li>
       <li>Generate missions (any type) and start chain missions</li>
@@ -356,14 +368,15 @@ const INFO = {
       <li>CANCEL an assignment</li>
       <li>Open bounties and ranked missions; read the Codex</li>
       <li>Field map, Training Simulation, display, sounds, reset to default, SAVE BACKUP, event summary, help</li></ul>
-    <h3>DEVELOPER ADDS (DIRECTOR CODE)</h3><ul>
+    <h3>DEVELOPER ADDS (DEVELOPER CODE)</h3><ul>
       <li>Override rank, active-mission and budget limits</li>
-      <li>Add, edit and remove Codex entries</li>
+      <li>Add, edit and remove Codex entries; accept intel reports; save souvenir files</li>
+      <li>War Plan questionnaire</li>
       <li>Reward corrections (REVERSE)</li>
       <li>Economy, ranks and limits setup</li>
       <li>Set the default look &amp; sound</li>
       <li>Restore from backup, start new event, erase training data</li>
-      <li>Diagnostics and battery log; change the director code</li>
+      <li>Diagnostics and battery log; change the developer code</li>
       <li>Where data is stored (Android and Apple)</li></ul>
     <p class="muted">While DEVELOPER is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`],
   environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The pink bar shows when you are in training.'],
@@ -376,14 +389,15 @@ const INFO = {
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
   display: ['DISPLAY', 'Text color, text size, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
-  newevent: ['START NEW EVENT', 'Clears players, assignments and rewards for a fresh event, after saving a backup. Settings and the mission board are kept.'],
+  newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties and the War Plan for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
   datamap: ['WHERE DATA IS STORED', 'Exactly what the terminal saves and where it sits on Android and Apple devices, plus how to view or erase it. Developer Mode only. The section for the device you are using is marked THIS DEVICE.'],
   defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
   sounds: ['SOUNDS', 'Terminal sound effects. Turn everything on or off, set the volume, and switch each kind of sound on or off. TEST plays a sample. Saved on this tablet only.'],
   summary: ['EVENT SUMMARY', 'Totals for the current event: who took part, how many missions were finished, rewards handed out, and the most active contractors. COPY SUMMARY gives you plain text to share.'],
   diagnostics: ['DIAGNOSTICS', 'Tests this tablet\'s speed and graphics automatically and builds a report you can copy and send to the developer. The battery log measures drain while the terminal sits open, so you don\'t have to watch it.'],
 };
-const q = (key) => (INFO[key] ? `<button type="button" class="qmark" data-action="info" data-key="${key}" aria-label="What is this section?">?</button>` : '');
+const helpMarks = () => prefs.get('helpmarks', 'on') !== 'off';
+const q = (key) => (helpMarks() && INFO[key] ? `<button type="button" class="qmark" data-action="info" data-key="${key}" aria-label="What is this section?">?</button>` : '');
 
 function closeModal() { $('#modal')?.remove(); }
 function openModal(html, size = '') {
@@ -397,6 +411,7 @@ function openModal(html, size = '') {
 function showMessage(title, html) {
   const m = openModal(`<h2>${esc(title)}</h2>${html}<button class="primary" data-close>CLOSE</button>`);
   m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-close]')) closeModal(); });
+  return m;
 }
 // Third entry (optional) is trusted, fixed HTML written in this file, for lists.
 function showInfo(key) {
@@ -465,10 +480,38 @@ async function pickContractor(title, text, { allowNew = false } = {}) {
   });
 }
 
-function ask(title, text, { secret = false, optional = false } = {}) {
+// Replaces the browser's own "please fill out this field" bubble with one that
+// matches the terminal. All of a form's problems are listed together.
+let invalidFields = null;
+function onInvalid(ev) {
+  ev.preventDefault();
+  const el = ev.target;
+  el.classList.add('bad');
+  el.addEventListener('input', () => el.classList.remove('bad'), { once: true });
+  if (invalidFields) { invalidFields.push(el); return; }
+  invalidFields = [el];
+  setTimeout(() => {
+    const fields = invalidFields;
+    invalidFields = null;
+    const label = (f) => {
+      let n = f.labels?.[0] ?? f.previousElementSibling;
+      while (n && n.tagName !== 'LABEL') n = n.previousElementSibling;
+      return (n?.textContent || f.placeholder || f.name || 'FIELD').trim();
+    };
+    const what = (f) => (f.validity.valueMissing ? 'REQUIRED' : f.validationMessage.toUpperCase());
+    if (fields[0].closest('#modal')) { toast(`${label(fields[0]).toUpperCase()}: ${what(fields[0])}`, true); fields[0].focus(); return; }
+    const m = showMessage('INFORMATION MISSING', `<p class="caution">THE TERMINAL CANNOT PROCEED UNTIL THESE ARE FILLED IN:</p>
+      <ul>${fields.map((f) => `<li><b>${esc(label(f).toUpperCase())}</b>: ${esc(what(f))}</li>`).join('')}</ul>`);
+    play('deny');
+    fields[0].closest('details:not([open])')?.setAttribute('open', '');
+    m.addEventListener('click', () => { if (!m.isConnected) fields[0].focus(); });
+  }, 0);
+}
+
+function ask(title, text, { secret = false, optional = false, value = '' } = {}) {
   return new Promise((resolve) => {
     const m = openModal(`<h2>${esc(title)}</h2><p>${esc(text)}</p>
-      <form data-modal-form><div class="row"><input class="grow" name="v" ${secret ? 'type="password" inputmode="numeric"' : ''} autocomplete="off" ${optional ? '' : 'required'}>
+      <form data-modal-form><div class="row"><input class="grow" name="v" value="${esc(value)}" ${secret ? 'type="password" inputmode="numeric"' : ''} autocomplete="off" ${optional ? '' : 'required'}>
       ${secret ? '<button type="button" data-reveal aria-label="Show or hide the code">SHOW</button>' : ''}</div>
       <button class="primary" type="submit">OK</button><button type="button" data-close>CANCEL</button></form>`);
     const input = $('input', m);
@@ -484,7 +527,7 @@ function ask(title, text, { secret = false, optional = false } = {}) {
   });
 }
 
-// ---------------- director code (guards DEVELOPER mode) ----------------
+// ---------------- developer code (guards DEVELOPER mode) ----------------
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 async function sha(text, salt) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${text}`))));
@@ -496,16 +539,16 @@ function makeRecoveryKey() {
 const codeRecord = () => { try { return JSON.parse(prefs.get('dcode', 'null')); } catch { return null; } };
 
 async function setDirectorCode() {
-  const code = await ask('SET DIRECTOR CODE', 'Choose a code of 4 to 8 digits. It is needed to enter DEVELOPER mode. Do not share it with staff.', { secret: true });
+  const code = await ask('SET DEVELOPER CODE', 'Choose a code of 4 to 8 digits. It is needed to enter DEVELOPER mode. Do not share it with staff.', { secret: true });
   if (code == null) return false;
   if (!/^\d{4,8}$/.test(code)) { toast('CODE MUST BE 4 TO 8 DIGITS.', true); return false; }
-  const again = await ask('CONFIRM DIRECTOR CODE', 'Enter the same code again.', { secret: true });
+  const again = await ask('CONFIRM DEVELOPER CODE', 'Enter the same code again.', { secret: true });
   if (again !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return false; }
   const key = makeRecoveryKey();
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   const rsalt = hex(crypto.getRandomValues(new Uint8Array(16)));
   prefs.set('dcode', JSON.stringify({ salt, hash: await sha(code, salt), rsalt, rhash: await sha(key, rsalt) }));
-  showMessage('WRITE THIS RECOVERY KEY DOWN', `<p>If the director code is ever forgotten, this key unlocks DEVELOPER mode. It is shown <b>only once</b>.</p>
+  showMessage('WRITE THIS RECOVERY KEY DOWN', `<p>If the developer code is ever forgotten, this key unlocks DEVELOPER mode. It is shown <b>only once</b>.</p>
     <p style="font-size:1.6rem;letter-spacing:.15em"><b>${key}</b></p><p class="caution">Keep it somewhere other than the tablet, e.g. your phone or wallet.</p>`);
   return true;
 }
@@ -516,14 +559,14 @@ function toBase() {
   toast('BASE MODE ACTIVE.');
   render();
 }
-// DEVELOPER: needs the director code (set one first if there is none yet).
+// DEVELOPER: needs the developer code (set one first if there is none yet).
 async function toDeveloper() {
   const rec = codeRecord();
   if (!rec) {
-    toast('FIRST, SET A DIRECTOR CODE.');
+    toast('FIRST, SET A DEVELOPER CODE.');
     if (!(await setDirectorCode())) return;
   } else {
-    const code = await ask('DIRECTOR CODE REQUIRED', 'Enter the director code to enter DEVELOPER mode.', { secret: true });
+    const code = await ask('DEVELOPER CODE REQUIRED', 'Enter the developer code to enter DEVELOPER mode.', { secret: true });
     if (code == null) return;
     if (await sha(code, rec.salt) !== rec.hash) { toast('ACCESS DENIED. INCORRECT CODE.', true); return; }
   }
@@ -534,14 +577,14 @@ async function toDeveloper() {
 async function recoverCode() {
   const rec = codeRecord();
   if (!rec) { prefs.set('layout', 'developer'); return render(); }
-  const key = await ask('RECOVERY KEY', 'Enter the recovery key that was shown when the director code was set (dashes optional).');
+  const key = await ask('RECOVERY KEY', 'Enter the recovery key that was shown when the developer code was set (dashes optional).');
   if (key == null) return undefined;
   const norm = key.toUpperCase().replace(/[^A-Z0-9]/g, '');
   const formatted = `${norm.slice(0, 4)}-${norm.slice(4, 8)}-${norm.slice(8)}`;
   if (await sha(formatted, rec.rsalt) !== rec.rhash) { toast('RECOVERY KEY NOT RECOGNIZED.', true); return undefined; }
   prefs.del('dcode');
   prefs.set('layout', 'developer');
-  toast('UNLOCKED. DIRECTOR CODE CLEARED: SET A NEW ONE NOW (SETTINGS → ACCESS MODE).');
+  toast('UNLOCKED. DEVELOPER CODE CLEARED: SET A NEW ONE NOW (SETTINGS → ACCESS MODE).');
   return render();
 }
 
@@ -564,10 +607,10 @@ async function render() {
         <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
       </div>
     </header>
-    <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}</nav>
+    <nav class="main">${NAV.filter(([id]) => id !== 'warplan' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, warplan, settings, help, summary };
   await (screens[name] || home)(view, s, arg);
 }
 
@@ -601,12 +644,11 @@ async function home(view, s) {
 function dataSafetyPanel(s) {
   const lastBackup = s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER';
   const stale = !s.lastBackupAt || Date.now() - new Date(s.lastBackupAt) > 2 * 3600e3;
-  return `<div class="panel ${stale ? 'warn' : ''}">
-      <h2>DATA SAFETY${q('safety')}</h2>
+  return fold('set-safety', false, `DATA SAFETY${stale ? ' <span class="caution">· BACKUP DUE</span>' : ''}${q('safety')}`, `
       <p>LAST BACKUP: <b class="${stale ? 'caution' : ''}">${lastBackup}</b>${stale ? ' — BACKUP RECOMMENDED (EVERY 2 HOURS)' : ''}</p>
       <p class="muted">A backup is a file saved to the tablet's Downloads folder. Copy it off the tablet too.</p>
       <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE NOW</button>
-    </div>`;
+    `, stale ? 'warn' : '');
 }
 
 async function contractors(view) {
@@ -680,7 +722,7 @@ function missionCard(m, economy, extra = '') {
   return `<div class="card">
     <div class="head"><b>${esc(m.title)}</b><span>${m.id ? esc(m.id) : '<span class="caution">PROPOSAL</span>'}</span></div>
     <div><span class="tag access">${esc(accessLabel(m, economy))}</span><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.difficulty.toUpperCase())}</span><span class="tag">~${m.minutes} MIN</span>
-      ${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
+      ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? '<span class="tag">WAR PLAN</span>' : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
       ${m.reservedFor ? `<span class="tag caution">RESERVED: ${esc(m.reservedFor)}</span>` : ''}</div>
     ${m.prep ? `<p class="caution"><b>BUREAU PREP:</b> ${esc(m.prep)}</p>` : ''}
     <p><b>OBJECTIVE:</b> ${esc(m.objective)}</p>
@@ -711,6 +753,7 @@ const canBeBounty = (m) => !m.chain && !m.issued;
 
 // "Always finishable": what the mission depends on, and what to accept instead.
 function fallbackHtml(m) {
+  if (m.vital) return '<p class="caution"><b>VITAL ITEM:</b> no substitute is accepted.</p>';
   if (!m.needs?.length) return '<p class="muted">✓ ALWAYS FINISHABLE: needs nothing from the field.</p>';
   return `<p><b>DEPENDS ON:</b> ${m.needs.map((n) => `<span class="tag caution">${esc(NEEDS[n] ?? n)}</span>`).join('')}</p>
     <p><b>IF NOT POSSIBLE:</b> ${esc(m.fallback)} <span class="muted">(Accept this instead, for the same reward.)</span></p>`;
@@ -730,6 +773,7 @@ async function missions(view, s) {
   const list = (await store.all('missions')).filter((m) => m.status === 'available').reverse();
   const opt = (vals, sel) => vals.map((v) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v.toUpperCase())}</option>`).join('');
   const f = JSON.parse(prefs.get('genfilter', '{}'));
+  const left = countCores(genOptions(f, await store.generatorOptions()));
   const open = list.filter((m) => m.access === 'open');
   const ranked = list.filter((m) => m.access !== 'open');
   const boardControls = (m) => `<button class="warn" data-action="withdraw" data-id="${esc(m.id)}">WITHDRAW</button>
@@ -746,6 +790,8 @@ async function missions(view, s) {
         <option value="open" ${f.access === 'open' ? 'selected' : ''}>OPEN BOUNTY (ANYONE, NO RANK NEEDED)</option>
         <option value="ranked" ${f.access === 'ranked' ? 'selected' : ''}>RANKED (RANK SUGGESTED FROM DIFFICULTY)</option></select>
       <label><input type="checkbox" name="selfContained" ${f.selfContained ? 'checked' : ''}> ALWAYS FINISHABLE ONLY (NOTHING THAT NEEDS CAPS, ITEMS OR TRADING)</label>
+      <label><input type="checkbox" name="allowRepeats" ${f.allowRepeats ? 'checked' : ''}> ALLOW REPEATS OF CORE MISSIONS</label>
+      <p class="muted">CORE MISSIONS LEFT FOR THE LAST FILTERS USED: <b>${left.left}</b> OF ${left.total}.</p>
       <button class="primary" type="submit">⚙ GENERATE</button>
     </form>`)}
     <div id="draft">${draft ? missionCard(draft, s.economy, `
@@ -778,9 +824,9 @@ async function missions(view, s) {
 }
 
 // A fold-out panel with a drop-down arrow. Open/closed is remembered on this tablet.
-function fold(key, openByDefault, title, body) {
+function fold(key, openByDefault, title, body, cls = '') {
   const open = prefs.get(`fold:${key}`, openByDefault ? 'open' : 'closed') === 'open';
-  return `<details class="panel fold" data-fold="${key}" ${open ? 'open' : ''}><summary><h2>${title}</h2></summary>${body}</details>`;
+  return `<details class="panel fold ${cls}" data-fold="${key}" ${open ? 'open' : ''}><summary><h2>${title}</h2></summary>${body}</details>`;
 }
 
 // Grey out missions the chosen contractor's rank is too low for.
@@ -967,6 +1013,77 @@ function enableMapDrag(wrap) {
   wrap.addEventListener('pointercancel', () => { start = null; });
 }
 
+// ---------------- war plan ----------------
+const PLAN_SECTIONS = [
+  ['plan-win', 'WINNING AND SURVIVING', ['condition', 'deadline']],
+  ['plan-assets', 'VICTORY ITEMS AND SUPPLIES', ['victory', 'supplies']],
+  ['plan-factions', 'RIVALS AND ALLIES', ['rivals', 'allies']],
+  ['plan-intel', 'INTEL TARGETS', ['people', 'places', 'items', 'concepts']],
+  ['plan-kinds', 'ITEM KINDS THIS YEAR', ['itemKinds']],
+];
+async function warplan(view, s) {
+  if (!dev()) {
+    view.innerHTML = '<h1>&gt; WAR PLAN</h1><div class="panel"><p class="caution">DEVELOPER MODE REQUIRED.</p></div>';
+    return;
+  }
+  const plan = cleanPlan(s.warPlan);
+  const progress = planProgress(plan, await store.all('assignments'));
+  const opts = await store.generatorOptions();
+  const left = countCores(opts);
+  const field = (key) => {
+    const [, kind, label, hint, example] = PLAN_FIELDS.find((f) => f[0] === key);
+    return `<label for="plan-${key}">${label}</label><p class="muted">${esc(hint)}</p>
+      <textarea id="plan-${key}" name="${key}" rows="${kind === 'text' ? 2 : 4}" placeholder="${esc(example)}">${esc(planText(plan, key, kind))}</textarea>`;
+  };
+  view.innerHTML = `
+    <h1>&gt; WAR PLAN${q('warplan')}</h1>
+    <div class="panel"><h2>OBJECTIVES${q('objectives')}</h2>
+      ${plan.condition ? `<p><b>OBJECTIVE:</b> ${esc(plan.condition)}</p>` : ''}${plan.deadline ? `<p><b>DEADLINE:</b> ${esc(plan.deadline)}</p>` : ''}
+      ${progress.map((g) => `<div class="goal"><div><b>${esc(g.name)}</b> <span class="muted">${g.list === 'victory' ? 'VICTORY ITEM' : 'SUPPLY'}</span> · ${g.have} OF ${g.need}${g.have >= g.need ? ' ✓ SECURED' : ''}</div>
+        <progress max="${g.need}" value="${Math.min(g.have, g.need)}"></progress>
+        ${g.have >= g.need ? '' : `<button data-action="goal-mission" data-id="${esc(`${g.list}|${g.name}`)}">⚙ MAKE A MISSION</button>`}</div>`).join('')
+        || '<p class="muted">NO OBJECTIVES YET. Fill in the questionnaire below and press SAVE WAR PLAN.</p>'}
+      <p class="muted">CORE MISSIONS AVAILABLE: ${left.left} UNUSED OF ${left.total}.</p>
+    </div>
+    <form data-form="warplan">
+      <div class="panel"><label for="plan-focus">MISSION FOCUS</label><p class="muted">Which kind of mission the generator should favor.</p>
+        <select id="plan-focus" name="focus">${Object.entries(FOCUS).map(([k, v]) => `<option value="${k}" ${k === plan.focus ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      ${PLAN_SECTIONS.map(([key, title, fields], i) => fold(key, i === 1, title, fields.map(field).join(''))).join('')}
+      <button class="primary" type="submit">✓ SAVE WAR PLAN</button>
+    </form>`;
+}
+
+// ---------------- intel: from a finished mission to the Codex inbox ----------------
+// The report is filed at once (so it can't be lost), then details can be typed in.
+// Entries only join the Codex when a developer accepts them.
+async function fileIntel(assignment) {
+  const intel = assignment.snapshot.intel;
+  if (!intel) return;
+  if (store.env === 'training') { toast('SIMULATION: INTEL IS NOT FILED IN THE REAL CODEX.'); return; }
+  const who = await store.get('contractors', assignment.completedBy ?? assignment.contractorId);
+  const stub = await saveEntry({
+    pending: true, category: intel.category, name: intel.subject.slice(0, CODEX_LIMITS.name), description: '',
+    source: `${assignment.id} · delivered by ${who?.callsign ?? assignment.contractorId}`,
+  });
+  await new Promise((resolve) => {
+    const m = openModal(`<h2>FILE INTEL REPORT</h2>
+      <p>Copy the facts from the intel slip. The report waits in the Codex inbox until a developer accepts it.</p>
+      <form data-modal-form>
+        <label>NAME OF THE ${esc(intel.kind.toUpperCase())} (CHARACTER NAMES ONLY)</label><input name="name" maxlength="${CODEX_LIMITS.name}" value="${esc(stub.name)}" required autocomplete="off">
+        <label>WHAT WE LEARNED</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}"></textarea>
+        <button class="primary" type="submit">✓ FILE REPORT</button><button type="button" data-close>ADD DETAILS LATER</button>
+      </form>`, 'wide');
+    m.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      await guard(async () => {
+        await saveEntry({ ...stub, ...Object.fromEntries(new FormData(ev.target)), pending: true });
+        closeModal(); toast('INTEL FILED IN THE CODEX INBOX.'); resolve();
+      });
+    });
+    m.addEventListener('click', (ev) => { if (ev.target.closest('[data-close]')) { closeModal(); resolve(); } });
+  });
+}
+
 // ---------------- codex ----------------
 let codexFilter = '';
 let codexSearch = '';
@@ -975,6 +1092,7 @@ async function codex(view) {
   const needle = codexSearch.toUpperCase();
   const shown = all.filter((e) => (!codexFilter || e.category === codexFilter)
     && (!needle || [e.name, e.title, e.affiliation, e.description].join(' ').toUpperCase().includes(needle)));
+  const inbox = dev() ? await listEntries({ pending: true }) : [];
   const used = CODEX_CATEGORIES.filter((c) => all.some((e) => e.category === c));
   view.innerHTML = `
     <h1>&gt; CODEX${q('codex')}</h1>
@@ -982,7 +1100,11 @@ async function codex(view) {
       <button class="primary" data-action="codex-add">+ ADD ENTRY</button>
       <button data-action="codex-export">⬇ SAVE CODEX FILE</button>
       <label>LOAD A CODEX FILE (ADDS ENTRIES, REMOVES NONE)</label>
-      <input type="file" accept=".json,application/json" data-input="codexfile"></div>` : ''}
+      <input type="file" accept=".json,application/json" data-input="codexfile"></div>
+      ${fold('codex-inbox', true, `INTEL INBOX (${inbox.length})${q('inbox')}`, inbox.map((e) => `<div class="card no-immerse"><div class="head"><b>${esc(e.name)}</b><span class="muted">${esc(e.category)}</span></div>
+        <p class="muted">${esc(e.source)}</p><p class="codex-text">${esc(e.description) || 'NO DETAILS TYPED IN YET.'}</p>
+        <button class="primary" data-action="inbox-accept" data-id="${esc(e.id)}">REVIEW AND ADD…</button>
+        <button class="warn" data-action="inbox-discard" data-id="${esc(e.id)}">DISCARD…</button></div>`).join('') || '<p class="muted">NO REPORTS WAITING.</p>')}` : ''}
     <div class="panel">
       <input data-input="codexsearch" placeholder="SEARCH THE CODEX" value="${esc(codexSearch)}">
       <div><button data-action="codex-filter" data-id="" class="${codexFilter ? '' : 'selected'}">ALL (${all.length})</button>
@@ -1017,10 +1139,16 @@ async function openCodexEntry(id) {
       <p class="codex-text">${esc(e.description) || '<span class="muted">NO FURTHER INFORMATION ON FILE.</span>'}</p>
     </div>
     <button class="primary" data-close>CLOSE</button>
-    ${dev() ? '<button data-edit>EDIT</button><button class="danger" data-remove>REMOVE ENTRY…</button>' : ''}`, 'wide');
+    ${dev() ? '<button data-souvenir>⬇ SAVE SOUVENIR FILE</button><button data-edit>EDIT</button><button class="danger" data-remove>REMOVE ENTRY…</button>' : ''}`, 'wide');
   m.addEventListener('click', async (ev) => {
     if (ev.target === m || ev.target.closest('[data-close]')) closeModal();
-    else if (ev.target.closest('[data-edit]')) editCodexEntry(e);
+    else if (ev.target.closest('[data-souvenir]')) {
+      await guard(async () => {
+        const f = await souvenirFile(e, `ENCLAVE COMMAND TERMINAL // ${(await store.settings()).eventName}`);
+        downloadFile(f.name, f.html, 'text/html');
+        toast(`SAVED TO DOWNLOADS: ${f.name}`);
+      });
+    } else if (ev.target.closest('[data-edit]')) editCodexEntry(e);
     else if (ev.target.closest('[data-remove]')) {
       const ok = await confirmBox(`REMOVE ${e.name}?`, `<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The entry and its picture are erased from this tablet. Older backup or Codex files still contain them.</p>`, 'REMOVE ENTRY');
       if (!ok || !dev()) return;
@@ -1045,10 +1173,11 @@ function editCodexEntry(e = {}) {
       <label>PICTURE</label><input type="file" accept="image/*" data-pic>
       <div class="codex-top"><div class="portrait-frame"><canvas class="portrait big"></canvas></div>
         <div data-crop hidden>
-          <label>ZOOM</label><input type="range" data-c="zoom" min="1" max="4" step="0.05" value="1">
+          <label>ZOOM</label><input type="range" data-c="zoom" min="0.5" max="4" step="0.05" value="1">
           <label>LEFT / RIGHT</label><input type="range" data-c="x" min="0" max="1" step="0.01" value="0.5">
           <label>UP / DOWN</label><input type="range" data-c="y" min="0" max="1" step="0.01" value="0.5">
-          <label>BRIGHTNESS</label><input type="range" data-c="bright" min="-100" max="100" step="5" value="0"></div></div>
+          <label>BRIGHTNESS</label><input type="range" data-c="bright" min="-100" max="100" step="5" value="0">
+          <label><input type="checkbox" data-c="invert"> INVERT (FOR DARK DRAWINGS ON WHITE)</label></div></div>
       <button type="button" class="warn" data-nopic ${e.pic ? '' : 'hidden'}>REMOVE PICTURE</button>
       <div><button class="primary" type="submit">✓ SAVE ENTRY</button><button type="button" data-close>CANCEL</button></div>
     </form>`, 'wide');
@@ -1057,7 +1186,7 @@ function editCodexEntry(e = {}) {
   let img = null;
   const preview = async () => {
     if (img) {
-      const crop = Object.fromEntries([...m.querySelectorAll('[data-c]')].map((i) => [i.dataset.c, Number(i.value)]));
+      const crop = Object.fromEntries([...m.querySelectorAll('[data-c]')].map((i) => [i.dataset.c, i.type === 'checkbox' ? i.checked : Number(i.value)]));
       const cut = cropPortrait(img, crop);
       pic = cut.toDataURL('image/jpeg', 0.85);
       await drawPortrait(canvas, cut);
@@ -1088,7 +1217,7 @@ function editCodexEntry(e = {}) {
     if (!dev()) return;
     const fd = Object.fromEntries(new FormData(ev.target));
     await guard(async () => {
-      const saved = await saveEntry({ ...fd, id: e.id, pic });
+      const saved = await saveEntry({ ...fd, id: e.id, pic, source: e.source, pending: false });
       closeModal();
       toast(`CODEX ENTRY SAVED: ${saved.name}`);
       await render();
@@ -1098,7 +1227,7 @@ function editCodexEntry(e = {}) {
 
 function displayPanel() {
   const l = look();
-  return `<div class="panel"><h2>DISPLAY${q('display')}</h2>
+  return fold('set-display', false, `DISPLAY${q('display')}`, `
       <label>TEXT COLOR</label>
       <div>${Object.entries(PALETTES).map(([id, p]) => `<button data-action="color" data-id="${id}" class="${l.color === id ? 'selected' : ''}"><span class="swatch" style="background:${p.dark.phosphor}"></span>${p.label}</button>`).join('')}</div>
       <label>TEXT SIZE: ${l.text}%</label>
@@ -1110,29 +1239,34 @@ function displayPanel() {
       <button data-action="scanlines">SCANLINES: ${l.scan.toUpperCase()}</button>
       <button data-action="curve">CURVED SCREEN: ${l.curve.toUpperCase()}</button>
       <button data-action="bootpref">STARTUP TEXT: ${prefs.get('boot', 'on').toUpperCase()}</button>
+      <label>WEAR AND TEAR${q('wear')}</label>
+      <button data-action="wear" data-id="damage">DAMAGE: ${l.damage.toUpperCase()}</button>
+      <button data-action="wear" data-id="dust">DUST: ${l.dust.toUpperCase()}</button>
+      <label>HELP MARKERS</label>
+      <button data-action="helpmarks" class="${helpMarks() ? 'selected' : ''}">"?" MARKERS: ${helpMarks() ? 'ON' : 'OFF'}</button>
       <label>IMMERSION${q('immersion')}</label>
       <button data-action="immersion" class="${immersionOn() ? 'selected' : ''}">IMMERSION FILTER: ${immersionOn() ? 'ON' : 'OFF'}</button>
       <label>RESET</label>
       <button class="warn" data-action="defaults-apply">↺ RESET DISPLAY &amp; SOUNDS TO DEFAULT</button>
-    </div>`;
+    `);
 }
 
 function defaultsPanel() {
   const d = savedDefaults();
-  return `<div class="panel" id="defaults"><h2>DEFAULT LOOK &amp; SOUND${q('defaults')}</h2>
-      <p>CURRENT DEFAULT${d.custom ? ' (SET BY DIRECTOR)' : ' (FACTORY)'}:</p>
+  return `<div id="defaults">${fold('set-defaults', false, `DEFAULT LOOK &amp; SOUND${q('defaults')}`, `
+      <p>CURRENT DEFAULT${d.custom ? ' (SET BY DEVELOPER)' : ' (FACTORY)'}:</p>
       <p class="muted">${esc(describeDefaults(d))}</p>
       <p>NOW SHOWING:</p>
       <p class="muted">${esc(describeDefaults({ look: currentLookPrefs(), sound: soundSettings() }))}</p>
       <button class="primary" data-action="defaults-save">SAVE CURRENT AS DEFAULT</button>
       <button data-action="defaults-apply">↺ RESET TO DEFAULT NOW</button>
       ${d.custom ? '<button class="warn" data-action="defaults-factory">RESTORE FACTORY DEFAULT</button>' : ''}
-    </div>`;
+    `)}</div>`;
 }
 
 function soundsPanel() {
   const s = soundSettings();
-  return `<div class="panel" id="sounds"><h2>SOUNDS${q('sounds')}</h2>
+  return `<div id="sounds">${fold('set-sounds', false, `SOUNDS${q('sounds')}`, `
       <button class="${s.on ? 'primary' : ''}" data-action="sound-master">ALL SOUNDS: ${s.on ? 'ON' : 'OFF'}</button>
       <label for="snd-vol">MASTER VOLUME: ${s.volume}%</label>
       <input id="snd-vol" type="range" min="0" max="100" step="5" value="${s.volume}" data-input="sound-volume">
@@ -1148,7 +1282,7 @@ function soundsPanel() {
       <label for="snd-hum">HUM VOLUME: ${s.humVolume}%</label>
       <input id="snd-hum" type="range" min="0" max="100" step="5" value="${s.humVolume}" data-input="sound-hum">
       <p class="muted">Sounds are made by the terminal itself (no recordings). The tablet's own volume buttons also apply. Sound starts after the first tap on the screen.</p>
-    </div>`;
+    `)}</div>`;
 }
 
 function deviceKind() {
@@ -1171,7 +1305,7 @@ function dataLocationsPanel() {
       <tr><td>Training records</td><td>Browser database <b>ect-training</b> (IndexedDB)</td></tr>
       <tr><td>Codex entries and their pictures (also inside backups)</td><td>Browser database <b>ect-codex</b> (IndexedDB)</td></tr>
       <tr><td>Field map image (not in backups)</td><td>Browser database <b>ect-map</b> (IndexedDB)</td></tr>
-      <tr><td>Map waypoints, display, sounds, layout, saved defaults, open panels, director-code fingerprint, last diagnostics, battery log</td><td>Browser key-value store (localStorage), keys starting <b>ect:</b></td></tr>
+      <tr><td>Map waypoints, display, sounds, layout, saved defaults, open panels, developer-code fingerprint, last diagnostics, battery log</td><td>Browser key-value store (localStorage), keys starting <b>ect:</b></td></tr>
       <tr><td>Offline copy of the app itself (no player data)</td><td>Browser cache <b>ect-v${esc(APP_VERSION)}</b></td></tr>
       <tr><td>Backups, diagnostics reports, event summaries</td><td>Ordinary files: <b>.json</b> (backups) and <b>.txt</b></td></tr>
     </table></div>
@@ -1206,7 +1340,7 @@ function diagnosticsPanel() {
   const last = (() => { try { return JSON.parse(prefs.get('lastbench', 'null')); } catch { return null; } })();
   const log = batteryLog();
   const sum = batterySummary(log);
-  return `<div class="panel"><h2>DIAGNOSTICS${q('diagnostics')}</h2>
+  return fold('set-diagnostics', false, `DIAGNOSTICS${q('diagnostics')}`, `
       <h3>SPEED AND GRAPHICS TEST (ABOUT 20 SECONDS)</h3>
       <p class="muted">Don't touch the screen while it runs. Your display settings are put back afterwards.</p>
       <button class="primary" data-action="bench">▶ RUN TEST</button>
@@ -1222,25 +1356,23 @@ function diagnosticsPanel() {
         ${log ? `${sum ? `<p>${esc(sum.text)}</p>` : ''}
           <button data-action="copy-report" data-id="battery">COPY BATTERY LOG</button>` : ''}`
       : '<p class="caution">THIS BROWSER DOES NOT REPORT BATTERY LEVEL.</p>'}
-    </div>`;
+    `);
 }
 
 async function settings(view, s) {
   const e = s.economy;
   const training = store.env === 'training';
   const t = tier();
-  const environmentPanel = `<div class="panel ${training ? 'warn' : ''}"><h2>ENVIRONMENT${q('environment')}</h2>
+  const environmentPanel = fold('set-environment', false, `ENVIRONMENT: ${training ? 'SIMULATION' : 'LIVE'}${q('environment')}`, `
       <p>NOW IN: <b>${training ? 'TRAINING SIMULATION' : 'LIVE EVENT'}</b>. The two have completely separate records.</p>
-      <button class="${training ? 'primary' : 'warn'}" data-action="env" data-env="${training ? 'live' : 'training'}">${training ? 'RETURN TO LIVE' : 'ENTER TRAINING SIMULATION'}</button>
-    </div>`;
+      <button class="${training ? 'primary' : 'warn'}" data-action="env" data-env="${training ? 'live' : 'training'}">${training ? 'RETURN TO LIVE' : 'ENTER TRAINING SIMULATION'}</button>`, training ? 'warn' : '');
   const tierBtn = (id) => `<button data-action="${id === 'developer' ? 'to-developer' : 'to-base'}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id === 'developer' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
-  const layoutPanel = `<div class="panel"><h2>ACCESS MODE: ${TIERS[t]}${q('layout')}</h2>
-      <p class="muted">BASE = everyday running, no code. DEVELOPER = setup, record corrections and erasing (director code).</p>
+  const layoutPanel = fold('set-access', true, `ACCESS MODE: ${TIERS[t]}${q('layout')}`, `
+      <p class="muted">BASE = everyday running, no code. DEVELOPER = setup, record corrections and erasing (developer code).</p>
       <div>${Object.keys(TIERS).map(tierBtn).join('')}</div>
       ${t === 'developer'
-        ? `<button data-action="set-code">${codeRecord() ? 'CHANGE DIRECTOR CODE' : 'SET DIRECTOR CODE'}</button>`
-        : (codeRecord() ? '<button data-action="recover-code">FORGOT CODE? USE RECOVERY KEY</button>' : '')}
-    </div>`;
+        ? `<button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER CODE' : 'SET DEVELOPER CODE'}</button>`
+        : (codeRecord() ? '<button data-action="recover-code">FORGOT CODE? USE RECOVERY KEY</button>' : '')}`);
   const common = `${layoutPanel}${environmentPanel}${dataSafetyPanel(s)}${displayPanel()}${soundsPanel()}`;
   if (t !== 'developer') {
     view.innerHTML = `
@@ -1252,8 +1384,7 @@ async function settings(view, s) {
   view.innerHTML = `
     <h1>&gt; SETTINGS${q('settings')}</h1>
     ${common}
-    <form class="panel" data-form="economy">
-      <h2>ECONOMY${q('economy')}</h2>
+    ${fold('set-economy', false, `ECONOMY, RANKS AND LIMITS${q('economy')}`, `<form data-form="economy">
       <p class="muted">Quick switch (changes which rewards are ON). Amounts and names stay as you set them below.</p>
       <div>${Object.entries(PRESETS).map(([id, p]) => `<button type="button" class="${e.preset === id ? 'primary' : ''}" data-action="preset" data-id="${id}">${esc(p.label.toUpperCase())}</button>`).join('')}</div>
       <div class="table-wrap"><table>
@@ -1283,19 +1414,17 @@ async function settings(view, s) {
       <label>MAX ACTIVE MISSIONS PER CONTRACTOR</label><input class="num" type="number" min="1" max="20" name="maxActive" value="${s.maxActivePerContractor}">
       <label>EVENT NAME</label><input name="eventName" value="${esc(s.eventName)}">
       <button class="primary" type="submit">SAVE SETTINGS</button>
-    </form>
+    </form>`)}
     ${defaultsPanel()}
-    <div class="panel"><h2>RESTORE FROM BACKUP${q('backup')}</h2>
+    ${fold('set-restore', false, `RESTORE FROM BACKUP${q('backup')}`, `
       <label>RESTORE FROM A BACKUP FILE (REPLACES ${training ? 'TRAINING' : 'LIVE'} RECORDS)</label>
       <input type="file" accept=".json,application/json" data-input="restore">
-      <div id="restore-preview"></div>
-    </div>
-    <div class="panel warn"><h2>START NEW EVENT${q('newevent')}</h2>
-      <p>Saves a backup first, then clears contractors, assignments and rewards. Keeps the mission board and all settings.
+      <div id="restore-preview"></div>`)}
+    ${fold('set-newevent', false, `START NEW EVENT${q('newevent')}`, `
+      <p>Saves a backup first, then clears contractors, assignments, rewards, finished bounties and the War Plan. Keeps the mission board, the Codex and all settings.
         Look at the <a href="#/summary">EVENT SUMMARY</a> first. It's cleared too.</p>
       <button class="warn" data-action="new-event">START NEW EVENT…</button>
-      ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}
-    </div>
+      ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}`, 'warn')}
     <div id="diagnostics">${diagnosticsPanel()}</div>
     ${dataLocationsPanel()}
     <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
@@ -1393,7 +1522,7 @@ async function summary(view, s) {
 async function help(view) {
   view.innerHTML = `
     <h1>&gt; HELP AND INSTRUCTIONS</h1>
-    <div class="panel"><h2>THE FIVE THINGS YOU DO</h2>
+    ${fold('help-five', true, 'THE FIVE THINGS YOU DO', `
       <ol>
         <li><b>REGISTER</b> — CONTRACTORS tab. Type a callsign, press REGISTER. Write their ID (CTR-0001…) on their card.</li>
         <li><b>MAKE A MISSION</b> — MISSIONS tab. Press GENERATE, read it, press PUBLISH (or REGENERATE).</li>
@@ -1401,15 +1530,23 @@ async function help(view) {
         <li><b>REVIEW</b> — When they come back with their deliverable, REVIEW tab. Check the list, press APPROVE, NEEDS REVISION, or FAILED.</li>
         <li><b>PAY</b> — REWARDS tab. Hand over what's owed, press MARK PAID.</li>
       </ol>
-      <p class="muted">Not sure what a section does? Tap the <b>?</b> next to its heading.</p></div>
-    <div class="panel"><h2>KEEPING DATA SAFE</h2>
+      <p class="muted">Not sure what a section does? Tap the <b>?</b> next to its heading. No ? showing? Turn on HELP MARKERS under SETTINGS → DISPLAY.</p>`)}
+    ${fold('help-more', false, 'BOUNTIES, RANKS, INTEL AND THE WAR PLAN', `
+      <ul>
+        <li><b>Open bounty:</b> nobody signs up. First person to deliver gets CASH IN on the MISSIONS tab.</li>
+        <li><b>Ranked mission:</b> assigned on the ASSIGN tab to someone with the rank. If a thief delivers it, pick them under COMPLETED BY on the REVIEW tab.</li>
+        <li><b>Intel mission:</b> when one is approved, type what was learned. It waits in the Codex inbox until a developer accepts it.</li>
+        <li><b>No repeats:</b> the generator never makes the same core mission twice in an event unless ALLOW REPEATS is ticked.</li>
+        <li><b>War Plan</b> (Developer Mode): enter this year's victory items, supplies, rivals and targets, and missions are built around them.</li>
+      </ul>`)}
+    ${fold('help-data', false, 'KEEPING DATA SAFE', `
       <ul>
         <li>Everything saves the moment you press a button. Closing the app is fine.</li>
         <li>Press SAVE BACKUP every 2 hours and at the end of each day. Files go to Downloads.</li>
         <li>Clearing the browser's site data, or uninstalling the app, ERASES records. Backups are the only protection.</li>
         <li>Practicing? Use SETTINGS → ENTER TRAINING SIMULATION. The pink bar means nothing you do counts.</li>
-      </ul></div>
-    <div class="panel"><h2>GLOSSARY</h2>
+      </ul>`)}
+    ${fold('help-glossary', false, 'GLOSSARY', `
       <ul>
         <li><b>Contractor</b> — a player who takes bureau missions.</li>
         <li><b>Deliverable</b> — the thing they hand back as proof.</li>
@@ -1418,8 +1555,8 @@ async function help(view) {
         <li><b>Chain mission</b> — a story in parts; finishing one part unlocks the next for that player.</li>
         <li><b>Owed</b> — earned but not yet physically handed over.</li>
         <li><b>Recorded only</b> — a reward like Merit that is tracked, not handed over.</li>
-        <li><b>Access mode</b> — BASE is the everyday mode, no code. DEVELOPER can change setup or erase records and needs the director code.</li>
-      </ul></div>`;
+        <li><b>Access mode</b> — BASE is the everyday mode, no code. DEVELOPER can change setup or erase records and needs the developer code.</li>
+      </ul>`)}`;
 }
 
 // ---------------- diagnostics hooks ----------------
@@ -1453,7 +1590,7 @@ async function doBenchmark() {
       progress,
       counts: recordCounts,
       timeScreens,
-      setEffects: (scan, curve) => applyLook({ scan, curve }),
+      setEffects: (scan, curve, damage = 'off', dust = 'off') => applyLook({ scan, curve, damage, dust }),
       restoreEffects: () => applyLook(),
     });
     prefs.set('lastbench', JSON.stringify(report));
@@ -1529,27 +1666,47 @@ async function onSubmit(ev) {
       return;
     }
     if (kind === 'economy') return saveEconomy(form);
+    if (kind === 'warplan' && dev()) {
+      const s = await store.settings();
+      s.warPlan = cleanPlan(fd);
+      await store.saveSettings(s);
+      toast('WAR PLAN SAVED. NEW MISSIONS WILL FOLLOW IT.');
+      await render();
+      window.scrollTo(0, 0);
+    }
   });
 }
 
+// Puts a new proposal in the draft box with who can do it. ANY: about half of
+// the missions that can be bounties become bounties.
+function setDraft(m, s, access) {
+  const open = access === 'open' || (!access && canBeBounty(m) && m.generation.seed % 2 === 0);
+  draft = Object.assign(m, open ? parseAccess('open') : parseAccess(suggestedMinRank(s.economy, m.difficulty)));
+}
+
+const genOptions = (fd, base) => ({
+  ...base,
+  category: fd.category || undefined,
+  difficulty: fd.difficulty || undefined,
+  maxMinutes: fd.maxMinutes ? Number(fd.maxMinutes) : undefined,
+  selfContained: !!fd.selfContained,
+  bountyOnly: fd.access === 'open',
+  allowRepeats: !!fd.allowRepeats,
+});
+
 async function doGenerate(fd) {
   const s = await store.settings();
-  const r = generateMission({
-    category: fd.category || undefined,
-    difficulty: fd.difficulty || undefined,
-    maxMinutes: fd.maxMinutes ? Number(fd.maxMinutes) : undefined,
-    selfContained: !!fd.selfContained,
-    bountyOnly: fd.access === 'open',
-    recentTemplateIds: s.recentTemplateIds,
-  });
+  const opts = { ...genOptions(fd, await store.generatorOptions()), recentTemplateIds: s.recentTemplateIds };
+  // REGENERATE should offer something different from what is on screen, if anything is left.
+  const skip = draft && coreKeyOf(draft);
+  let r = generateMission({ ...opts, used: skip ? new Set([...opts.used, skip]) : opts.used });
+  if (r.error && skip) r = generateMission(opts);
   if (r.error) { toast(r.error, true); return; }
-  draft = r.mission;
-  // ANY: about half of the missions that can be bounties become bounties.
-  const open = fd.access === 'open' || (!fd.access && canBeBounty(draft) && draft.generation.seed % 2 === 0);
-  Object.assign(draft, open ? parseAccess('open') : parseAccess(suggestedMinRank(s.economy, draft.difficulty)));
+  setDraft(r.mission, s, fd.access);
   await render();
   $('#draft').scrollIntoView();
 }
+
 
 async function saveEconomy(form) {
   const s = await store.settings();
@@ -1676,7 +1833,7 @@ async function onClick(ev) {
           draft = null; toast(`${m.id} PUBLISHED TO BOARD.`); return render();
         }
         case 'start-chain': {
-          const m = await store.createMission(chainStepMission(id, 0));
+          const m = await store.createMission(chainStepMission(id, 0, undefined, await store.generatorOptions()));
           toast(`${m.id} PUBLISHED: CHAIN PART 1.`); return render();
         }
         case 'withdraw': await store.setMissionStatus(id, 'withdrawn'); toast(`${id} WITHDRAWN.`); return render();
@@ -1690,6 +1847,7 @@ async function onClick(ev) {
             failed: 'ASSIGNMENT MARKED FAILED.', cancelled: 'ASSIGNMENT CANCELED.',
           }[r.assignment.status];
           toast(r.unlocked ? `${msg} NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : msg);
+          if (b.dataset.decision === 'approve') await fileIntel(r.assignment);
           return render();
         }
         case 'cash-in': {
@@ -1697,11 +1855,12 @@ async function onClick(ev) {
           if (!who) return undefined;
           const r = await store.cashIn(id, who);
           toast(`BOUNTY CLOSED. ${formatReward(s.economy, r.assignment.reward).toUpperCase()} AUTHORIZED FOR ${who}.`);
+          await fileIntel(r.assignment);
           return render();
         }
         case 'paid': await store.markPaid(id); toast('PAYMENT RECORDED.'); return render();
         case 'reverse': {
-          const reason = prompt('Reason for reversing this reward?');
+          const reason = await ask('REVERSE REWARD', 'Reason for reversing this reward. It is kept on record.');
           if (!reason) return undefined;
           await store.reverseEntry(id, reason); toast('ENTRY REVERSED.'); return render();
         }
@@ -1748,14 +1907,37 @@ async function onClick(ev) {
         case 'to-base': return toBase();
         case 'to-developer': return toDeveloper();
         case 'recover-code': return recoverCode();
-        case 'set-code': if (await setDirectorCode()) toast('DIRECTOR CODE SAVED.'); return render();
+        case 'set-code': if (await setDirectorCode()) toast('DEVELOPER CODE SAVED.'); return render();
         case 'bench': return doBenchmark();
+        case 'wear': {
+          const next = SCAN_LEVELS[(SCAN_LEVELS.indexOf(look()[id]) + 1) % SCAN_LEVELS.length];
+          prefs.set(id, next); applyLook();
+          return rerenderKeep(`[data-action="wear"][data-id="${id}"]`);
+        }
+        case 'helpmarks':
+          prefs.set('helpmarks', helpMarks() ? 'off' : 'on');
+          toast(`HELP MARKERS ${helpMarks() ? 'ON' : 'OFF'}.`);
+          return rerenderKeep('[data-action="helpmarks"]');
         case 'immersion':
           prefs.set('immersion', immersionOn() ? 'off' : 'on');
           applyImmersion();
           toast(immersionOn() ? 'IMMERSION FILTER ON. REAL-WORLD TERMS HIDDEN.' : 'IMMERSION FILTER OFF.');
           return rerenderKeep('[data-action="immersion"]');
+        case 'goal-mission': {
+          const [list, name] = id.split('|');
+          const opts = await store.generatorOptions();
+          opts.pools = { ...opts.pools, victoryItem: list === 'victory' ? [name] : [], supply: list === 'supplies' ? [name] : [] };
+          const r = generateMission({ ...opts, templates: TEMPLATES.filter((x) => x.goal?.list === list), focus: 'balanced' });
+          if (r.error) throw new Error(r.error);
+          setDraft(r.mission, s, '');
+          location.hash = '#/missions';
+          return undefined;
+        }
         case 'codex-open': return openCodexEntry(id);
+        case 'inbox-accept': { const e = await getEntry(id); if (e) editCodexEntry(e); return undefined; }
+        case 'inbox-discard':
+          if (!dev() || !(await confirmBox('DISCARD REPORT?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The contractor keeps the reward. Only this report is erased.</p>', 'DISCARD REPORT'))) return undefined;
+          await removeEntry(id); toast('REPORT DISCARDED.'); return render();
         case 'codex-filter': codexFilter = id; return render();
         case 'codex-add': return editCodexEntry({ category: codexFilter || CODEX_CATEGORIES[0] });
         case 'codex-export': {
@@ -1835,15 +2017,15 @@ async function onClick(ev) {
           pendingRestore = null; toast('RESTORE COMPLETE.'); location.hash = '#/home'; return render();
         }
         case 'new-event': {
-          const name = prompt('Name for the new event (e.g. REV 2027). This clears contractors, assignments and rewards after saving a backup.', s.eventName);
-          if (!name) return undefined;
+          const name = await ask('START NEW EVENT', 'Name for the new event (e.g. REV 2027). Contractors, assignments, rewards, finished bounties and the War Plan are cleared after a backup is saved.', { value: s.eventName });
+          if (!name?.trim()) return undefined;
           await downloadBackup('END-OF-EVENT');
           await store.startNewEvent(name.trim());
           toast(`NEW EVENT INITIALIZED: ${name.trim().toUpperCase()}`); location.hash = '#/home'; return render();
         }
         case 'wipe-training': {
           if (store.env !== 'training') return undefined;
-          if (!confirm('Erase ALL training data and training settings? Live is not affected.')) return undefined;
+          if (!(await confirmBox('ERASE TRAINING DATA?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>All training data and training settings are erased. Live records are not affected.</p>', 'ERASE TRAINING DATA'))) return undefined;
           await store.wipeAll(); toast('TRAINING DATA ERASED.'); return render();
         }
         default: return undefined;

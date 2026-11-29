@@ -6,14 +6,57 @@ import { TEMPLATES, POOLS, CHAINS, DIFFICULTIES } from './content.js';
 export const GENERATOR_VERSION = 1;
 const MAX_ATTEMPTS = 25;
 
-function fill(text, slots, rng, chosen) {
+function fill(text, slots, rng, chosen, pools) {
   return text.replace(/\{(\w+)\}/g, (m, key) => {
     if (chosen[key] !== undefined) return chosen[key];
-    const pool = slots?.[key] ?? POOLS[key];
-    if (!pool) return m; // left unresolved; validation will catch it
+    const pool = slots?.[key] ?? pools[key];
+    if (!pool?.length) return m; // left unresolved; validation will catch it
     chosen[key] = rng.pick(pool);
     return chosen[key];
   });
+}
+
+// ---------- core missions: what the player actually has to do ----------
+const keyFor = (t, diff, slots) => [t.id, t.scale ? diff : '', ...(t.core ?? []).map((k) => String(slots[k] ?? '').toLowerCase())].join('|');
+
+/** The core a mission belongs to (wording, names and serial numbers don't count), or null if hand-written. */
+export function coreKeyOf(m) {
+  const t = TEMPLATES.find((x) => x.id === m?.templateId);
+  return t && m.generation?.slots ? keyFor(t, m.difficulty, m.generation.slots) : null;
+}
+
+/** Every core mission a template can make: [{ key, difficulties, fixed, planned }] */
+function coresOf(t, pools, { difficulty, planned } = {}) {
+  let combos = [{}];
+  for (const k of t.core ?? []) combos = combos.flatMap((c) => (t.slots?.[k] ?? pools[k] ?? []).map((v) => ({ ...c, [k]: v })));
+  const diffs = t.difficulties.filter((d) => !difficulty || d === difficulty);
+  const out = new Map();
+  for (const fixed of combos) {
+    for (const d of diffs) {
+      const key = keyFor(t, d, fixed);
+      if (!out.has(key)) out.set(key, { key, difficulties: [], fixed, planned: Object.values(fixed).some((v) => planned?.has(v.toLowerCase())) });
+      out.get(key).difficulties.push(d);
+    }
+  }
+  return [...out.values()];
+}
+
+function matching(options) {
+  const pools = { ...POOLS, ...options.pools };
+  let list = (options.templates ?? TEMPLATES).filter((t) => (t.weight ?? 1) > 0 && (t.requires ?? []).every((k) => pools[k]?.length));
+  if (options.category) list = list.filter((t) => t.category === options.category);
+  if (options.difficulty) list = list.filter((t) => t.difficulties.includes(options.difficulty));
+  if (options.maxMinutes) list = list.filter((t) => t.minutes[0] <= options.maxMinutes);
+  if (options.bountyOnly) list = list.filter((t) => !t.issued);
+  if (options.selfContained) list = list.filter((t) => !t.needs?.length);
+  return { pools, list };
+}
+
+/** How many core missions fit these options, and how many are still unused. */
+export function countCores(options = {}) {
+  const { pools, list } = matching(options);
+  const all = list.flatMap((t) => coresOf(t, pools, options));
+  return { total: all.length, left: all.filter((c) => !options.used?.has(c.key)).length };
 }
 
 export function validateMission(m) {
@@ -27,20 +70,21 @@ export function validateMission(m) {
   if (!(m.minutes > 0)) problems.push('bad duration');
   if (!m.verification || m.verification.length === 0) problems.push('no verification checklist');
   // Always finishable: anything that depends on the field needs a fallback.
-  if (m.needs?.length && !String(m.fallback || '').trim()) problems.push('depends on the field but has no fallback');
+  // (War Plan items are vital: there no substitute is acceptable.)
+  if (m.needs?.length && !m.vital && !String(m.fallback || '').trim()) problems.push('depends on the field but has no fallback');
   return problems;
 }
 
 /**
  * Build one mission from a specific template.
  */
-export function buildFromTemplate(template, { seed, difficulty } = {}) {
+export function buildFromTemplate(template, { seed, difficulty, fixed = {}, pools = POOLS } = {}) {
   const s = seed ?? makeSeed();
   const rng = createRng(s);
   const diff = difficulty && template.difficulties.includes(difficulty)
     ? difficulty : rng.pick(template.difficulties);
   // Quantities that grow with difficulty (e.g. 5 / 10 / 15 caps) are fixed first.
-  const chosen = { ...(template.scale?.[diff] ?? {}) };
+  const chosen = { ...(template.scale?.[diff] ?? {}), ...fixed };
   const [lo, hi] = template.minutes;
   const minutes = Math.round(rng.int(lo, hi) / 5) * 5 || lo;
   const mission = {
@@ -48,58 +92,61 @@ export function buildFromTemplate(template, { seed, difficulty } = {}) {
     category: template.category,
     difficulty: diff,
     minutes,
-    title: fill(template.title, template.slots, rng, chosen),
-    objective: fill(template.objective, template.slots, rng, chosen),
-    deliverable: fill(template.deliverable, template.slots, rng, chosen),
-    verification: template.verification.map((v) => fill(v, template.slots, rng, chosen)),
-    benefit: fill(template.benefit, template.slots, rng, chosen),
+    title: fill(template.title, template.slots, rng, chosen, pools),
+    objective: fill(template.objective, template.slots, rng, chosen, pools),
+    deliverable: fill(template.deliverable, template.slots, rng, chosen, pools),
+    verification: template.verification.map((v) => fill(v, template.slots, rng, chosen, pools)),
+    benefit: fill(template.benefit, template.slots, rng, chosen, pools),
     ...(template.needs?.length ? { needs: [...template.needs] } : {}),
-    ...(template.fallback ? { fallback: fill(template.fallback, template.slots, rng, chosen) } : {}),
-    ...(template.prep ? { prep: fill(template.prep, template.slots, rng, chosen) } : {}),
+    ...(template.fallback ? { fallback: fill(template.fallback, template.slots, rng, chosen, pools) } : {}),
+    ...(template.prep ? { prep: fill(template.prep, template.slots, rng, chosen, pools) } : {}),
     ...(template.score ? { score: { ...template.score }, tier: template.tier } : {}),
+    ...(template.vital ? { vital: true } : {}),
     ...(template.issued ? { issued: true } : {}),
     ...(template.single ? { single: true } : {}),
     generation: { seed: s, generatorVersion: GENERATOR_VERSION, slots: chosen },
   };
+  if (template.intel) mission.intel = { kind: template.intel.kind, subject: chosen[template.intel.slot], category: template.intel.category };
+  if (template.goal) mission.goal = { list: template.goal.list, name: chosen[template.goal.slot], count: Number(chosen.count) };
   return mission;
 }
 
 /**
  * Generate a mission proposal.
- * options: { seed, category, difficulty, maxMinutes, selfContained, recentTemplateIds, templates }
+ * options: { seed, category, difficulty, maxMinutes, selfContained, bountyOnly, recentTemplateIds, templates,
+ *   pools, planned, focus (from the War Plan), used (Set of core keys already made), allowRepeats }
  * bountyOnly: only templates that can be open bounties (nothing issued at assignment).
  * selfContained: only templates that never depend on the field (no `needs`).
  * Returns { mission } or { error } — never loops forever.
  */
 export function generateMission(options = {}) {
-  const templates = options.templates ?? TEMPLATES;
   const recent = new Set(options.recentTemplateIds ?? []);
-  const baseSeed = options.seed ?? makeSeed();
-  const rng = createRng(baseSeed);
-
-  let candidates = templates.filter((t) => (t.weight ?? 1) > 0);
-  if (options.category) candidates = candidates.filter((t) => t.category === options.category);
-  if (options.difficulty) candidates = candidates.filter((t) => t.difficulties.includes(options.difficulty));
-  if (options.maxMinutes) candidates = candidates.filter((t) => t.minutes[0] <= options.maxMinutes);
-  if (options.bountyOnly) candidates = candidates.filter((t) => !t.issued);
-  if (options.selfContained) candidates = candidates.filter((t) => !t.needs?.length);
-
-  if (candidates.length === 0) {
+  const rng = createRng(options.seed ?? makeSeed());
+  const { pools, list } = matching(options);
+  if (list.length === 0) {
     return { error: 'NO MATCHING DIRECTIVES. Loosen the category, difficulty or time filter.' };
   }
-
+  let candidates = list.map((t) => {
+    const cores = coresOf(t, pools, options).filter((c) => options.allowRepeats || !options.used?.has(c.key));
+    return { ...t, weight: (t.weight ?? 1) * (options.focus && t.focus === options.focus ? 6 : 1), template: t, cores };
+  }).filter((c) => c.cores.length);
+  if (candidates.length === 0) {
+    return { error: 'NO NEW CORE MISSIONS LEFT FOR THESE FILTERS. Loosen them, add to the War Plan, or tick ALLOW REPEATS.' };
+  }
   // Prefer templates not used recently; fall back to all if every one was recent.
   const fresh = candidates.filter((t) => !recent.has(t.id));
-  const pool = fresh.length > 0 ? fresh : candidates;
+  if (fresh.length) candidates = fresh;
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const template = rng.weighted(pool);
-    if (!template) break;
+    const pick = rng.weighted(candidates);
+    if (!pick) break;
+    // Subjects named in the War Plan come before the built-in ones.
+    const first = pick.cores.filter((c) => c.planned);
+    const core = rng.pick(first.length ? first : pick.cores);
     const seed = Math.floor(rng.next() * 0xffffffff) >>> 0;
-    const mission = buildFromTemplate(template, { seed, difficulty: options.difficulty });
+    const mission = buildFromTemplate(pick.template, { seed, difficulty: rng.pick(core.difficulties), fixed: core.fixed, pools });
     if (options.maxMinutes && mission.minutes > options.maxMinutes) mission.minutes = options.maxMinutes;
-    const problems = validateMission(mission);
-    if (problems.length === 0) return { mission };
+    if (validateMission(mission).length === 0) return { mission };
   }
   return { error: 'GENERATOR COULD NOT BUILD A VALID DIRECTIVE. Check the content library.' };
 }
@@ -124,12 +171,21 @@ export function missingMissionFields(m) {
   return /\{\w+\}/.test(`${out.fallback} ${out.prep}`) ? null : out;
 }
 
-export function chainStepMission(chainId, stepIndex, seed) {
+/** One part of a chain. Picks a core mission not used yet when there is one. */
+export function chainStepMission(chainId, stepIndex, seed, { pools, planned, used } = {}) {
   const chain = CHAINS.find((c) => c.id === chainId);
   if (!chain || stepIndex < 0 || stepIndex >= chain.steps.length) return null;
   const template = TEMPLATES.find((t) => t.id === chain.steps[stepIndex]);
   if (!template) return null;
-  const m = buildFromTemplate(template, { seed });
+  const s = seed ?? makeSeed();
+  const all = { ...POOLS, ...pools };
+  const cores = coresOf(template, all, { planned });
+  const unused = cores.filter((c) => !used?.has(c.key));
+  const from = unused.length ? unused : cores;
+  const first = from.filter((c) => c.planned);
+  const rng = createRng(s);
+  const core = rng.pick(first.length ? first : from);
+  const m = buildFromTemplate(template, { seed: s, difficulty: rng.pick(core.difficulties), fixed: core.fixed, pools: all });
   m.title = `${chain.title} — PART ${stepIndex + 1} OF ${chain.steps.length}`;
   m.chain = { id: chainId, step: stepIndex, total: chain.steps.length };
   return m;
