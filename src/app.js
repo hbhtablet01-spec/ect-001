@@ -3,9 +3,9 @@ import { Store, APP_VERSION } from './store.js';
 import { generateMission, chainStepMission, countCores, coreKeyOf, itemOrder, CHAINS } from './generator.js';
 import { CATEGORIES, DIFFICULTIES, NEEDS, TEMPLATES, POOLS, SCARCITY } from './content.js';
 import { souvenirGif } from './souvenir.js';
-import { applyDistortion, pageBurst } from './distort.js';
+import { applyDistortion, pageWave } from './distort.js';
 import { bootLines, loadingLine } from './startup.js';
-import { applyOrder, startArranging, stopArranging, arranging } from './arrange.js';
+import { applyOrder, currentOrder, startArranging, stopArranging, arranging } from './arrange.js';
 import { Annex, BASIS, EXTRAS, cleanItem, itemStatus, newId } from './annex.js';
 import { cleanPlan, planFromForm, planText, planOptions, planProgress, PLAN_FIELDS, COLUMNS, ROW_DEFAULTS, FOCUS } from './warplan.js';
 import { applyWear, watchWear } from './wear.js';
@@ -41,12 +41,17 @@ const prefs = {
 };
 // Access modes. BASE needs no code. DEVELOPER needs the developer code.
 // (Older versions stored 'simple', 'basic' or 'complex': all of those are BASE now.)
-// [CLASSIFIED] (director) only reveals what is hidden elsewhere. It is never saved,
-// so closing the app always returns to BASE.
+// [CLASSIFIED] (director) reveals what is hidden elsewhere and runs everything in
+// DIRECTOR_CAN. It is never saved, so closing the app always returns to BASE.
+// DEVELOPER also has what could break the app: layout, defaults, restore, new event,
+// erasing, diagnostics and the developer code.
 const TIERS = { base: 'BASE', director: '[CLASSIFIED]', developer: 'DEVELOPER' };
 let director = false;
 const tier = () => (director ? 'director' : prefs.get('layout', 'base') === 'developer' ? 'developer' : 'base');
 const dev = () => tier() === 'developer';
+// What [CLASSIFIED] mode may do beyond BASE. DEVELOPER may do all of it too.
+const DIRECTOR_CAN = ['override', 'corrections', 'codex', 'economy'];
+const can = (what) => dev() || (director && DIRECTOR_CAN.includes(what));
 // Solid padlock drawn in the current text color, so it follows the display palette.
 const LOCK_ICON = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path fill="currentColor" d="M3 8V5.5a5 5 0 0 1 10 0V8h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h1Zm2.5 0h5V5.5a2.5 2.5 0 0 0-5 0V8Z"/></svg>';
 
@@ -234,7 +239,7 @@ async function start() {
   watchWear();
   const env = prefs.get('env', 'live');
   await switchEnv(env, { quiet: true });
-  window.addEventListener('hashchange', async () => { stopArranging(); await render(); pageBurst(); });
+  window.addEventListener('hashchange', async () => { stopArranging(); await render(); pageWave(); });
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
@@ -349,7 +354,7 @@ const NAV = [
 const INFO = {
   overview: ['COMMAND OVERVIEW', 'The status board at a glance: missions posted, players currently out on missions, missions finished, and physical rewards you still owe.'],
   quick: ['QUICK ACTIONS', 'Shortcuts to the everyday jobs. Numbers in brackets show how many are waiting.'],
-  safety: ['DATA SAFETY', 'Shows when the last backup file was saved. Records live only on this tablet, so save a backup about every 2 hours and copy it off the tablet.'],
+  safety: ['DATA BACKUP', 'Shows when the last backup file was saved. Records live only on this tablet, so save a backup about every 2 hours and copy it off the tablet.'],
   registry: ['CONTRACTOR REGISTRY', 'Every player signed up to take CDC missions. Each gets a permanent ID (CTR-0001…) to write on their card.'],
   register: ['REGISTER NEW CONTRACTOR', 'Signs up a new player. Callsign only: never enter real names, phone numbers or emails.'],
   onfile: ['CONTRACTORS ON FILE', 'All registered players. Search by callsign or ID, then press OPEN to see their service record.'],
@@ -364,10 +369,10 @@ const INFO = {
   warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Seen and changed only in [CLASSIFIED] mode. Cleared by START NEW EVENT, after a backup. SCARCITY limits how many of an item one mission asks for (common 2/4/6, uncommon 1/2/3, rare 1/1/2 for easy/standard/hard; unique always 1, one mission at a time) and rarer items pay more. Missions never ask for more than is still needed or exists. PRIORITY sets how often an item or place comes up. Rows left blank are ignored."],
   objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
   examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
-  arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND to keep it as the default.'],
+  arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. The WAR PLAN page is arranged in [CLASSIFIED] mode, with the same button. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND (Developer Mode) to keep it as the default.'],
   inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
-  wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters, and one whenever the page changes. They always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
-  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed only in Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out. Fields ticked [CLASSIFIED] are hidden from everyone, Developer Mode included; their real text is shown only in [CLASSIFIED] mode, and changed only on the [CLASSIFIED] page.'],
+  wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters, and a sideways wave whenever the page changes. They always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
+  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed in [CLASSIFIED] mode and Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out. Fields ticked [CLASSIFIED] are hidden from everyone, Developer Mode included; their real text is shown and changed only in [CLASSIFIED] mode. Souvenir files never contain it.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
   review: ['COMPLETION REVIEW', 'Players currently out on missions. When a deliverable comes in, check it against the list. If someone other than the assigned contractor brought it (for example, they took it from them), pick them under COMPLETED BY: they get paid instead. APPROVE pays, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
   ledger: ['REWARD LEDGER', 'Tracks every reward earned, owed and handed over.'],
@@ -375,7 +380,7 @@ const INFO = {
   owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
-  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. [CLASSIFIED] shows what is hidden in the other modes and needs its own code. DEVELOPER can change setup or erase records and needs the developer code. One mode at a time.',
+  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. [CLASSIFIED] shows what is hidden in the other modes, runs the economy, the Codex and corrections, and needs its own code. DEVELOPER can also change the layout and defaults, restore, erase and test, and needs the developer code. One mode at a time.',
     `<h3>BASE MODE</h3><ul>
       <li>Register contractors, view service records, write officer notes</li>
       <li>Generate missions (any type) and start chain missions</li>
@@ -389,14 +394,15 @@ const INFO = {
       <li>Open bounties and ranked missions; read the Codex</li>
       <li>Field map, Training Simulation, display, sounds, reset to default, SAVE BACKUP, event summary, help</li></ul>
     <h3>[CLASSIFIED] ADDS ([CLASSIFIED] CODE)</h3><ul>
-      <li>Opens the [CLASSIFIED] page: the agenda and the War Plan questionnaire</li>
-      <li>Shows Codex fields marked [CLASSIFIED]</li>
-      <li>No Developer controls. Returns to BASE when the app is closed, or by tapping Director Access Enabled</li></ul>
-    <h3>DEVELOPER ADDS (DEVELOPER CODE)</h3><ul>
+      <li>Opens the [CLASSIFIED] page (its tab reads WAR PLAN while in this mode): the agenda and the War Plan questionnaire, and ARRANGE for that page</li>
+      <li>Shows and edits Codex fields marked [CLASSIFIED]</li>
       <li>Override rank, active-mission and budget limits</li>
       <li>Add, edit and remove Codex entries; accept intel reports; save souvenir files</li>
       <li>Reward corrections (REVERSE)</li>
       <li>Economy, ranks and limits setup</li>
+      <li>Returns to BASE when the app is closed, or by tapping Director Access Enabled</li></ul>
+    <h3>DEVELOPER ADDS (DEVELOPER CODE)</h3><ul>
+      <li>Overrides, Codex controls, corrections and economy, as above, but not what is marked [CLASSIFIED]</li>
       <li>Arrange the sections of any page</li>
       <li>Set the default look, sound and layout</li>
       <li>Restore from backup, start new event, erase training data</li>
@@ -624,6 +630,11 @@ async function recoverCode() {
 }
 
 // ---------------- render ----------------
+// The agenda and the War Plan are two pages under one tab, so each keeps its own order.
+// Only [CLASSIFIED] mode can arrange them: nobody else sees them.
+const canArrange = (name) => (director ? name === 'classified' : dev());
+const pageKey = (name, arg) => (director && name === 'classified' ? `classified-${arg === 'warplan' ? 'warplan' : 'agenda'}` : name);
+let originalOrder = {}; // the order the screen was drawn in, before any saved order
 async function render() {
   stopArranging();
   const { name, arg } = route();
@@ -639,18 +650,22 @@ async function render() {
     <header class="top">
       <div class="brand">ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}</div>
       <div class="head-right">
-        ${dev() ? '<button class="txt" data-action="arrange">⇅ ARRANGE</button>' : ''}
+        ${canArrange(name) ? '<button class="txt" data-action="arrange">⇅ ARRANGE</button>' : ''}
         <button class="txt" data-action="textsize" data-id="-1" aria-label="Smaller text">A−</button>
         <button class="txt" data-action="textsize" data-id="1" aria-label="Larger text">A+</button>
         <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
       </div>
     </header>
-    <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${label}${id === 'classified' && !director ? LOCK_ICON : ''}</a>`).join('')}</nav>
+    <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${id !== 'classified' ? label : director ? 'WAR PLAN' : label + LOCK_ICON}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
   const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, classified: classifiedScreen };
   await (screens[name] || home)(view, s, arg);
-  if (view.isConnected) applyOrder(screens[name] ? name : 'home', orders());
+  if (view.isConnected) {
+    const page = pageKey(screens[name] ? name : 'home', arg);
+    originalOrder = currentOrder(page);
+    applyOrder(page, orders());
+  }
   drawRefs(view).catch(console.error);
 }
 
@@ -681,10 +696,10 @@ async function home(view, s) {
 }
 
 // Last-backup status and the SAVE button (SETTINGS screen, every access level).
-function dataSafetyPanel(s) {
+function dataBackupPanel(s) {
   const lastBackup = s.lastBackupAt ? fmtTime(s.lastBackupAt) : 'NEVER';
   const stale = !s.lastBackupAt || Date.now() - new Date(s.lastBackupAt) > 2 * 3600e3;
-  return fold('set-safety', false, `DATA SAFETY${stale ? ' <span class="caution">· BACKUP DUE</span>' : ''}${q('safety')}`, `
+  return fold('set-safety', false, `DATA BACKUP${stale ? ' <span class="caution">· BACKUP DUE</span>' : ''}${q('safety')}`, `
       <p>LAST BACKUP: <b class="${stale ? 'caution' : ''}">${lastBackup}</b>${stale ? ' — BACKUP RECOMMENDED (EVERY 2 HOURS)' : ''}</p>
       <p class="muted">A backup is a file saved to the tablet's Downloads folder. Copy it off the tablet too.</p>
       <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE NOW</button>
@@ -912,7 +927,7 @@ async function assign(view, s) {
       <select name="missionId" required><option value="">— SELECT —</option>
         ${ms.map((m) => `<option value="${esc(m.id)}" ${ranks && m.minRank > 0 ? `data-ok="${m.minRank}" data-for="${esc(m.reservedFor ?? '')}"` : ''} ${m.id === preMission ? 'selected' : ''}>${esc(m.id)} · ${esc(m.title)} · ${esc(m.difficulty.toUpperCase())}${ranks && m.minRank > 0 ? ` · ${esc(rankNameAt(s.economy, m.minRank))}+` : ''}${m.reservedFor ? ` (FOR ${esc(m.reservedFor)})` : ''}</option>`).join('')}</select>
       <p class="muted">Open bounties are not assigned: use CASH IN on the MISSIONS screen when one is delivered.</p>
-      ${!dev() ? '' : '<label><input type="checkbox" name="override"> OVERRIDE LIMITS (RANK / ACTIVE LIMIT / BUDGET)</label>'}
+      ${!can('override') ? '' : '<label><input type="checkbox" name="override"> OVERRIDE LIMITS (RANK / ACTIVE LIMIT / BUDGET)</label>'}
       <button class="primary" type="submit">▸ CONFIRM ASSIGNMENT</button>
       ${!cs.length ? '<p class="caution">NO CONTRACTORS. <a href="#/contractors">REGISTER ONE FIRST.</a></p>' : ''}
       ${!ms.length ? '<p class="caution">NO RANKED MISSIONS ON BOARD. <a href="#/missions">GENERATE ONE FIRST.</a></p>' : ''}
@@ -979,7 +994,7 @@ async function ledger(view, s) {
       ${owed.map((e) => `<tr><td>${esc(name[e.contractorId] ?? e.contractorId)}</td><td><b>${e.amount} ${esc(currencyName(s.economy, e.currencyId))}</b></td><td>${esc(e.assignmentId)}</td>
         <td><button class="primary" data-action="paid" data-id="${esc(e.id)}">MARK PAID</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">NOTHING OWED.</td></tr>'}
       </table></div></div>
-    ${!dev() ? '' : `<details class="panel"><summary><b>RECENT ENTRIES / CORRECTIONS</b>${q('corrections')}</summary>
+    ${!can('corrections') ? '' : `<details class="panel"><summary><b>RECENT ENTRIES / CORRECTIONS</b>${q('corrections')}</summary>
       <div class="table-wrap"><table><tr><th>WHEN</th><th>CONTRACTOR</th><th>REWARD</th><th>STATE</th><th></th></tr>
       ${recent.map((e) => `<tr><td>${fmtTime(e.earnedAt)}</td><td>${esc(name[e.contractorId] ?? e.contractorId)}</td><td>${e.amount} ${esc(currencyName(s.economy, e.currencyId))}</td>
         <td>${e.reversed ? `REVERSED: ${esc(e.reversedReason)}` : e.physical ? (e.paidAt ? `PAID ${fmtTime(e.paidAt)}` : 'OWED') : 'RECORDED'}</td>
@@ -1110,7 +1125,7 @@ async function warplan(view, s) {
       <textarea id="plan-${key}" name="${key}" rows="${kind === 'text' ? 2 : 4}" placeholder="${esc(example)}">${esc(planText(plan, key, kind))}</textarea>`;
   };
   view.innerHTML = `
-    <h1>&gt; [CLASSIFIED]: WAR PLAN${q('warplan')}</h1>
+    <h1>&gt; WAR PLAN${q('warplan')}</h1>
     ${classifiedTabs('warplan')}
     <div class="panel"><h2>OBJECTIVES${q('objectives')}</h2>
       ${plan.condition ? `<p><b>OBJECTIVE:</b> ${esc(plan.condition)}</p>` : ''}${plan.deadline ? `<p><b>DEADLINE:</b> ${esc(plan.deadline)}</p>` : ''}
@@ -1289,7 +1304,7 @@ async function annexScreen(view, s) {
       ${c.recovered ? '' : `<button data-action="annex-recovered" data-id="${esc(c.id)}">RECOVERED</button>`}<button class="warn" data-action="annex-dropcache" data-id="${esc(c.id)}">REMOVE…</button></p>`).join('') || '<p class="muted">NOTHING HIDDEN YET.</p>')}
     ${fold('annex-codex', false, `CLASSIFIED CODEX FIELDS (${entries.filter((e) => e.classified?.length).length})`, entries.filter((e) => e.classified?.length).map((e) => `<div class="card no-immerse"><b>${esc(e.name)}</b>
       ${e.classified.map((k) => `<p><span class="muted">${CLASSIFIABLE[k]}:</span> ${k === 'pic' ? '(picture hidden)' : esc(e[k]) || '(blank)'}</p>`).join('')}
-      <button data-action="annex-codexedit" data-id="${esc(e.id)}">EDIT</button></div>`).join('') || '<p class="muted">NONE. In Developer Mode, edit a Codex entry and tick the fields to classify.</p>')}
+      <button data-action="annex-codexedit" data-id="${esc(e.id)}">EDIT</button></div>`).join('') || '<p class="muted">NONE. Edit a Codex entry and tick the fields to classify.</p>')}
     ${fold('annex-code', false, 'CODE', '<button data-action="classified-set">CHANGE THE [CLASSIFIED] CODE</button>')}`;
 }
 
@@ -1345,7 +1360,7 @@ async function annexAction(action, id, s) {
         <button class="primary" type="submit">✓ SAVE</button><button type="button" data-close>CANCEL</button></form>`,
       (fd) => annexEdit((d) => { d.caches.push({ id: newId(), itemId: id, count: fd.count, where: fd.where, at: new Date().toISOString() }); }));
     }
-    case 'annex-codexedit': { const e = await getEntry(id); if (e) editCodexEntry(e, null, true); return undefined; }
+    case 'annex-codexedit': { const e = await getEntry(id); if (e) editCodexEntry(e); return undefined; }
     case 'annex-order': return annexOrder(id, s);
     default: return undefined;
   }
@@ -1425,7 +1440,7 @@ async function annexOrder(itemId, s) {
 
 // ---------------- intel: from a finished mission to the Codex inbox ----------------
 // The report is filed at once (so it can't be lost), then details can be typed in.
-// Entries only join the Codex when a developer accepts them.
+// Entries only join the Codex when accepted in [CLASSIFIED] mode or Developer Mode.
 async function fileIntel(assignment) {
   const intel = assignment.snapshot.intel;
   if (!intel) return;
@@ -1437,7 +1452,7 @@ async function fileIntel(assignment) {
   });
   await new Promise((resolve) => {
     const m = openModal(`<h2>FILE INTEL REPORT</h2>
-      <p>Type in what the contractor learned. The report waits in the Codex inbox until a developer accepts it.</p>
+      <p>Type in what the contractor learned. The report waits in the Codex inbox until it is accepted in [CLASSIFIED] or Developer Mode.</p>
       <form data-modal-form>
         <label>NAME OF THE ${esc(intel.kind.toUpperCase())} (CHARACTER NAMES ONLY)</label><input name="name" maxlength="${CODEX_LIMITS.name}" value="${esc(stub.name)}" required autocomplete="off">
         <label>WHAT WE LEARNED</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}"></textarea>
@@ -1462,11 +1477,11 @@ async function codex(view) {
   const needle = codexSearch.toUpperCase();
   const shown = all.filter((e) => (!codexFilter || e.category === codexFilter)
     && (!needle || [e.name, e.title, e.affiliation, e.description].join(' ').toUpperCase().includes(needle)));
-  const inbox = dev() ? await listEntries({ pending: true }) : [];
+  const inbox = can('codex') ? await listEntries({ pending: true }) : [];
   const used = CODEX_CATEGORIES.filter((c) => all.some((e) => e.category === c));
   view.innerHTML = `
     <h1>&gt; CODEX${q('codex')}</h1>
-    ${dev() ? `<div class="panel"><h2>CODEX CONTROLS</h2>
+    ${can('codex') ? `<div class="panel"><h2>CODEX CONTROLS</h2>
       <button class="primary" data-action="codex-add">+ ADD ENTRY</button>
       <button data-action="codex-export">⬇ SAVE CODEX FILE</button>
       <label>LOAD A CODEX FILE (ADDS ENTRIES, REMOVES NONE)</label>
@@ -1485,7 +1500,7 @@ async function codex(view) {
       <div class="codex-list no-immerse">${list.map((e) => `<button class="codex-item" data-action="codex-open" data-id="${esc(e.id)}">
         <canvas class="portrait" data-portrait="${esc(e.id)}" aria-hidden="true"></canvas>
         <span><b>${esc(e.name)}</b>${e.title ? `<br><span class="muted">${sealed(roleLine(e))}</span>` : ''}</span></button>`).join('')}</div>`).join('')
-      || `<p class="muted">${all.length ? 'NO MATCHING ENTRIES.' : `NO CODEX ENTRIES ON FILE.${dev() ? ' PRESS ADD ENTRY TO CREATE ONE.' : ''}`}</p>`}`;
+      || `<p class="muted">${all.length ? 'NO MATCHING ENTRIES.' : `NO CODEX ENTRIES ON FILE.${can('codex') ? ' PRESS ADD ENTRY TO CREATE ONE.' : ''}`}</p>`}`;
   await Promise.all(shown.map((e) => drawEntry($(`[data-portrait="${CSS.escape(e.id)}"]`, view), e)));
 }
 
@@ -1503,7 +1518,8 @@ async function drawEntry(canvas, e) {
 async function openCodexEntry(id) {
   const full = await getEntry(id);
   if (!full) { toast('ENTRY NOT FOUND.', true); return; }
-  const e = codexView(full); // hidden fields never reach the screen or a souvenir (those need Developer Mode)
+  const e = codexView(full); // hidden fields reach the screen only in [CLASSIFIED] mode
+  const keepsake = publicEntry(full); // and never a souvenir, which is given away
   const m = openModal(`<div class="codex-entry no-immerse">
       <p class="muted">ENCLAVE ARCHIVE // ${esc(e.category)}</p>
       <div class="codex-top">
@@ -1516,7 +1532,7 @@ async function openCodexEntry(id) {
       <p class="codex-text">${sealed(e.description) || '<span class="muted">NO FURTHER INFORMATION ON FILE.</span>'}</p>
     </div>
     <button class="primary" data-close>CLOSE</button>
-    ${dev() ? '<button data-gif>⬇ SAVE SOUVENIR GIF</button><button data-souvenir>⬇ SAVE WEB PAGE</button><button data-edit>EDIT</button><button class="danger" data-remove>REMOVE ENTRY…</button>' : ''}`, 'wide');
+    ${can('codex') ? '<button data-gif>⬇ SAVE SOUVENIR GIF</button><button data-souvenir>⬇ SAVE WEB PAGE</button><button data-edit>EDIT</button><button class="danger" data-remove>REMOVE ENTRY…</button>' : ''}`, 'wide');
   m.addEventListener('click', async (ev) => {
     if (ev.target === m || ev.target.closest('[data-close]')) closeModal();
     else if (ev.target.closest('[data-gif]')) {
@@ -1524,31 +1540,32 @@ async function openCodexEntry(id) {
       btn.disabled = true;
       toast('MAKING THE GIF. THIS TAKES A FEW SECONDS…');
       await guard(async () => {
-        const f = await souvenirGif(e, `ENCLAVE COMMAND TERMINAL // ${(await store.settings()).eventName}`);
+        const f = await souvenirGif(keepsake, `ENCLAVE COMMAND TERMINAL // ${(await store.settings()).eventName}`);
         downloadFile(f.name, f.bytes, 'image/gif');
         toast(`SAVED TO DOWNLOADS: ${f.name} (${(f.bytes.length / 1048576).toFixed(1)} MB)`);
       });
       btn.disabled = false;
     } else if (ev.target.closest('[data-souvenir]')) {
       await guard(async () => {
-        const f = await souvenirFile(e, `ENCLAVE COMMAND TERMINAL // ${(await store.settings()).eventName}`);
+        const f = await souvenirFile(keepsake, `ENCLAVE COMMAND TERMINAL // ${(await store.settings()).eventName}`);
         downloadFile(f.name, f.html, 'text/html');
         toast(`SAVED TO DOWNLOADS: ${f.name}`);
       });
     } else if (ev.target.closest('[data-edit]')) editCodexEntry(full);
     else if (ev.target.closest('[data-remove]')) {
       const ok = await confirmBox(`REMOVE ${e.name}?`, `<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The entry and its picture are erased from this tablet. Older backup or Codex files still contain them.</p>`, 'REMOVE ENTRY');
-      if (!ok || !dev()) return;
+      if (!ok || !can('codex')) return;
       await guard(async () => { await removeEntry(e.id); toast(`CODEX ENTRY REMOVED: ${e.name}`); await render(); });
     }
   });
   await drawEntry($('canvas', m), e);
 }
 
-// Add or edit an entry (Developer Mode only).
-// unsealed: opened from the [CLASSIFIED] page, so hidden fields are shown and can be unmarked.
-function editCodexEntry(e = {}, report = null, unsealed = false) {
-  if (!dev() && !(unsealed && director)) return;
+// Add or edit an entry ([CLASSIFIED] mode and Developer Mode).
+// In [CLASSIFIED] mode hidden fields are shown and can be unmarked.
+function editCodexEntry(e = {}, report = null) {
+  if (!can('codex')) return;
+  const unsealed = director;
   const hidden = unsealed ? [] : (e.classified ?? []);
   const isHidden = (k) => hidden.includes(k);
   const tick = (k) => `<label><input type="checkbox" name="seal-${k}" ${e.classified?.includes(k) ? 'checked' : ''} ${isHidden(k) ? 'disabled' : ''}> [CLASSIFIED]</label>`;
@@ -1561,7 +1578,7 @@ function editCodexEntry(e = {}, report = null, unsealed = false) {
       ${field('affiliation', 'AFFILIATION (OPTIONAL)', 'e.g. Enclave')}
       ${field('status', 'STATUS (OPTIONAL)', 'e.g. Active, Missing, Classified')}
       <label>DESCRIPTION</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}" ${isHidden('description') ? 'disabled' : ''}>${isHidden('description') ? '[CLASSIFIED]' : esc(e.description)}</textarea>${tick('description')}
-      ${hidden.length ? '<p class="muted">Classified fields can be read only in [CLASSIFIED] mode, and changed or unmarked only on the [CLASSIFIED] page.</p>' : ''}
+      ${hidden.length ? '<p class="muted">Classified fields can be read, changed or unmarked only in [CLASSIFIED] mode.</p>' : ''}
       <label><input type="checkbox" name="inMissions" ${e.inMissions === false ? '' : 'checked'}> MISSIONS MAY USE THIS ENTRY</label>
       <label>PICTURE</label>${tick('pic')}<input type="file" accept="image/*" data-pic ${isHidden('pic') ? 'disabled' : ''}>
       <div class="codex-top"><div class="portrait-frame"><canvas class="portrait big"></canvas></div>
@@ -1607,7 +1624,7 @@ function editCodexEntry(e = {}, report = null, unsealed = false) {
   });
   m.addEventListener('submit', async (ev) => {
     ev.preventDefault(); ev.stopPropagation();
-    if (!dev() && !(unsealed && director)) return;
+    if (!can('codex')) return;
     const fd = Object.fromEntries(new FormData(ev.target));
     await guard(async () => {
       const kept = Object.fromEntries(hidden.filter((k) => k !== 'pic').map((k) => [k, e[k]])); // not shown, so not changed
@@ -1769,13 +1786,13 @@ async function settings(view, s) {
       <button class="${training ? 'primary' : 'warn'}" data-action="env" data-env="${training ? 'live' : 'training'}">${training ? 'RETURN TO LIVE' : 'ENTER TRAINING SIMULATION'}</button>`, training ? 'warn' : '');
   const tierBtn = (id) => `<button data-action="${{ base: 'to-base', director: 'to-director', developer: 'to-developer' }[id]}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id !== 'base' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
   const layoutPanel = fold('set-access', true, `ACCESS MODE: ${TIERS[t]}${q('layout')}`, `
-      <p class="muted">BASE = everyday running, no code. [CLASSIFIED] = reveals what is hidden (its own code). DEVELOPER = setup, record corrections and erasing (developer code).</p>
+      <p class="muted">BASE = everyday running, no code. [CLASSIFIED] = reveals what is hidden and runs the economy, the Codex and corrections (its own code). DEVELOPER = also layout, defaults, restore, new event, erasing and diagnostics (developer code).</p>
       <div>${Object.keys(TIERS).map(tierBtn).join('')}</div>
       ${t === 'developer'
         ? `<button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER CODE' : 'SET DEVELOPER CODE'}</button>`
         : (codeRecord() ? '<button data-action="recover-code">FORGOT CODE? USE RECOVERY KEY</button>' : '')}`);
-  const common = `${layoutPanel}${environmentPanel}${dataSafetyPanel(s)}${displayPanel()}${soundsPanel()}`;
-  if (t !== 'developer') {
+  const common = `${layoutPanel}${environmentPanel}${dataBackupPanel(s)}${displayPanel()}${soundsPanel()}`;
+  if (!can('economy')) {
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
       ${common}
@@ -1816,7 +1833,7 @@ async function settings(view, s) {
       <label>EVENT NAME</label><input name="eventName" value="${esc(s.eventName)}">
       <button class="primary" type="submit">SAVE SETTINGS</button>
     </form>`)}
-    ${defaultsPanel()}
+    ${!dev() ? '' : `${defaultsPanel()}
     ${fold('set-restore', false, `RESTORE FROM BACKUP${q('backup')}`, `
       <label>RESTORE FROM A BACKUP FILE (REPLACES ${training ? 'TRAINING' : 'LIVE'} RECORDS)</label>
       <input type="file" accept=".json,application/json" data-input="restore">
@@ -1827,7 +1844,7 @@ async function settings(view, s) {
       <button class="warn" data-action="new-event">START NEW EVENT…</button>
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}`, 'warn')}
     <div id="diagnostics">${diagnosticsPanel()}</div>
-    ${dataLocationsPanel()}
+    ${dataLocationsPanel()}`}
     <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
 }
 
@@ -1936,7 +1953,7 @@ async function help(view) {
       <ul>
         <li><b>Open bounty:</b> nobody signs up. First person to deliver gets CASH IN on the MISSIONS tab.</li>
         <li><b>Ranked mission:</b> assigned on the ASSIGN tab to someone with the rank. If a thief delivers it, pick them under COMPLETED BY on the REVIEW tab.</li>
-        <li><b>Intel mission:</b> when one is approved, type what was learned. It waits in the Codex inbox until a developer accepts it.</li>
+        <li><b>Intel mission:</b> when one is approved, type what was learned. It waits in the Codex inbox until it is accepted in [CLASSIFIED] or Developer Mode.</li>
         <li><b>No repeats:</b> the generator never makes the same core mission twice in an event unless ALLOW REPEATS is ticked.</li>
         <li><b>War Plan</b> ([CLASSIFIED] page): enter this year's victory items, supplies, rivals and targets, and missions are built around them.</li>
       </ul>`)}
@@ -1956,7 +1973,7 @@ async function help(view) {
         <li><b>Chain mission</b> — a story in parts; finishing one part unlocks the next for that player.</li>
         <li><b>Owed</b> — earned but not yet physically handed over.</li>
         <li><b>Recorded only</b> — a reward like Merit that is tracked, not handed over.</li>
-        <li><b>Access mode</b> — BASE is the everyday mode, no code. [CLASSIFIED] reveals hidden information and needs its own code. DEVELOPER can change setup or erase records and needs the developer code.</li>
+        <li><b>Access mode</b> — BASE is the everyday mode, no code. [CLASSIFIED] reveals hidden information, runs the economy, the Codex and corrections, and needs its own code. DEVELOPER can also change the layout and defaults, restore, erase and test, and needs the developer code.</li>
       </ul>`)}`;
 }
 
@@ -2058,7 +2075,7 @@ async function onSubmit(ev) {
       return render();
     }
     if (kind === 'assign') {
-      const a = await store.assign(fd.missionId, fd.contractorId, { override: dev() && !!fd.override });
+      const a = await store.assign(fd.missionId, fd.contractorId, { override: can('override') && !!fd.override });
       const c = await store.get('contractors', a.contractorId);
       await render();
       $('#briefing').innerHTML = briefingHtml(a, c, (await store.settings()).economy);
@@ -2068,7 +2085,7 @@ async function onSubmit(ev) {
       return;
     }
     if (kind.startsWith('annex-') && annexOpen()) return annexSubmit(kind, fd);
-    if (kind === 'economy') return saveEconomy(form);
+    if (kind === 'economy' && can('economy')) return saveEconomy(form);
     if (kind === 'warplan' && director) {
       const s = await store.settings();
       s.warPlan = planFromForm(fd);
@@ -2172,7 +2189,7 @@ async function onChange(ev) {
   }
   if (['contractorId', 'override'].includes(t.name) && t.closest('form[data-form="assign"]')) markEligible(t.form);
   if (t.dataset.input === 'codexsearch') { codexSearch = t.value; await render(); return; }
-  if (t.dataset.input === 'codexfile' && t.files[0] && dev()) {
+  if (t.dataset.input === 'codexfile' && t.files[0] && can('codex')) {
     await guard(async () => {
       let payload;
       try { payload = JSON.parse(await t.files[0].text()); } catch { throw new Error('FILE IS NOT A CODEX FILE.'); }
@@ -2268,6 +2285,7 @@ async function onClick(ev) {
         }
         case 'paid': await store.markPaid(id); toast('PAYMENT RECORDED.'); return render();
         case 'reverse': {
+          if (!can('corrections')) return undefined;
           const reason = await ask('REVERSE REWARD', 'Reason for reversing this reward. It is kept on record.');
           if (!reason) return undefined;
           await store.reverseEntry(id, reason); toast('ENTRY REVERSED.'); return render();
@@ -2288,8 +2306,9 @@ async function onClick(ev) {
         }
         case 'delete-contractor': await deleteContractorFlow(id); return undefined;
         case 'env': await switchEnv(b.dataset.env); location.hash = '#/home'; return render();
-        case 'preset': s.economy = applyPreset(s.economy, id); await store.saveSettings(s); toast(`ECONOMY: ${PRESETS[id].label.toUpperCase()}`); return render();
+        case 'preset': if (!can('economy')) return undefined; s.economy = applyPreset(s.economy, id); await store.saveSettings(s); toast(`ECONOMY: ${PRESETS[id].label.toUpperCase()}`); return render();
         case 'add-currency': {
+          if (!can('economy')) return undefined;
           const name = $('[name=newCurrency]').value;
           s.economy = addCurrency(s.economy, name, true); await store.saveSettings(s);
           toast(`REWARD TYPE ADDED: ${name}`); return render();
@@ -2352,17 +2371,19 @@ async function onClick(ev) {
           toast(`${m.id} PUBLISHED TO BOARD.${unsaved ? ' PRESS SAVE WAR PLAN SO IT COUNTS TOWARD ITS GOAL.' : ''}`);
           return showExample(); // no redraw of the page, so unsaved answers stay
         }
-        case 'arrange':
-          if (!dev()) return undefined;
+        case 'arrange': {
+          const page = pageKey(route().name, route().arg);
+          if (!canArrange(route().name)) return undefined;
           if (arranging()) { stopArranging(); return undefined; }
-          startArranging(route().name, (o) => saveOrders({ ...orders(), ...o }), (keys) => {
+          startArranging(page, (o) => saveOrders({ ...orders(), ...o }), (keys) => {
             const o = orders();
             keys.forEach((k) => delete o[k]);
             saveOrders(o);
-            toast('ORIGINAL ORDER RESTORED FOR THIS PAGE AND THE TABS.');
-            render();
-          });
+            applyOrder(page, Object.fromEntries(keys.map((k) => [k, originalOrder[k]]))); // no redraw, so nothing typed is lost
+            toast(`ORIGINAL ORDER RESTORED FOR THIS PAGE${dev() ? ' AND THE TABS' : ''}.`);
+          }, { nav: dev() });
           return undefined;
+        }
         case 'contrast': prefs.set('contrast', id); applyLook(); toast(`CONTRAST COLOR: ${CONTRASTS[id].label}`); return rerenderKeep('[data-action="contrast"]');
         case 'goal-mission': {
           const [list, name] = id.split('|');
@@ -2386,12 +2407,12 @@ async function onClick(ev) {
           return undefined;
         }
         case 'inbox-discard':
-          if (!dev() || !(await confirmBox('DISCARD REPORT?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The contractor keeps the reward. Only this report is erased.</p>', 'DISCARD REPORT'))) return undefined;
+          if (!can('codex') || !(await confirmBox('DISCARD REPORT?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The contractor keeps the reward. Only this report is erased.</p>', 'DISCARD REPORT'))) return undefined;
           await removeEntry(id); toast('REPORT DISCARDED.'); return render();
         case 'codex-filter': codexFilter = id; return render();
         case 'codex-add': return editCodexEntry({ category: codexFilter || CODEX_CATEGORIES[0] });
         case 'codex-export': {
-          if (!dev()) return undefined;
+          if (!can('codex')) return undefined;
           const file = await exportCodex();
           downloadFile(`ECT_CODEX_${file.exportedAt.slice(0, 10)}.json`, JSON.stringify(file), 'application/json');
           toast(`CODEX FILE SAVED: ${file.entries.length} ENTRIES.`); return undefined;

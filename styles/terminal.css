@@ -317,8 +317,11 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 #crt .corrupt b { position: absolute; left: 0; right: 0; height: calc(4px + var(--distort) * 46px); opacity: calc(var(--distort) * .5); background: linear-gradient(to bottom, transparent, var(--glow) 45%, rgba(0,0,0,.6) 55%, transparent); animation: corrupt-bar 7s linear infinite; }
 #crt .corrupt b:nth-of-type(2) { animation-duration: 11s; animation-delay: -4s; }
 #crt .corrupt b:nth-of-type(3) { animation-duration: 17s; animation-delay: -9s; animation-direction: reverse; }
-#crt .corrupt.paging { background: repeating-linear-gradient(to bottom, transparent 0 9px, rgba(0,0,0,calc(.12 + var(--distort) * .18)) 9px 12px, transparent 12px 23px); }
-#crt .corrupt.paging i { opacity: calc(.03 + var(--distort) * .22); }
+/* Page change: the wave never makes the page scroll sideways. */
+:root.waving #app { overflow-x: clip; }
+:root.waving .table-wrap { overflow: clip; }
+#crt .wave-trace { position: absolute; left: 0; top: 25%; width: 200%; height: 50%; will-change: transform; }
+#crt .wave-trace polyline { fill: none; stroke: var(--phosphor); stroke-width: 3; vector-effect: non-scaling-stroke; }
 @keyframes corrupt-static { from { transform: translate(0, 0); } to { transform: translate(120px, 90px); } }
 @keyframes corrupt-bar { from { top: -60px; } to { top: 105%; } }
 

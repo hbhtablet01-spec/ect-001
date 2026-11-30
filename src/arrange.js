@@ -1,4 +1,5 @@
-// ARRANGE: a developer can drag the sections of any page into a new order.
+// ARRANGE: a developer can drag the sections of any page into a new order
+// (the [CLASSIFIED] page: in [CLASSIFIED] mode, without the tabs).
 // Orders are saved per page and used for everyone on this terminal.
 // Elements marked data-follow always stay right after the section before them.
 const SPOTS = [ // [container, what can be moved inside it, small tiles]
@@ -11,9 +12,9 @@ const SPOTS = [ // [container, what can be moved inside it, small tiles]
 
 const slug = (t) => t.toUpperCase().replace(/[^A-Z ]/g, '').trim().replace(/\s+/g, '-').slice(0, 40);
 function keyOf(el) {
-  return el.dataset.fold || el.id || el.querySelector(':scope > [data-fold]')?.dataset.fold
+  return el.dataset.fold || el.id || (el.matches('form[data-form]') ? `form-${el.dataset.form}` : '') // before its sections: their order can change
+    || el.querySelector(':scope > [data-fold]')?.dataset.fold
     || (el.matches('a[href]') ? el.getAttribute('href') : '')
-    || (el.matches('form[data-form]') ? `form-${el.dataset.form}` : '')
     || slug(el.querySelector('h2, label')?.textContent ?? (el.matches('.stat') ? el.textContent : '')) || el.className;
 }
 const spotsOn = () => SPOTS.map(([sel, kids, small], i) => ({ id: i, el: document.querySelector(sel), kids, small })).filter((s) => s.el);
@@ -30,6 +31,9 @@ export function mergeOrder(now, saved = []) {
   });
   return out;
 }
+
+/** The order a page is in now, for going back to it. */
+export const currentOrder = (page) => Object.fromEntries(spotsOn().map((s) => [spotKey(page, s), movable(s).map(keyOf)]));
 
 export function applyOrder(page, orders) {
   for (const spot of spotsOn()) {
@@ -62,13 +66,13 @@ export const arranging = () => !!stop;
 export const stopArranging = () => stop?.();
 
 /** onSave(orders for this page) runs after every move; onReset(keys) when the original order is wanted. */
-export function startArranging(page, onSave, onReset) {
+export function startArranging(page, onSave, onReset, { nav = true } = {}) {
   stop?.();
   document.documentElement.dataset.arranging = 'on';
-  const spots = spotsOn();
+  const spots = spotsOn().filter((s) => nav || !s.el.matches('nav.main'));
   const bar = document.createElement('div');
   bar.className = 'panel arrange-bar';
-  bar.innerHTML = '<b>ARRANGE THIS PAGE</b> <span class="muted">Drag a section by its ⠿ bar, or press ▲ ▼. Tabs and small tiles drag directly. Moves save themselves.</span><div><button class="primary" data-arr="done">✓ DONE</button><button class="warn" data-arr="reset">↺ ORIGINAL ORDER</button></div>';
+  bar.innerHTML = `<b>ARRANGE THIS PAGE</b> <span class="muted">Drag a section by its ⠿ bar, or press ▲ ▼.${nav ? ' Tabs and small tiles drag directly.' : ''} Moves save themselves.</span><div><button class="primary" data-arr="done">✓ DONE</button><button class="warn" data-arr="reset">↺ ORIGINAL ORDER</button></div>`;
   document.querySelector('nav.main').after(bar);
   for (const s of spots) {
     for (const el of movable(s)) {

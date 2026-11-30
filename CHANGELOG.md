@@ -4,6 +4,20 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-21 (2026-11-29)
+
+**New**
+- **[CLASSIFIED] mode controls.** It can now edit the Codex (including classified fields, anywhere), accept intel reports, save souvenirs, override limits, reverse rewards and set up the economy, ranks and limits. Developer Mode alone keeps page layout, defaults, restore, new event, erasing, diagnostics, data locations and the developer code.
+- **ARRANGE on the War Plan and agenda pages**, in [CLASSIFIED] mode. ORIGINAL ORDER no longer redraws the page, so nothing typed is lost.
+
+**Changed**
+- The [CLASSIFIED] tab reads WAR PLAN in [CLASSIFIED] mode and goes back to [CLASSIFIED] in any other mode.
+- Page changes with Distortion on: a smooth sideways sine wave with a wave trace, in place of the frozen burst.
+- DATA SAFETY is now DATA BACKUP.
+- Souvenir files never contain classified fields, whichever mode makes them.
+
+---
+
 ## 1.0.0-dev-20 (2026-11-29)
 
 **New**

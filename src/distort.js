@@ -38,16 +38,16 @@ function restore() {
 }
 
 const GLYPHS = '#%&@$?!/\\|=+*<>[]01▒░█';
+// Never while someone is typing or a pop-up is open.
+const busy = () => document.hidden || document.getElementById('modal') || document.activeElement?.matches?.('#app input:not([type=range]), #app textarea, #app select');
 const rnd = (n) => Math.floor(Math.random() * n);
 
-function burst(paging = false) {
+function burst() {
   const app = document.getElementById('app');
   restore();
-  const power = (level / 100) * (paging ? 0.4 : 1); // a page change is a lighter touch than a random burst
-  let last = 90 + 320 * power;
-  // Never while someone is typing or a pop-up is open.
-  const busy = document.hidden || document.getElementById('modal') || document.activeElement?.matches?.('#app input:not([type=range]), #app textarea, #app select');
-  if (!busy && app) {
+  const power = level / 100;
+  const last = 90 + 320 * power;
+  if (!busy() && app) {
     const set = (el, prop, value) => {
       const old = el.style[prop];
       el.style[prop] = value;
@@ -61,7 +61,7 @@ function burst(paging = false) {
       const el = parts[rnd(parts.length)];
       set(el, 'transform', `translateX(${(Math.random() - 0.5) * 60 * power}px) skewX(${(Math.random() - 0.5) * 16 * power}deg)`);
     }
-    if (level >= 35 && !paging) {
+    if (level >= 35) {
       document.querySelector('#warp feDisplacementMap').setAttribute('scale', String(4 + 52 * power ** 1.4));
       document.querySelector('#warp feTurbulence').setAttribute('seed', String(rnd(90)));
       set(app, 'filter', 'url(#warp)');
@@ -80,12 +80,6 @@ function burst(paging = false) {
         undo.push(() => { n.nodeValue = was; }); // always put back, even if the Immersion Filter touched it
       }
     }
-    if (paging) { // changing pages always shows something, however low the setting
-      last = 100 + 250 * power;
-      set(app, 'transform', `translateY(${Math.round(2 + 12 * power)}px) skewX(${((Math.random() - 0.5) * 4 * power).toFixed(2)}deg)`);
-      const layer = document.querySelector('#crt .corrupt');
-      if (layer) { layer.classList.add('paging'); undo.push(() => layer.classList.remove('paging')); }
-    }
     setTimeout(restore, last);
   }
   schedule();
@@ -98,10 +92,74 @@ function schedule() {
   timer = setTimeout(() => burst(), gap * (0.6 + Math.random() * 0.8));
 }
 
-/** One burst when the page changes. Stronger the higher the slider. */
-export function pageBurst() {
-  if (!level || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  burst(true);
+// PAGE CHANGE: the new page arrives on a sideways sine wave that rolls down the
+// screen and settles, with a wave trace crossing it. Every moving part is a plain
+// transform, which the graphics chip runs by itself, so it stays smooth and the
+// page can be used at once.
+
+// The visible page cut into rows, small enough to bend along the wave.
+function rows(app) {
+  const out = [];
+  const walk = (el) => {
+    for (const c of el.children) {
+      const r = c.getBoundingClientRect();
+      if (!r.width || !r.height || r.bottom < 0 || r.top > window.innerHeight) continue;
+      const whole = r.height <= 90 || !c.children.length || c.matches('details:not([open]), #map-wrap, svg, select')
+        || [...c.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim());
+      if (whole) out.push({ el: c, y: (Math.max(0, r.top) + Math.min(window.innerHeight, r.bottom)) / 2, h: r.height });
+      else walk(c);
+    }
+  };
+  walk(app);
+  return out.slice(0, 120);
+}
+
+/** Frames for one row: y and h in pixels. Starts and ends exactly in place. */
+export function waveFrames(y, h, { height, size, steps = 20 }) {
+  const k = (2 * Math.PI) / (height * 0.6);
+  const frames = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const env = size * Math.min(1, t / 0.15) * (1 - t) ** 1.6; // swells quickly, then dies away
+    const a = k * y - 2 * Math.PI * 1.75 * t;
+    const x = env * Math.sin(a);
+    const bend = h > 200 ? 0 : (Math.atan(env * k * Math.cos(a)) * 180) / Math.PI; // lean along the curve
+    frames.push({ transform: `translateX(${x.toFixed(2)}px) skewX(${bend.toFixed(2)}deg)` });
+  }
+  return frames;
+}
+
+let waveEnd = null;
+/** The wave when the page changes. Wider the higher the slider. */
+export function pageWave() {
+  const app = document.getElementById('app');
+  if (!level || !app || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  restore();
+  schedule(); // no random burst on top of the wave
+  if (busy()) return;
+  const power = level / 100;
+  const duration = 600 + 250 * power;
+  const opts = { height: window.innerHeight, size: 8 + 52 * power };
+  const root = document.documentElement;
+  root.classList.add('waving');
+  document.querySelector('#crt .wave-trace')?.remove();
+  for (const r of rows(app)) r.el.animate(waveFrames(r.y, r.h, opts), { duration });
+  const layer = document.querySelector('#crt .corrupt');
+  if (layer) {
+    // Six waves in a strip twice as wide as the screen, sliding sideways by one screen.
+    const pts = Array.from({ length: 241 }, (_, i) => `${i * 10},${(100 + 92 * Math.sin((i / 40) * 2 * Math.PI)).toFixed(1)}`).join(' ');
+    layer.insertAdjacentHTML('beforeend', `<svg class="wave-trace" viewBox="0 0 2400 200" preserveAspectRatio="none"><polyline points="${pts}"/></svg>`);
+    layer.lastElementChild.animate([
+      { transform: 'translateX(-50%) scaleY(.1)', opacity: 0 },
+      { transform: 'translateX(-40%) scaleY(1)', opacity: 0.35 + 0.45 * power, offset: 0.2 },
+      { transform: 'translateX(0) scaleY(0)', opacity: 0 },
+    ], { duration, fill: 'forwards' });
+  }
+  clearTimeout(waveEnd);
+  waveEnd = setTimeout(() => {
+    root.classList.remove('waving');
+    document.querySelector('#crt .wave-trace')?.remove();
+  }, duration + 50);
 }
 
 export function applyDistortion(value) {

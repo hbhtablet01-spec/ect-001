@@ -25,9 +25,9 @@ features for files opened that way, so always use the start script.
 | REVIEW | Check their deliverable against the list: Approve, Needs revision, Failed, Cancel |
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
 | MAP | Ballahack field map in the terminal's colors, stored for offline use |
-| CODEX | Lore entries with terminal-style portraits; edited in Developer Mode only |
+| CODEX | Lore entries with terminal-style portraits; edited in [CLASSIFIED] and Developer modes |
 | [CLASSIFIED] | [CLASSIFIED] mode: the director's agenda, and the War Plan: this year's goals, rivals and targets, which steer the mission generator |
-| SETTINGS | Access mode (Base/[CLASSIFIED]/Developer), training mode, data safety (backup), display, sounds; in Developer: economy, ranks, limits, restore, new event, diagnostics |
+| SETTINGS | Access mode (Base/[CLASSIFIED]/Developer), training mode, data backup, display, sounds; in [CLASSIFIED] and Developer: economy, ranks, limits; in Developer: defaults, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 
 Every section heading has a **?** button that pops up a one-line explanation.
@@ -51,8 +51,8 @@ Under SETTINGS → SOUNDS:
 
 ### Access modes: Base, [CLASSIFIED] and Developer
 - **Base:** everything needed to run the CDC, including generator filters, hand-written missions, withdraw, mark inactive, cancel, and deleting a contractor made by mistake. No code.
-- **[CLASSIFIED]:** shows classified Codex fields and the [CLASSIFIED] page. Needs its own code (set once in Developer Mode, no recovery key). No Developer controls. A plain **Director Access Enabled** line shows at the top: tap it to return to Base. Closing the app also returns to Base.
-- **Developer:** adds limit overrides, reward corrections, economy/ranks/limits and scored-reward setup, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **developer code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
+- **[CLASSIFIED]:** shows classified Codex fields and the [CLASSIFIED] page (its tab then reads WAR PLAN), and adds limit overrides, Codex editing, intel reports, souvenirs, reward corrections and economy/ranks/limits setup. Needs its own code (set once in Developer Mode, no recovery key). A plain **Director Access Enabled** line shows at the top: tap it to return to Base. Closing the app also returns to Base.
+- **Developer:** the same controls (but nothing [CLASSIFIED]), plus page layout, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **developer code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
 
 ### Missions: tangible deliverables only
 - Every mission ends with something physical handed over at the terminal: caps, gameplay items, a marked item, or proof such as a photo or signature.
@@ -65,9 +65,9 @@ Under SETTINGS → SOUNDS:
 MAP tab: press **GET MAP** once while on Wi-Fi. It downloads Ballahack Airsoft's field map from their website, stores it on the tablet only (not in the app files or backups), and redraws it in the terminal's colors. Zoom with − / + and drag to move. Add up to **3 waypoints** (ADD WAYPOINT, then tap the map); each shows its grid square.
 
 ### Codex
-Entries (people, factions, places, items, creatures, lore) open in a pop-up with a portrait redrawn in the display color. Add, edit and remove in Developer Mode only. Use character names, never real names. Entries live on the device, not in this repository; they are included in SAVE BACKUP, and **SAVE / LOAD CODEX FILE** moves them between devices.
+Entries (people, factions, places, items, creatures, lore) open in a pop-up with a portrait redrawn in the display color. Add, edit and remove in [CLASSIFIED] or Developer mode. Use character names, never real names. Entries live on the device, not in this repository; they are included in SAVE BACKUP, and **SAVE / LOAD CODEX FILE** moves them between devices.
 
-Intel missions fill the Codex **INTEL INBOX** (Developer Mode), where reports are reviewed before they join the Codex. **SAVE SOUVENIR GIF** on an entry makes an animated picture to send to that player (SAVE WEB PAGE makes a stand-alone page).
+Intel missions fill the Codex **INTEL INBOX** ([CLASSIFIED] and Developer modes), where reports are reviewed before they join the Codex. **SAVE SOUVENIR GIF** on an entry makes an animated picture to send to that player (SAVE WEB PAGE makes a stand-alone page).
 
 ### War Plan and no repeats
 Each victory item, supply and gameplay item has a **scarcity** (how many one mission may ask for, and extra pay) and a **priority** (how often it comes up). Missions never ask for more than is still needed or exists. The plan also holds this year's caps and their worth, levy sizes, location priorities and the name of the ending.
