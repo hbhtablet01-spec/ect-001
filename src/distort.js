@@ -6,6 +6,8 @@
 // full-screen flashes. Bursts are off if the device asks for reduced motion.
 
 let level = 0;
+let wave = 0; // PAGE WAVE, 0 to 100
+let noise = ''; // the tile of static, as a background image
 let timer = null;
 let undo = [];
 
@@ -29,7 +31,8 @@ function setup() {
     d.data[i + 3] = 255;
   }
   ctx.putImageData(d, 0, 0);
-  layer.firstChild.style.backgroundImage = `url(${c.toDataURL()})`;
+  noise = `url(${c.toDataURL()})`;
+  layer.firstChild.style.backgroundImage = noise;
 }
 
 function restore() {
@@ -92,10 +95,11 @@ function schedule() {
   timer = setTimeout(() => burst(), gap * (0.6 + Math.random() * 0.8));
 }
 
-// PAGE CHANGE: the new page arrives on a sideways sine wave that rolls down the
-// screen and settles, with a wave trace crossing it. Every moving part is a plain
-// transform, which the graphics chip runs by itself, so it stays smooth and the
-// page can be used at once.
+// PAGE CHANGE: a wash of static, while the picture sways sideways and settles like
+// a set with a bad signal: it jumps in coarse steps, jitters and tears, more so the
+// higher DISTORTION is. PAGE WAVE sets how far it sways (0 = static only). Nothing is
+// held still: every moving part is a plain transform or opacity, which the graphics
+// chip runs by itself, so the page can be used at once.
 
 // The visible page cut into rows, small enough to bend along the wave.
 function rows(app) {
@@ -114,55 +118,67 @@ function rows(app) {
   return out.slice(0, 120);
 }
 
-/** Frames for one row: y and h in pixels. Starts and ends exactly in place. */
-export function waveFrames(y, h, { height, size, steps = 20 }) {
+/**
+ * Frames for one row: y and h in pixels, size = widest sway, crunch 0 to 1.
+ * Starts and ends exactly in place. random is for the jitter (tests pass their own).
+ */
+export function waveFrames(y, h, { height, size, crunch, duration }, random = Math.random) {
   const k = (2 * Math.PI) / (height * 0.6);
+  const steps = Math.max(8, Math.round(duration / (28 + 30 * crunch))); // about 35 down to 17 pictures a second
+  const snap = 1 + 5 * crunch; // sways in whole chunks, not smoothly
   const frames = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    const env = size * Math.min(1, t / 0.15) * (1 - t) ** 1.6; // swells quickly, then dies away
-    const a = k * y - 2 * Math.PI * 1.75 * t;
-    const x = env * Math.sin(a);
-    const bend = h > 200 ? 0 : (Math.atan(env * k * Math.cos(a)) * 180) / Math.PI; // lean along the curve
-    frames.push({ transform: `translateX(${x.toFixed(2)}px) skewX(${bend.toFixed(2)}deg)` });
+    const env = Math.min(1, t / 0.15) * (1 - t) ** 1.6; // swells quickly, then dies away
+    const jitter = (random() - 0.5) * 0.7 * crunch;
+    const tear = random() < 0.1 * crunch ? (random() - 0.5) * 2.4 : 0; // a row loses its hold for one step
+    const x = Math.round((size * env * Math.max(-1.5, Math.min(1.5, Math.sin(k * y - 2 * Math.PI * 1.75 * t) + jitter + tear))) / snap) * snap;
+    frames.push({ transform: `translateX(${x.toFixed(1)}px)`, easing: 'steps(1, end)' });
   }
   return frames;
 }
 
 let waveEnd = null;
-/** The wave when the page changes. Wider the higher the slider. */
+/** Static and sway when the page changes. */
 export function pageWave() {
   const app = document.getElementById('app');
   if (!level || !app || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   restore();
-  schedule(); // no random burst on top of the wave
-  if (busy()) return;
+  schedule(); // no random burst on top of it
+  if (document.hidden || document.getElementById('modal')) return;
   const power = level / 100;
-  const duration = 600 + 250 * power;
-  const opts = { height: window.innerHeight, size: 8 + 52 * power };
+  const duration = 450 + 250 * power;
   const root = document.documentElement;
-  root.classList.add('waving');
-  document.querySelector('#crt .wave-trace')?.remove();
-  for (const r of rows(app)) r.el.animate(waveFrames(r.y, r.h, opts), { duration });
+  clearTimeout(waveEnd);
+  document.querySelectorAll('#crt .page-fx').forEach((el) => el.remove());
+  if (wave && !busy()) {
+    root.classList.add('waving');
+    const opts = { height: window.innerHeight, size: (wave / 100) * (6 + 54 * power), crunch: 0.25 + 0.75 * power, duration };
+    for (const r of rows(app)) r.el.animate(waveFrames(r.y, r.h, opts), { duration });
+  }
   const layer = document.querySelector('#crt .corrupt');
   if (layer) {
-    // Six waves in a strip twice as wide as the screen, sliding sideways by one screen.
-    const pts = Array.from({ length: 241 }, (_, i) => `${i * 10},${(100 + 92 * Math.sin((i / 40) * 2 * Math.PI)).toFixed(1)}`).join(' ');
-    layer.insertAdjacentHTML('beforeend', `<svg class="wave-trace" viewBox="0 0 2400 200" preserveAspectRatio="none"><polyline points="${pts}"/></svg>`);
-    layer.lastElementChild.animate([
-      { transform: 'translateX(-50%) scaleY(.1)', opacity: 0 },
-      { transform: 'translateX(-40%) scaleY(1)', opacity: 0.35 + 0.45 * power, offset: 0.2 },
-      { transform: 'translateX(0) scaleY(0)', opacity: 0 },
-    ], { duration, fill: 'forwards' });
+    // Coarse grain over fine grain, and torn lines: all redrawn in jumps, fading out.
+    layer.insertAdjacentHTML('beforeend', '<div class="page-fx"><u></u><u></u><s></s></div>');
+    const fx = layer.lastElementChild;
+    const peak = 0.22 + 0.5 * power;
+    fx.animate([{ opacity: peak * 0.6 }, { opacity: peak, offset: 0.12 }, { opacity: peak * 0.55, offset: 0.45 }, { opacity: 0 }], { duration, fill: 'forwards' });
+    const n = Math.round(duration / 45);
+    const jump = (far, down = far) => Array.from({ length: n + 1 }, () => ({ transform: `translate(${rnd(far)}px, ${rnd(down)}px)`, easing: 'steps(1, end)' }));
+    const [fine, coarse, torn] = fx.children;
+    fine.style.backgroundImage = coarse.style.backgroundImage = noise;
+    fine.animate(jump(160), { duration });
+    coarse.animate(jump(320), { duration });
+    torn.animate(jump(1, 240), { duration });
   }
-  clearTimeout(waveEnd);
   waveEnd = setTimeout(() => {
     root.classList.remove('waving');
-    document.querySelector('#crt .wave-trace')?.remove();
+    document.querySelectorAll('#crt .page-fx').forEach((el) => el.remove());
   }, duration + 50);
 }
 
-export function applyDistortion(value) {
+export function applyDistortion(value, sway = wave) {
+  wave = Math.max(0, Math.min(100, Number(sway) || 0));
   const v = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
   if (v === level && (v === 0 || document.getElementById('warp'))) return;
   level = v;

@@ -320,8 +320,12 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 /* Page change: the wave never makes the page scroll sideways. */
 :root.waving #app { overflow-x: clip; }
 :root.waving .table-wrap { overflow: clip; }
-#crt .wave-trace { position: absolute; left: 0; top: 25%; width: 200%; height: 50%; will-change: transform; }
-#crt .wave-trace polyline { fill: none; stroke: var(--phosphor); stroke-width: 3; vector-effect: non-scaling-stroke; }
+#crt .page-fx { position: absolute; inset: 0; opacity: 0; will-change: opacity; }
+#crt .page-fx > * { position: absolute; inset: -320px; text-decoration: none; will-change: transform; }
+#crt .page-fx u { opacity: .55; }
+#crt .page-fx u + u { opacity: .4; background-size: 640px 640px; image-rendering: pixelated; }
+#crt .page-fx s { background: repeating-linear-gradient(to bottom, transparent 0 37px, var(--glow) 37px 40px, transparent 40px 91px, rgba(0,0,0,.75) 91px 97px, transparent 97px 170px, var(--glow) 170px 171px, transparent 171px 240px); }
+table.perms td:not(:first-child), table.perms th:not(:first-child) { text-align: center; }
 @keyframes corrupt-static { from { transform: translate(0, 0); } to { transform: translate(120px, 90px); } }
 @keyframes corrupt-bar { from { top: -60px; } to { top: 105%; } }
 

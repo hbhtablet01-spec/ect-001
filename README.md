@@ -52,7 +52,7 @@ Under SETTINGS → SOUNDS:
 ### Access modes: Base, [CLASSIFIED] and Developer
 - **Base:** everything needed to run the CDC, including generator filters, hand-written missions, withdraw, mark inactive, cancel, and deleting a contractor made by mistake. No code.
 - **[CLASSIFIED]:** shows classified Codex fields and the [CLASSIFIED] page (its tab then reads WAR PLAN), and adds limit overrides, Codex editing, intel reports, souvenirs, reward corrections and economy/ranks/limits setup. Needs its own code (set once in Developer Mode, no recovery key). A plain **Director Access Enabled** line shows at the top: tap it to return to Base. Closing the app also returns to Base.
-- **Developer:** the same controls (but nothing [CLASSIFIED]), plus page layout, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **developer code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
+- **Developer:** the same controls (but nothing [CLASSIFIED]), plus **PERMISSIONS** (what Base and [CLASSIFIED] may see and do), page layout, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **developer code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
 
 ### Missions: tangible deliverables only
 - Every mission ends with something physical handed over at the terminal: caps, gameplay items, a marked item, or proof such as a photo or signature.
@@ -75,7 +75,7 @@ Each victory item, supply and gameplay item has a **scarcity** (how many one mis
 The War Plan ([CLASSIFIED] page) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Codex entries are used too, and their pictures are shown on missions that name them. **EXAMPLE MISSIONS** previews what the answers produce. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
 
 ### Wear and tear
-SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, a **DISTORTION** slider, and the **"?" MARKERS** switch.
+SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, a **DISTORTION** slider, a **PAGE WAVE** slider (page changes), and the **"?" MARKERS** switch.
 
 ### Immersion Filter
 SETTINGS → DISPLAY → **IMMERSION FILTER**. Swaps real-world words on screen for in-world ones (Ballahack Airsoft → the Wasteland, players → wastelanders, tablet → terminal) and hides web addresses. Display only: records and backups are unchanged.

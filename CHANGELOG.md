@@ -4,6 +4,18 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-22 (2026-11-29)
+
+**New**
+- **PERMISSIONS** (Developer Mode, SETTINGS): a tick list of what BASE and [CLASSIFIED] mode may see and do. Whatever is off disappears. The original settings match dev-21. The ACCESS MODE help shows the current list.
+- **Static on page changes**, stronger the higher DISTORTION is.
+- **PAGE WAVE slider** (DISPLAY): how far the picture sways on a page change. 0 = static only. Starts at 35%.
+
+**Changed**
+- The page-change wave is weaker and rougher: coarse steps, jitter and torn rows that follow DISTORTION. The drawn wave line is gone.
+
+---
+
 ## 1.0.0-dev-21 (2026-11-29)
 
 **New**

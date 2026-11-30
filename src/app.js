@@ -9,6 +9,7 @@ import { applyOrder, currentOrder, startArranging, stopArranging, arranging } fr
 import { Annex, BASIS, EXTRAS, cleanItem, itemStatus, newId } from './annex.js';
 import { cleanPlan, planFromForm, planText, planOptions, planProgress, PLAN_FIELDS, COLUMNS, ROW_DEFAULTS, FOCUS } from './warplan.js';
 import { applyWear, watchWear } from './wear.js';
+import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput, needForPage } from './permissions.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
   PRESETS, applyPreset, addCurrency, formatReward, balances, rankFor, currencyName, totalsPromised, rewardFor,
@@ -41,17 +42,20 @@ const prefs = {
 };
 // Access modes. BASE needs no code. DEVELOPER needs the developer code.
 // (Older versions stored 'simple', 'basic' or 'complex': all of those are BASE now.)
-// [CLASSIFIED] (director) reveals what is hidden elsewhere and runs everything in
-// DIRECTOR_CAN. It is never saved, so closing the app always returns to BASE.
-// DEVELOPER also has what could break the app: layout, defaults, restore, new event,
-// erasing, diagnostics and the developer code.
+// [CLASSIFIED] (director) reveals what is hidden elsewhere. It is never saved, so
+// closing the app always returns to BASE. DEVELOPER also has what could break the app.
+// What BASE and [CLASSIFIED] may do is set in Developer Mode (src/permissions.js).
 const TIERS = { base: 'BASE', director: '[CLASSIFIED]', developer: 'DEVELOPER' };
 let director = false;
 const tier = () => (director ? 'director' : prefs.get('layout', 'base') === 'developer' ? 'developer' : 'base');
 const dev = () => tier() === 'developer';
-// What [CLASSIFIED] mode may do beyond BASE. DEVELOPER may do all of it too.
-const DIRECTOR_CAN = ['override', 'corrections', 'codex', 'economy'];
-const can = (what) => dev() || (director && DIRECTOR_CAN.includes(what));
+const perms = () => { try { return JSON.parse(prefs.get('perms', 'null')) ?? {}; } catch { return {}; } };
+const can = (what) => dev() || allowed(perms(), tier(), what);
+const refused = (need) => need && !can(need);
+function hideRefused(root) {
+  if (dev()) return;
+  for (const p of PERMS) if (p.hide && !can(p.id)) root.querySelectorAll(p.hide).forEach((el) => el.remove());
+}
 // Solid padlock drawn in the current text color, so it follows the display palette.
 const LOCK_ICON = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path fill="currentColor" d="M3 8V5.5a5 5 0 0 1 10 0V8h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h1Zm2.5 0h5V5.5a2.5 2.5 0 0 0-5 0V8Z"/></svg>';
 
@@ -105,13 +109,14 @@ function look() {
     damage: SCAN_LEVELS.includes(prefs.get('damage', 'off')) ? prefs.get('damage', 'off') : 'off',
     dust: SCAN_LEVELS.includes(prefs.get('dust', 'off')) ? prefs.get('dust', 'off') : 'off',
     distortion: Math.max(0, Math.min(100, Number(prefs.get('distortion', 0)) || 0)),
+    wave: Math.max(0, Math.min(100, Number(prefs.get('wave', FACTORY_LOOK.wave)) || 0)),
     text: TEXT_SIZES.includes(Number(prefs.get('textsize', 100))) ? Number(prefs.get('textsize', 100)) : 100,
   };
 }
-const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${CONTRASTS[l.contrast].label} contrast, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, distortion ${l.distortion}%, text ${l.text}%`; };
+const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${CONTRASTS[l.contrast].label} contrast, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, distortion ${l.distortion}%, page wave ${l.wave}%, text ${l.text}%`; };
 
 // ---------------- defaults (set by the director in DEVELOPER mode) ----------------
-const FACTORY_LOOK = { color: 'green', contrast: 'pink', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', distortion: 0, helpmarks: 'on' };
+const FACTORY_LOOK = { color: 'green', contrast: 'pink', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', distortion: 0, wave: 35, helpmarks: 'on' };
 function savedDefaults() {
   try {
     const d = JSON.parse(prefs.get('defaults', 'null'));
@@ -125,7 +130,7 @@ const saveOrders = (o) => prefs.set('order', JSON.stringify(o));
 
 function currentLookPrefs() {
   const l = look();
-  return { color: l.color, contrast: l.contrast, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off'), damage: l.damage, dust: l.dust, distortion: l.distortion, helpmarks: helpMarks() ? 'on' : 'off' };
+  return { color: l.color, contrast: l.contrast, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off'), damage: l.damage, dust: l.dust, distortion: l.distortion, wave: l.wave, helpmarks: helpMarks() ? 'on' : 'off' };
 }
 function describeDefaults(d) {
   const s = d.sound;
@@ -152,7 +157,7 @@ function applyLook(override = {}) {
   root.dataset.curve = l.curve;
   root.dataset.damage = l.damage;
   applyWear(l.damage, l.dust, l.day);
-  applyDistortion(l.distortion);
+  applyDistortion(l.distortion, l.wave);
   root.style.setProperty('--text-scale', l.text / 100);
   $('meta[name=theme-color]')?.setAttribute('content', pal.bg);
 }
@@ -371,7 +376,7 @@ const INFO = {
   examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
   arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. The WAR PLAN page is arranged in [CLASSIFIED] mode, with the same button. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND (Developer Mode) to keep it as the default.'],
   inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
-  wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters, and a sideways wave whenever the page changes. They always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
+  wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters, and static whenever the page changes. PAGE WAVE sets how far the picture also sways sideways on a page change (0 = static only); moving it shows a sample. Both need DISTORTION above 0. They always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
   codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed in [CLASSIFIED] mode and Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out. Fields ticked [CLASSIFIED] are hidden from everyone, Developer Mode included; their real text is shown and changed only in [CLASSIFIED] mode. Souvenir files never contain it.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
   review: ['COMPLETION REVIEW', 'Players currently out on missions. When a deliverable comes in, check it against the list. If someone other than the assigned contractor brought it (for example, they took it from them), pick them under COMPLETED BY: they get paid instead. APPROVE pays, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
@@ -380,38 +385,11 @@ const INFO = {
   owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
-  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. [CLASSIFIED] shows what is hidden in the other modes, runs the economy, the Codex and corrections, and needs its own code. DEVELOPER can also change the layout and defaults, restore, erase and test, and needs the developer code. One mode at a time.',
-    `<h3>BASE MODE</h3><ul>
-      <li>Register contractors, view service records, write officer notes</li>
-      <li>Generate missions (any type) and start chain missions</li>
-      <li>Assign missions and read the briefing</li>
-      <li>Review: APPROVE, NEEDS REVISION, FAILED</li>
-      <li>Pay rewards (MARK PAID)</li>
-      <li>Generator filters (category, difficulty, time, always finishable)</li>
-      <li>Write a mission by hand; withdraw missions from the board</li>
-      <li>Mark contractors inactive or active; delete a contractor made by mistake</li>
-      <li>CANCEL an assignment</li>
-      <li>Open bounties and ranked missions; read the Codex</li>
-      <li>Field map, Training Simulation, display, sounds, reset to default, SAVE BACKUP, event summary, help</li></ul>
-    <h3>[CLASSIFIED] ADDS ([CLASSIFIED] CODE)</h3><ul>
-      <li>Opens the [CLASSIFIED] page (its tab reads WAR PLAN while in this mode): the agenda and the War Plan questionnaire, and ARRANGE for that page</li>
-      <li>Shows and edits Codex fields marked [CLASSIFIED]</li>
-      <li>Override rank, active-mission and budget limits</li>
-      <li>Add, edit and remove Codex entries; accept intel reports; save souvenir files</li>
-      <li>Reward corrections (REVERSE)</li>
-      <li>Economy, ranks and limits setup</li>
-      <li>Returns to BASE when the app is closed, or by tapping Director Access Enabled</li></ul>
-    <h3>DEVELOPER ADDS (DEVELOPER CODE)</h3><ul>
-      <li>Overrides, Codex controls, corrections and economy, as above, but not what is marked [CLASSIFIED]</li>
-      <li>Arrange the sections of any page</li>
-      <li>Set the default look, sound and layout</li>
-      <li>Restore from backup, start new event, erase training data</li>
-      <li>Diagnostics and battery log; change the developer code</li>
-      <li>Where data is stored (Android and Apple)</li></ul>
-    <p class="muted">While DEVELOPER is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`],
+  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. [CLASSIFIED] shows what is hidden in the other modes, runs the operation, and needs its own code. DEVELOPER sets permissions, changes the layout and defaults, restores, erases and tests, and needs the developer code. One mode at a time.'],
   environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The bright SIMULATION bar shows when you are in training.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   scoring: ['SCORED REWARDS', 'Each generated mission has a reward sheet. Merit is worked out from four scores of 0 to 2 (difficulty, risk, strategic value, initiative). Credits depend on how much the mission benefits the Enclave: minor 1, useful 2, major 3, critical 5. The reward is locked in when the mission is assigned.'],
+  permissions: ['PERMISSIONS', 'Tick what BASE and [CLASSIFIED] mode may see and do. Whatever is off disappears from the screen. Ticks save themselves, on this tablet only (not in backups). Developer Mode can always do everything listed. A dash means never allowed in that mode.'],
   immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
   waypoints: ['WAYPOINTS', 'Up to three numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1, 2 or 3. Removing one renumbers the rest.'],
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
@@ -426,6 +404,28 @@ const INFO = {
   summary: ['EVENT SUMMARY', 'Totals for the current event: who took part, how many missions were finished, rewards handed out, and the most active contractors. COPY SUMMARY gives you plain text to share.'],
   diagnostics: ['DIAGNOSTICS', 'Tests this tablet\'s speed and graphics automatically and builds a report you can copy and send to the developer. The battery log measures drain while the terminal sits open, so you don\'t have to watch it.'],
 };
+// What each mode may do right now, for the ACCESS MODE help.
+function modesHelp() {
+  const mark = (on) => (on ? '✓' : '—');
+  const p = perms();
+  return `<h3>EVERY MODE</h3><ul>
+      <li>Register contractors and view service records</li>
+      <li>Assign missions, review deliveries, cash in bounties, pay rewards</li>
+      <li>SAVE BACKUP, text size, help</li></ul>
+    <h3>SET IN PERMISSIONS (DEVELOPER MODE)</h3>
+    <div class="table-wrap"><table><tr><th></th><th>BASE</th><th>[CLASSIFIED]</th></tr>
+      ${PERMS.map((x) => (x.group ? `<tr><th colspan="3">${x.group}</th></tr>` : `<tr><td>${x.label}</td><td>${mark(allowed(p, 'base', x.id))}</td><td>${mark(allowed(p, 'director', x.id))}</td></tr>`)).join('')}</table></div>
+    <h3>[CLASSIFIED] ONLY ([CLASSIFIED] CODE)</h3><ul>
+      <li>The [CLASSIFIED] page (its tab reads WAR PLAN while in this mode): the agenda and the War Plan questionnaire, and ARRANGE for that page</li>
+      <li>Codex fields marked [CLASSIFIED]</li>
+      <li>Returns to BASE when the app is closed, or by tapping Director Access Enabled</li></ul>
+    <h3>DEVELOPER (DEVELOPER CODE)</h3><ul>
+      <li>Everything in the table, but not what is marked [CLASSIFIED]</li>
+      <li>PERMISSIONS; arrange the sections of any page; default look, sound and layout</li>
+      <li>Restore from backup, start new event, erase training data</li>
+      <li>Diagnostics and battery log; where data is stored; change the developer code</li></ul>
+    <p class="muted">While DEVELOPER is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`;
+}
 const helpMarks = () => prefs.get('helpmarks', 'on') !== 'off';
 const q = (key) => (helpMarks() && INFO[key] ? `<button type="button" class="qmark" data-action="info" data-key="${key}" aria-label="What is this section?">?</button>` : '');
 
@@ -445,7 +445,8 @@ function showMessage(title, html) {
 }
 // Third entry (optional) is trusted, fixed HTML written in this file, for lists.
 function showInfo(key) {
-  const [title, text, html = ''] = INFO[key];
+  const [title, text] = INFO[key];
+  const html = key === 'layout' ? modesHelp() : '';
   // The immersion help explains the real words, so it is never filtered itself.
   showMessage(title, `<div class="${key === 'immersion' ? 'no-immerse' : ''}"><p>${esc(text)}</p>${html}</div>`);
 }
@@ -637,7 +638,8 @@ const pageKey = (name, arg) => (director && name === 'classified' ? `classified-
 let originalOrder = {}; // the order the screen was drawn in, before any saved order
 async function render() {
   stopArranging();
-  const { name, arg } = route();
+  const { name: asked, arg } = route();
+  const name = refused(needForPage(asked)) ? 'home' : asked;
   const s = await store.settings();
   const training = store.env === 'training';
   const banners = [
@@ -662,6 +664,7 @@ async function render() {
   const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, classified: classifiedScreen };
   await (screens[name] || home)(view, s, arg);
   if (view.isConnected) {
+    hideRefused($('#app'));
     const page = pageKey(screens[name] ? name : 'home', arg);
     originalOrder = currentOrder(page);
     applyOrder(page, orders());
@@ -1477,16 +1480,16 @@ async function codex(view) {
   const needle = codexSearch.toUpperCase();
   const shown = all.filter((e) => (!codexFilter || e.category === codexFilter)
     && (!needle || [e.name, e.title, e.affiliation, e.description].join(' ').toUpperCase().includes(needle)));
-  const inbox = can('codex') ? await listEntries({ pending: true }) : [];
+  const inbox = can('inbox') ? await listEntries({ pending: true }) : [];
   const used = CODEX_CATEGORIES.filter((c) => all.some((e) => e.category === c));
   view.innerHTML = `
     <h1>&gt; CODEX${q('codex')}</h1>
-    ${can('codex') ? `<div class="panel"><h2>CODEX CONTROLS</h2>
-      <button class="primary" data-action="codex-add">+ ADD ENTRY</button>
-      <button data-action="codex-export">⬇ SAVE CODEX FILE</button>
+    ${can('codex') || can('codexfile') ? `<div class="panel"><h2>CODEX CONTROLS</h2>
+      ${can('codex') ? '<button class="primary" data-action="codex-add">+ ADD ENTRY</button>' : ''}
+      ${can('codexfile') ? `<button data-action="codex-export">⬇ SAVE CODEX FILE</button>
       <label>LOAD A CODEX FILE (ADDS ENTRIES, REMOVES NONE)</label>
-      <input type="file" accept=".json,application/json" data-input="codexfile"></div>
-      ${fold('codex-inbox', true, `INTEL INBOX (${inbox.length})${q('inbox')}`, inbox.map((e) => `<div class="card no-immerse"><div class="head"><b>${esc(e.name)}</b><span class="muted">${e.forId ? 'UPDATE TO AN EXISTING FILE' : esc(e.category)}</span></div>
+      <input type="file" accept=".json,application/json" data-input="codexfile">` : ''}</div>` : ''}
+    ${can('inbox') ? `${fold('codex-inbox', true, `INTEL INBOX (${inbox.length})${q('inbox')}`, inbox.map((e) => `<div class="card no-immerse"><div class="head"><b>${esc(e.name)}</b><span class="muted">${e.forId ? 'UPDATE TO AN EXISTING FILE' : esc(e.category)}</span></div>
         <p class="muted">${esc(e.source)}</p><p class="codex-text">${esc(e.description) || 'NO DETAILS TYPED IN YET.'}</p>
         <button class="primary" data-action="inbox-accept" data-id="${esc(e.id)}">REVIEW AND ADD…</button>
         <button class="warn" data-action="inbox-discard" data-id="${esc(e.id)}">DISCARD…</button></div>`).join('') || '<p class="muted">NO REPORTS WAITING.</p>')}` : ''}
@@ -1532,7 +1535,8 @@ async function openCodexEntry(id) {
       <p class="codex-text">${sealed(e.description) || '<span class="muted">NO FURTHER INFORMATION ON FILE.</span>'}</p>
     </div>
     <button class="primary" data-close>CLOSE</button>
-    ${can('codex') ? '<button data-gif>⬇ SAVE SOUVENIR GIF</button><button data-souvenir>⬇ SAVE WEB PAGE</button><button data-edit>EDIT</button><button class="danger" data-remove>REMOVE ENTRY…</button>' : ''}`, 'wide');
+    ${can('souvenir') ? '<button data-gif>⬇ SAVE SOUVENIR GIF</button><button data-souvenir>⬇ SAVE WEB PAGE</button>' : ''}
+    ${can('codex') ? '<button data-edit>EDIT</button><button class="danger" data-remove>REMOVE ENTRY…</button>' : ''}`, 'wide');
   m.addEventListener('click', async (ev) => {
     if (ev.target === m || ev.target.closest('[data-close]')) closeModal();
     else if (ev.target.closest('[data-gif]')) {
@@ -1561,10 +1565,10 @@ async function openCodexEntry(id) {
   await drawEntry($('canvas', m), e);
 }
 
-// Add or edit an entry ([CLASSIFIED] mode and Developer Mode).
-// In [CLASSIFIED] mode hidden fields are shown and can be unmarked.
+// Add or edit an entry, or accept an intel report. In [CLASSIFIED] mode hidden fields are shown and can be unmarked.
 function editCodexEntry(e = {}, report = null) {
-  if (!can('codex')) return;
+  const mayEdit = () => can(report || e.pending ? 'inbox' : 'codex');
+  if (!mayEdit()) return;
   const unsealed = director;
   const hidden = unsealed ? [] : (e.classified ?? []);
   const isHidden = (k) => hidden.includes(k);
@@ -1624,7 +1628,7 @@ function editCodexEntry(e = {}, report = null) {
   });
   m.addEventListener('submit', async (ev) => {
     ev.preventDefault(); ev.stopPropagation();
-    if (!can('codex')) return;
+    if (!mayEdit()) return;
     const fd = Object.fromEntries(new FormData(ev.target));
     await guard(async () => {
       const kept = Object.fromEntries(hidden.filter((k) => k !== 'pic').map((k) => [k, e[k]])); // not shown, so not changed
@@ -1659,6 +1663,8 @@ function displayPanel() {
       <button data-action="wear" data-id="dust">DUST: ${l.dust.toUpperCase()}</button>
       <label for="distortion">DISTORTION: ${l.distortion}%</label>
       <input id="distortion" type="range" min="0" max="100" step="5" value="${l.distortion}" data-input="distortion">
+      <label for="wave">PAGE WAVE: ${l.wave}%${l.distortion ? '' : ' <span class="muted">(NEEDS DISTORTION ABOVE 0)</span>'}</label>
+      <input id="wave" type="range" min="0" max="100" step="5" value="${l.wave}" data-input="wave">
       <label>HELP MARKERS</label>
       <button data-action="helpmarks" class="${helpMarks() ? 'selected' : ''}">"?" MARKERS: ${helpMarks() ? 'ON' : 'OFF'}</button>
       <label>IMMERSION${q('immersion')}</label>
@@ -1666,6 +1672,17 @@ function displayPanel() {
       <label>RESET</label>
       <button class="warn" data-action="defaults-apply">↺ RESET DISPLAY, SOUNDS &amp; LAYOUT TO DEFAULT</button>
     `);
+}
+
+function permissionsPanel() {
+  const p = perms();
+  const box = (x, mode) => (x[mode] == null ? '—' : `<input type="checkbox" data-input="perm" data-id="${mode}|${x.id}" aria-label="${esc(x.label)}: ${TIERS[mode]}" ${allowed(p, mode, x.id) ? 'checked' : ''}>`);
+  return `<div id="perms">${fold('set-perms', false, `PERMISSIONS${q('permissions')}`, `
+      <p class="muted">Tick what each mode may see and do. Saves by itself. Developer Mode always has all of it.</p>
+      <div class="table-wrap"><table class="perms"><tr><th></th>${PERM_MODES.map((m) => `<th>${TIERS[m]}</th>`).join('')}</tr>
+        ${PERMS.map((x) => (x.group ? `<tr><th colspan="3">${x.group}</th></tr>` : `<tr><td>${x.label}</td>${PERM_MODES.map((m) => `<td>${box(x, m)}</td>`).join('')}</tr>`)).join('')}</table></div>
+      <button class="warn" data-action="perms-reset">↺ ORIGINAL PERMISSIONS</button>
+    `)}</div>`;
 }
 
 function defaultsPanel() {
@@ -1786,13 +1803,13 @@ async function settings(view, s) {
       <button class="${training ? 'primary' : 'warn'}" data-action="env" data-env="${training ? 'live' : 'training'}">${training ? 'RETURN TO LIVE' : 'ENTER TRAINING SIMULATION'}</button>`, training ? 'warn' : '');
   const tierBtn = (id) => `<button data-action="${{ base: 'to-base', director: 'to-director', developer: 'to-developer' }[id]}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id !== 'base' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
   const layoutPanel = fold('set-access', true, `ACCESS MODE: ${TIERS[t]}${q('layout')}`, `
-      <p class="muted">BASE = everyday running, no code. [CLASSIFIED] = reveals what is hidden and runs the economy, the Codex and corrections (its own code). DEVELOPER = also layout, defaults, restore, new event, erasing and diagnostics (developer code).</p>
+      <p class="muted">BASE = everyday running, no code. [CLASSIFIED] = reveals what is hidden and runs the operation (its own code). DEVELOPER = permissions, layout, defaults, restore, new event, erasing and diagnostics (developer code).</p>
       <div>${Object.keys(TIERS).map(tierBtn).join('')}</div>
       ${t === 'developer'
         ? `<button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER CODE' : 'SET DEVELOPER CODE'}</button>`
         : (codeRecord() ? '<button data-action="recover-code">FORGOT CODE? USE RECOVERY KEY</button>' : '')}`);
   const common = `${layoutPanel}${environmentPanel}${dataBackupPanel(s)}${displayPanel()}${soundsPanel()}`;
-  if (!can('economy')) {
+  if (!can('economy')) { // Developer always can, so it never stops here
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
       ${common}
@@ -1833,7 +1850,7 @@ async function settings(view, s) {
       <label>EVENT NAME</label><input name="eventName" value="${esc(s.eventName)}">
       <button class="primary" type="submit">SAVE SETTINGS</button>
     </form>`)}
-    ${!dev() ? '' : `${defaultsPanel()}
+    ${!dev() ? '' : `${permissionsPanel()}${defaultsPanel()}
     ${fold('set-restore', false, `RESTORE FROM BACKUP${q('backup')}`, `
       <label>RESTORE FROM A BACKUP FILE (REPLACES ${training ? 'TRAINING' : 'LIVE'} RECORDS)</label>
       <input type="file" accept=".json,application/json" data-input="restore">
@@ -2053,6 +2070,7 @@ async function onSubmit(ev) {
   ev.preventDefault();
   const fd = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
+  if (refused(needForForm(kind))) { toast('ACCESS DENIED.', true); return; }
   await guard(async () => {
     if (kind === 'register') {
       const c = await store.registerContractor(fd);
@@ -2085,7 +2103,7 @@ async function onSubmit(ev) {
       return;
     }
     if (kind.startsWith('annex-') && annexOpen()) return annexSubmit(kind, fd);
-    if (kind === 'economy' && can('economy')) return saveEconomy(form);
+    if (kind === 'economy') return saveEconomy(form);
     if (kind === 'warplan' && director) {
       const s = await store.settings();
       s.warPlan = planFromForm(fd);
@@ -2162,6 +2180,14 @@ async function saveEconomy(form) {
 
 async function onChange(ev) {
   const t = ev.target;
+  if (refused(needForInput(t.dataset.input))) { toast('ACCESS DENIED.', true); return; }
+  if (t.dataset.input === 'perm') {
+    if (!dev()) return;
+    const [mode, id] = t.dataset.id.split('|');
+    prefs.set('perms', JSON.stringify(withTick(perms(), mode, id, t.checked)));
+    toast('PERMISSIONS SAVED.');
+    return;
+  }
   if (t.dataset.input === 'csearch') { prefs.set('csearch', t.value); render(); }
   const soundKey = { 'sound-volume': 'volume', 'sound-hum': 'humVolume', 'sound-crunch': 'crunch' }[t.dataset.input];
   if (soundKey) {
@@ -2173,6 +2199,7 @@ async function onChange(ev) {
   }
   if (t.dataset.input === 'example-cat') { exampleSeen = new Set(); await showExample(); return; }
   if (t.dataset.input === 'distortion') { prefs.set('distortion', Number(t.value)); applyLook(); await rerenderKeep('#distortion'); return; }
+  if (t.dataset.input === 'wave') { prefs.set('wave', Number(t.value)); applyLook(); await rerenderKeep('#wave'); pageWave(); return; }
   if (t.dataset.input === 'example-access' && example) { Object.assign(example, parseAccess(t.value)); return; }
   if (t.dataset.input === 'draft-access' && draft) {
     Object.assign(draft, parseAccess(t.value));
@@ -2189,7 +2216,7 @@ async function onChange(ev) {
   }
   if (['contractorId', 'override'].includes(t.name) && t.closest('form[data-form="assign"]')) markEligible(t.form);
   if (t.dataset.input === 'codexsearch') { codexSearch = t.value; await render(); return; }
-  if (t.dataset.input === 'codexfile' && t.files[0] && can('codex')) {
+  if (t.dataset.input === 'codexfile' && t.files[0]) {
     await guard(async () => {
       let payload;
       try { payload = JSON.parse(await t.files[0].text()); } catch { throw new Error('FILE IS NOT A CODEX FILE.'); }
@@ -2244,6 +2271,7 @@ async function onClick(ev) {
   if (!b) return;
   const { action, id } = b.dataset;
   if (action === 'info') { ev.preventDefault(); showInfo(b.dataset.key); return; }
+  if (refused(needForAction(action, b.dataset))) { toast('ACCESS DENIED.', true); return; }
   b.disabled = true; // stops double-taps
   try {
     await guard(async () => {
@@ -2285,7 +2313,6 @@ async function onClick(ev) {
         }
         case 'paid': await store.markPaid(id); toast('PAYMENT RECORDED.'); return render();
         case 'reverse': {
-          if (!can('corrections')) return undefined;
           const reason = await ask('REVERSE REWARD', 'Reason for reversing this reward. It is kept on record.');
           if (!reason) return undefined;
           await store.reverseEntry(id, reason); toast('ENTRY REVERSED.'); return render();
@@ -2306,9 +2333,8 @@ async function onClick(ev) {
         }
         case 'delete-contractor': await deleteContractorFlow(id); return undefined;
         case 'env': await switchEnv(b.dataset.env); location.hash = '#/home'; return render();
-        case 'preset': if (!can('economy')) return undefined; s.economy = applyPreset(s.economy, id); await store.saveSettings(s); toast(`ECONOMY: ${PRESETS[id].label.toUpperCase()}`); return render();
+        case 'preset': s.economy = applyPreset(s.economy, id); await store.saveSettings(s); toast(`ECONOMY: ${PRESETS[id].label.toUpperCase()}`); return render();
         case 'add-currency': {
-          if (!can('economy')) return undefined;
           const name = $('[name=newCurrency]').value;
           s.economy = addCurrency(s.economy, name, true); await store.saveSettings(s);
           toast(`REWARD TYPE ADDED: ${name}`); return render();
@@ -2338,6 +2364,10 @@ async function onClick(ev) {
         case 'to-developer': return toDeveloper();
         case 'recover-code': return recoverCode();
         case 'set-code': if (await setDirectorCode()) toast('DEVELOPER CODE SAVED.'); return render();
+        case 'perms-reset':
+          if (!dev()) return undefined;
+          prefs.del('perms'); toast('ORIGINAL PERMISSIONS RESTORED.');
+          return rerenderKeep('#perms');
         case 'bench': return doBenchmark();
         case 'wear': {
           const next = SCAN_LEVELS[(SCAN_LEVELS.indexOf(look()[id]) + 1) % SCAN_LEVELS.length];
@@ -2407,12 +2437,11 @@ async function onClick(ev) {
           return undefined;
         }
         case 'inbox-discard':
-          if (!can('codex') || !(await confirmBox('DISCARD REPORT?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The contractor keeps the reward. Only this report is erased.</p>', 'DISCARD REPORT'))) return undefined;
+          if (!(await confirmBox('DISCARD REPORT?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The contractor keeps the reward. Only this report is erased.</p>', 'DISCARD REPORT'))) return undefined;
           await removeEntry(id); toast('REPORT DISCARDED.'); return render();
         case 'codex-filter': codexFilter = id; return render();
         case 'codex-add': return editCodexEntry({ category: codexFilter || CODEX_CATEGORIES[0] });
         case 'codex-export': {
-          if (!can('codex')) return undefined;
           const file = await exportCodex();
           downloadFile(`ECT_CODEX_${file.exportedAt.slice(0, 10)}.json`, JSON.stringify(file), 'application/json');
           toast(`CODEX FILE SAVED: ${file.entries.length} ENTRIES.`); return undefined;
