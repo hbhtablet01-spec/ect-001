@@ -244,7 +244,7 @@ async function start() {
   watchWear();
   const env = prefs.get('env', 'live');
   await switchEnv(env, { quiet: true });
-  window.addEventListener('hashchange', async () => { stopArranging(); await render(); pageWave(); });
+  window.addEventListener('hashchange', async () => { play('page'); stopArranging(); await render(); pageWave(); });
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
@@ -257,7 +257,8 @@ async function start() {
   // Sounds: button clicks and key clacks.
   unlockAudioOnFirstGesture();
   document.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button, a.btn, nav.main a, summary, select, input[type=checkbox]')) play('button');
+    const t = e.target.closest('button, a.btn, nav.main a, summary, select, input[type=checkbox]');
+    if (t && !t.matches('a[href^="#/"]')) play('button'); // page links play the page-change sound instead
   }, true);
   document.addEventListener('keydown', (e) => {
     if (e.target.matches?.('input, textarea') && !e.repeat) play('key');
@@ -364,6 +365,7 @@ const INFO = {
   register: ['REGISTER NEW CONTRACTOR', 'Signs up a new player. Callsign only: never enter real names, phone numbers or emails.'],
   onfile: ['CONTRACTORS ON FILE', 'All registered players. Search by callsign or ID, then press OPEN to see their service record.'],
   record: ['SERVICE RECORD', "One player's file: rank, rewards earned and owed, officer notes and mission history."],
+  profile: ['EDIT PROFILE', 'Change the callsign, ID, affiliation or rank. Callsigns may repeat; IDs may not, and a new ID moves their missions and rewards with them. RANK set here moves them to that rank now; later rewards still promote them from there. FROM REWARDS ONLY undoes a rank set by hand.'],
   history: ['ASSIGNMENT HISTORY', 'Every mission this player has been given and how it ended.'],
   control: ['MISSION CONTROL', 'Where missions are made: generate one automatically, start a story chain, or write your own.'],
   generator: ['PROCEDURAL GENERATOR', 'Builds a new mission from the terminal\'s mission library. Nothing goes on the board until you press PUBLISH. Don\'t like it? Press REGENERATE. Missions that depend on caps, items or trading always come with an IF NOT POSSIBLE task the player can do instead. Tick ALWAYS FINISHABLE ONLY to skip them. The same core mission is never made twice in an event unless ALLOW REPEATS is ticked. New names, diseases and serial numbers do not count as new.'],
@@ -376,6 +378,21 @@ const INFO = {
   examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
   arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. The WAR PLAN page is arranged in [CLASSIFIED] mode, with the same button. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND (Developer Mode) to keep it as the default.'],
   inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
+  agenda: ['DIRECTOR\'S AGENDA', 'The CDC\'s own goals, seen only in [CLASSIFIED] mode: item quotas, orders that look like ordinary missions, the real purpose behind them and where items are hidden. All of it is in backup files, so keep those private.'],
+  quotas: ['ITEM QUOTAS', 'How many of each item to keep. KEEP = how many are needed for each person or group, times how many, plus spares. Approved orders count by themselves; +1 BY HAND and -1 fix anything that came in or was lost another way. ISSUE AN ORDER writes an ordinary-looking mission for that item at normal pay.'],
+  additem: ['ADD AN ITEM', 'A new quota. HOW MANY ARE NEEDED and COUNTED AS set the target (per person, per group or a fixed total). HOW MANY EXIST stops orders asking for more than exists: leave it blank if unknown. EXTRAS says what happens to any beyond the quota.'],
+  orders: ['ORDERS AND THEIR REAL PURPOSE', 'Every mission that has a hidden purpose. Contractors only ever see the ordinary mission. FORGET REAL PURPOSE turns it back into a plain mission; one made for a quota then stops counting toward it.'],
+  purpose: ['GIVE ANY MISSION A REAL PURPOSE', 'Adds a private note to a mission that is on the board or out with a contractor. It is shown nowhere else.'],
+  caches: ['HIDING PLACES', 'Where items have been hidden, so everything can be found and returned after the game. Press RECOVERED once it is picked up.'],
+  classfields: ['CLASSIFIED CODEX FIELDS', 'Codex fields ticked [CLASSIFIED], with their real text. Everyone else, Developer Mode included, sees [CLASSIFIED] in their place. EDIT changes or unmarks them.'],
+  ccode: ['[CLASSIFIED] CODE', 'Changes the code for [CLASSIFIED] mode. There is no recovery key: if it is lost, Developer Mode can only erase these records and set a new code.'],
+  focus: ['MISSION FOCUS', 'Which kind of mission the generator picks more often: victory items, survival supplies, intel, or an even mix.'],
+  'plan-win': ['WINNING AND SURVIVING', 'This year\'s objective, the name of the ending, the deadline, and how many people and groups you have. People and groups multiply goals counted PER PERSON or PER GROUP.'],
+  'plan-assets': ['VICTORY ITEMS AND SUPPLIES', 'What the CDC must get hold of. Victory items create capture and recovery missions; supplies create stockpile missions. Each row: how many are needed, how they are counted, how scarce they are (how many one mission asks for), how important (how often they come up) and how many exist.'],
+  'plan-caps': ['CAPS AND CURRENCY', 'The kinds of caps or money in play and what each is worth, listed on levy missions. The three levy sizes set how many caps easy, standard and hard levies ask for.'],
+  'plan-kinds': ['GAMEPLAY ITEMS', 'The gameplay items in play this year, as plural names. They replace the built-in guesses in item missions. Worth in caps sets what may be paid instead.'],
+  'plan-factions': ['RIVALS AND ALLIES', 'Rivals become targets for raids and intel. Allies are protected: missions tell contractors not to take from them.'],
+  'plan-intel': ['INTEL TARGETS', 'People, places, items and rumors to learn about. Intel missions use these before the built-in ones.'],
   wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters, and static whenever the page changes. PAGE WAVE sets how far the picture also sways sideways on a page change (0 = static only); moving it shows a sample. Both need DISTORTION above 0. They always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
   codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed in [CLASSIFIED] mode and Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out. Fields ticked [CLASSIFIED] are hidden from everyone, Developer Mode included; their real text is shown and changed only in [CLASSIFIED] mode. Souvenir files never contain it.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
@@ -732,7 +749,7 @@ async function contractors(view) {
       <div class="table-wrap"><table>
         <tr><th>ID</th><th>CALLSIGN</th><th>RANK</th><th>ACTIVE</th><th></th></tr>
         ${shown.map((c) => {
-          const rank = rankFor(s.economy, bal[c.id]);
+          const rank = rankFor(s.economy, bal[c.id], c.rankAdjust);
           const act = assignments.filter((a) => a.contractorId === c.id && a.status === 'assigned').length;
           return `<tr><td>${esc(c.id)}</td><td><b>${esc(c.callsign)}</b>${c.status !== 'active' ? ' <span class="caution">(INACTIVE)</span>' : ''}</td>
             <td>${rank ? esc(rank.name) : '—'}</td><td>${act}</td>
@@ -747,20 +764,33 @@ async function contractor(view, s, id) {
   if (!c) { view.innerHTML = '<p class="danger">CONTRACTOR NOT FOUND.</p>'; return; }
   const [ledgerList, assignments] = await Promise.all([store.all('ledger'), store.all('assignments')]);
   const mine = balances(ledgerList)[id] || {};
-  const rank = rankFor(s.economy, mine);
+  const rank = rankFor(s.economy, mine, c.rankAdjust);
   const theirs = assignments.filter((a) => a.contractorId === id || a.completedBy === id).reverse();
   view.innerHTML = `
     <h1>&gt; SERVICE RECORD: ${esc(c.callsign)}${q('record')}</h1>
     <div class="panel">
       <p>ID: <b>${esc(c.id)}</b> · REGISTERED ${fmtTime(c.registeredAt)} · STATUS ${esc(c.status.toUpperCase())}</p>
       ${c.affiliation ? `<p>AFFILIATION: ${esc(c.affiliation)}</p>` : ''}
-      ${rank ? `<p>RANK: <b>${esc(rank.name)}</b> (${rank.total} ${esc(currencyName(s.economy, s.economy.ranks.currencyId))})${rank.next ? ` · ${rank.next.need} MORE FOR ${esc(rank.next.name)}` : ''}</p>` : ''}
+      ${rank ? `<p>RANK: <b>${esc(rank.name)}</b> (${rank.total} ${esc(currencyName(s.economy, s.economy.ranks.currencyId))}${c.rankAdjust ? ', SET BY HAND' : ''})${rank.next ? ` · ${rank.next.need} MORE FOR ${esc(rank.next.name)}` : ''}</p>` : ''}
       <h3>REWARDS</h3>
       ${Object.keys(mine).length ? `<ul>${Object.entries(mine).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="caution">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
       <a class="btn primary" href="#/assign/${encodeURIComponent(c.id)}">▸ ASSIGN MISSION</a>
       <button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>
       <button class="danger" data-action="delete-contractor" data-id="${esc(c.id)}">DELETE CONTRACTOR…</button>
     </div>
+    ${fold('contractor-edit', false, `EDIT PROFILE${q('profile')}`, `<form data-form="contractor-edit" data-id="${esc(c.id)}">
+      <label for="p-callsign">CALLSIGN (MAY BE THE SAME AS SOMEONE ELSE'S)</label>
+      <input id="p-callsign" name="callsign" required maxlength="40" autocomplete="off" autocapitalize="characters" value="${esc(c.callsign)}">
+      <label for="p-id">ID (MUST BE UNIQUE)</label>
+      <input id="p-id" name="newId" required maxlength="20" autocomplete="off" autocapitalize="characters" value="${esc(c.id)}">
+      <label for="p-aff">AFFILIATION (OPTIONAL)</label>
+      <input id="p-aff" name="affiliation" maxlength="60" autocomplete="off" value="${esc(c.affiliation)}">
+      ${ranksActive(s.economy) ? `<label for="p-rank">RANK</label><select id="p-rank" name="rank">
+        <option value="">KEEP: ${esc(rank?.name ?? '—')}${c.rankAdjust ? ' (SET BY HAND)' : ''}</option>
+        ${c.rankAdjust ? '<option value="auto">FROM REWARDS ONLY (UNDO RANK SET BY HAND)</option>' : ''}
+        ${s.economy.ranks.levels.map((l, i) => `<option value="${i}">SET TO ${esc(l.name)}</option>`).join('')}</select>` : ''}
+      <button class="primary" type="submit">✓ SAVE PROFILE</button>
+    </form>`)}
     <form class="panel" data-form="contractor-notes" data-id="${esc(c.id)}">
       <label for="notes">OFFICER NOTES</label>
       <textarea id="notes" name="notes">${esc(c.notes)}</textarea>
@@ -925,7 +955,7 @@ async function assign(view, s) {
     <form class="panel" data-form="assign">
       <label>CONTRACTOR</label>
       <select name="contractorId" required><option value="">— SELECT —</option>
-        ${cs.map((c) => `<option value="${esc(c.id)}" data-total="${rankTotal(s.economy, bal[c.id])}" ${c.id === pre ? 'selected' : ''}>${esc(c.id)} · ${esc(c.callsign)}${ranks ? ` · ${esc(rankNameAt(s.economy, rankTotal(s.economy, bal[c.id])))}` : ''}</option>`).join('')}</select>
+        ${cs.map((c) => `<option value="${esc(c.id)}" data-total="${rankTotal(s.economy, bal[c.id], c.rankAdjust)}" ${c.id === pre ? 'selected' : ''}>${esc(c.id)} · ${esc(c.callsign)}${ranks ? ` · ${esc(rankNameAt(s.economy, rankTotal(s.economy, bal[c.id], c.rankAdjust)))}` : ''}</option>`).join('')}</select>
       <label>RANKED MISSION</label>
       <select name="missionId" required><option value="">— SELECT —</option>
         ${ms.map((m) => `<option value="${esc(m.id)}" ${ranks && m.minRank > 0 ? `data-ok="${m.minRank}" data-for="${esc(m.reservedFor ?? '')}"` : ''} ${m.id === preMission ? 'selected' : ''}>${esc(m.id)} · ${esc(m.title)} · ${esc(m.difficulty.toUpperCase())}${ranks && m.minRank > 0 ? ` · ${esc(rankNameAt(s.economy, m.minRank))}+` : ''}${m.reservedFor ? ` (FOR ${esc(m.reservedFor)})` : ''}</option>`).join('')}</select>
@@ -1139,9 +1169,9 @@ async function warplan(view, s) {
       <p class="muted">CORE MISSIONS AVAILABLE: ${left.left} UNUSED OF ${left.total}.</p>
     </div>
     <form data-form="warplan">
-      <div class="panel"><label for="plan-focus">MISSION FOCUS</label><p class="muted">Which kind of mission the generator should favor.</p>
+      <div class="panel"><label for="plan-focus">MISSION FOCUS${q('focus')}</label><p class="muted">Which kind of mission the generator should favor.</p>
         <select id="plan-focus" name="focus">${Object.entries(FOCUS).map(([k, v]) => `<option value="${k}" ${k === plan.focus ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      ${PLAN_SECTIONS.map(([key, title, fields], i) => fold(key, i === 1, title, fields.map(field).join(''))).join('')}
+      ${PLAN_SECTIONS.map(([key, title, fields], i) => fold(key, i === 1, `${title}${q(key)}`, fields.map(field).join(''))).join('')}
       <button class="primary" type="submit">✓ SAVE WAR PLAN</button>
     </form>
     <div class="panel"><h2>EXAMPLE MISSIONS${q('examples')}</h2>
@@ -1272,10 +1302,10 @@ async function annexScreen(view, s) {
   };
   const live = ms.filter((m) => (m.status === 'available' || as.some((a) => a.missionId === m.id && a.status === 'assigned')) && !data.orders.some((o) => o.missionId === m.id));
   view.innerHTML = `
-    <h1>&gt; [CLASSIFIED]: DIRECTOR'S AGENDA</h1>
+    <h1>&gt; [CLASSIFIED]: DIRECTOR'S AGENDA${q('agenda')}</h1>
     ${classifiedTabs('agenda')}
     <p class="caution">CENTER FOR DISEASE CONTROL // EYES ONLY. Shown only in [CLASSIFIED] mode.</p>
-    <div class="panel"><h2>ITEM QUOTAS</h2>
+    <div class="panel"><h2>ITEM QUOTAS${q('quotas')}</h2>
       ${data.items.map((i) => {
         const st = itemStatus(i, data, ms, as);
         const extraNote = { hide: `${st.hidden} HIDDEN${st.toHide ? ` · <span class="caution">${st.toHide} STILL TO HIDE</span>` : ''}`, hold: 'YOURS TO HOLD', trade: 'TO TRADE AWAY' }[i.extras];
@@ -1290,25 +1320,25 @@ async function annexScreen(view, s) {
           <button class="warn" data-action="annex-remove" data-id="${esc(i.id)}">REMOVE…</button></div>`;
       }).join('') || '<p class="muted">NO ITEMS YET. ADD ONE BELOW.</p>'}
       <p class="muted">Approved orders are counted automatically. Use +1 / −1 for anything that came in another way or was lost.</p></div>
-    ${fold('annex-add', !data.items.length, 'ADD AN ITEM', `<form data-form="annex-item">${annexItemForm()}<button class="primary" type="submit">✓ ADD ITEM</button></form>`)}
+    ${fold('annex-add', !data.items.length, `ADD AN ITEM${q('additem')}`, `<form data-form="annex-item">${annexItemForm()}<button class="primary" type="submit">✓ ADD ITEM</button></form>`)}
     <datalist id="annex-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>
-    ${fold('annex-orders', true, `ORDERS AND THEIR REAL PURPOSE (${data.orders.length})`, data.orders.slice().reverse().map((o) => {
+    ${fold('annex-orders', true, `ORDERS AND THEIR REAL PURPOSE (${data.orders.length})${q('orders')}`, data.orders.slice().reverse().map((o) => {
       const m = byId[o.missionId];
       return `<div class="card"><div class="head"><b>${esc(m?.title ?? 'MISSION NO LONGER ON FILE')}</b><span>${esc(o.missionId)} · ${esc(state(m))}</span></div>
         ${m ? `<p class="muted">CONTRACTORS ARE TOLD: ${esc(m.objective)}</p>` : ''}
         <p class="caution"><b>${{ secure: `SECURE ${o.count} × ${esc(itemName(o.itemId))}`, deny: `REMOVE ${o.count} × ${esc(itemName(o.itemId))} FROM PLAY`, note: 'REAL PURPOSE' }[o.kind]}:</b> ${esc(o.purpose)}</p>
         <button data-action="annex-forget" data-id="${esc(o.missionId)}">FORGET REAL PURPOSE…</button></div>`;
     }).join('') || '<p class="muted">NO ORDERS YET.</p>')}
-    ${fold('annex-note', false, 'GIVE ANY MISSION A REAL PURPOSE', live.length ? `<form data-form="annex-note">
+    ${fold('annex-note', false, `GIVE ANY MISSION A REAL PURPOSE${q('purpose')}`, live.length ? `<form data-form="annex-note">
       <label>MISSION</label><select name="missionId">${live.map((m) => `<option value="${esc(m.id)}">${esc(m.id)} · ${esc(m.title)}</option>`).join('')}</select>
       <label>REAL PURPOSE (ONLY YOU SEE THIS)</label><textarea name="purpose" maxlength="300" required></textarea>
       <button class="primary" type="submit">✓ SAVE</button></form>` : '<p class="muted">NO OTHER MISSIONS ON THE BOARD OR OUT WITH CONTRACTORS.</p>')}
-    ${fold('annex-caches', true, `HIDING PLACES (${data.caches.filter((c) => !c.recovered).length})`, data.caches.slice().reverse().map((c) => `<p>${c.recovered ? '✓ RECOVERED: ' : ''}<b>${c.count} × ${esc(itemName(c.itemId))}</b> · ${esc(c.where)} <span class="muted">${fmtTime(c.at)}</span>
+    ${fold('annex-caches', true, `HIDING PLACES (${data.caches.filter((c) => !c.recovered).length})${q('caches')}`, data.caches.slice().reverse().map((c) => `<p>${c.recovered ? '✓ RECOVERED: ' : ''}<b>${c.count} × ${esc(itemName(c.itemId))}</b> · ${esc(c.where)} <span class="muted">${fmtTime(c.at)}</span>
       ${c.recovered ? '' : `<button data-action="annex-recovered" data-id="${esc(c.id)}">RECOVERED</button>`}<button class="warn" data-action="annex-dropcache" data-id="${esc(c.id)}">REMOVE…</button></p>`).join('') || '<p class="muted">NOTHING HIDDEN YET.</p>')}
-    ${fold('annex-codex', false, `CLASSIFIED CODEX FIELDS (${entries.filter((e) => e.classified?.length).length})`, entries.filter((e) => e.classified?.length).map((e) => `<div class="card no-immerse"><b>${esc(e.name)}</b>
+    ${fold('annex-codex', false, `CLASSIFIED CODEX FIELDS (${entries.filter((e) => e.classified?.length).length})${q('classfields')}`, entries.filter((e) => e.classified?.length).map((e) => `<div class="card no-immerse"><b>${esc(e.name)}</b>
       ${e.classified.map((k) => `<p><span class="muted">${CLASSIFIABLE[k]}:</span> ${k === 'pic' ? '(picture hidden)' : esc(e[k]) || '(blank)'}</p>`).join('')}
       <button data-action="annex-codexedit" data-id="${esc(e.id)}">EDIT</button></div>`).join('') || '<p class="muted">NONE. Edit a Codex entry and tick the fields to classify.</p>')}
-    ${fold('annex-code', false, 'CODE', '<button data-action="classified-set">CHANGE THE [CLASSIFIED] CODE</button>')}`;
+    ${fold('annex-code', false, `CODE${q('ccode')}`, '<button data-action="classified-set">CHANGE THE [CLASSIFIED] CODE</button>')}`;
 }
 
 async function annexEdit(change) {
@@ -2078,6 +2108,18 @@ async function onSubmit(ev) {
       location.hash = `#/contractor/${encodeURIComponent(c.id)}`;
       return;
     }
+    if (kind === 'contractor-edit') {
+      const s = await store.settings();
+      const c = await store.get('contractors', form.dataset.id);
+      const earned = rankTotal(s.economy, balances(await store.all('ledger'))[form.dataset.id]);
+      const level = s.economy.ranks?.levels?.[Number(fd.rank)];
+      const rankAdjust = fd.rank === 'auto' ? 0 : fd.rank && level ? level.min - earned : undefined;
+      const saved = await store.editContractor(form.dataset.id, { callsign: fd.callsign, affiliation: fd.affiliation, newId: fd.newId, rankAdjust });
+      toast(`PROFILE SAVED: ${saved.callsign} (${saved.id})${saved.id !== c?.id ? `, WAS ${c?.id}` : ''}.`);
+      if (saved.id !== form.dataset.id) location.hash = `#/contractor/${encodeURIComponent(saved.id)}`;
+      else await render();
+      return;
+    }
     if (kind === 'contractor-notes') {
       await store.updateContractor(form.dataset.id, { notes: fd.notes });
       toast('NOTES SAVED.');
@@ -2496,7 +2538,7 @@ async function onClick(ev) {
         case 'sound-master': { const ss = soundSettings(); ss.on = !ss.on; saveSoundSettings(ss); if (ss.on) play('confirm'); return rerenderKeep('#sounds'); }
         case 'sound-toggle': { const ss = soundSettings(); ss[id] = !ss[id]; saveSoundSettings(ss); return rerenderKeep('#sounds'); }
         case 'sound-test': {
-          const name = { keys: 'key', buttons: 'button', boot: 'power', confirm: 'confirm', deny: 'deny' }[id];
+          const name = { keys: 'key', buttons: 'button', page: 'page', boot: 'power', confirm: 'confirm', deny: 'deny' }[id];
           play(name, { force: true }); return undefined;
         }
         case 'copy-report': return copyText(reportText(id));

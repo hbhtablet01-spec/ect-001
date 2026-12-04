@@ -9,7 +9,7 @@ import { POOLS, renameCategory } from './content.js';
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-23';
+export const APP_VERSION = '1.0.0-dev-24';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -87,12 +87,20 @@ export class Store {
   }
 
   // Next readable ID like CTR-0001, computed inside the caller's transaction.
-  async _nextId(tx, prefix) {
+  // taken: an extra check, so a number someone typed in by hand is skipped.
+  async _nextId(tx, prefix, taken = null) {
     const meta = tx.objectStore('meta');
     const row = (await req(meta.get(`counter:${prefix}`))) ?? { key: `counter:${prefix}`, value: 0 };
-    row.value += 1;
+    let id;
+    do { row.value += 1; id = `${prefix}-${String(row.value).padStart(4, '0')}`; } while (taken && await taken(id));
     meta.put(row);
-    return `${prefix}-${String(row.value).padStart(4, '0')}`;
+    return id;
+  }
+  // A contractor ID is taken if a contractor has it, or if history still uses it (a deleted contractor's).
+  async _contractorIdTaken(tx, id) {
+    if (await req(tx.objectStore('contractors').get(id))) return true;
+    if ((await req(tx.objectStore('ledger').index('byContractor').count(id))) > 0) return true;
+    return (await req(tx.objectStore('assignments').getAll())).some((a) => a.contractorId === id || a.completedBy === id);
   }
   _log(tx, action, details) {
     tx.objectStore('log').put({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, at: new Date().toISOString(), action, details });
@@ -114,8 +122,8 @@ export class Store {
   async registerContractor({ callsign, affiliation = '', notes = '' }) {
     const name = String(callsign || '').trim();
     if (!name) throw new Error('CALLSIGN REQUIRED');
-    const tx = this.db.transaction(['meta', 'contractors', 'log'], 'readwrite');
-    const id = await this._nextId(tx, 'CTR');
+    const tx = this.db.transaction(['meta', 'contractors', 'assignments', 'ledger', 'log'], 'readwrite');
+    const id = await this._nextId(tx, 'CTR', (x) => this._contractorIdTaken(tx, x));
     const c = { id, callsign: name.toUpperCase(), affiliation: affiliation.trim(), notes: notes.trim(), status: 'active', registeredAt: new Date().toISOString() };
     tx.objectStore('contractors').add(c);
     this._log(tx, 'register', { id });
@@ -132,6 +140,48 @@ export class Store {
     for (const k of allowed) if (k in changes) c[k] = k === 'callsign' ? String(changes[k]).trim().toUpperCase() : changes[k];
     os.put(c);
     this._log(tx, 'contractor-edit', { id });
+    await done(tx);
+    return c;
+  }
+
+  /**
+   * EDIT PROFILE: callsign, affiliation, rank adjustment and the ID itself.
+   * Callsigns may repeat; IDs may not (history of deleted contractors counts too).
+   * A new ID is carried over to every assignment, reward and reserved mission at once.
+   */
+  async editContractor(id, { callsign, affiliation, rankAdjust, newId } = {}) {
+    const stores = ['contractors', 'assignments', 'ledger', 'missions', 'log'];
+    const tx = this.db.transaction(stores, 'readwrite');
+    const fail = (msg) => { tx.abort(); throw new Error(msg); };
+    const c = await req(tx.objectStore('contractors').get(id));
+    if (!c) fail('CONTRACTOR NOT FOUND');
+    if (callsign !== undefined) {
+      const name = String(callsign).trim().toUpperCase().slice(0, 40);
+      if (!name) fail('CALLSIGN REQUIRED');
+      c.callsign = name;
+    }
+    if (affiliation !== undefined) c.affiliation = String(affiliation).trim().slice(0, 60);
+    if (rankAdjust !== undefined) {
+      const n = Math.round(Number(rankAdjust));
+      if (Number.isFinite(n) && n) c.rankAdjust = n; else delete c.rankAdjust;
+    }
+    const to = newId === undefined ? id : String(newId).trim().toUpperCase();
+    if (to !== id) {
+      if (!/^[A-Z0-9][A-Z0-9-]{0,19}$/.test(to)) fail('ID: 1 TO 20 LETTERS, NUMBERS OR DASHES');
+      if (await this._contractorIdTaken(tx, to)) fail(`ID ${to} IS ALREADY IN USE`);
+      for (const a of await req(tx.objectStore('assignments').getAll())) {
+        if (a.contractorId !== id && a.completedBy !== id) continue;
+        if (a.contractorId === id) a.contractorId = to;
+        if (a.completedBy === id) a.completedBy = to;
+        tx.objectStore('assignments').put(a);
+      }
+      for (const e of await req(tx.objectStore('ledger').index('byContractor').getAll(id))) tx.objectStore('ledger').put({ ...e, contractorId: to });
+      for (const m of await req(tx.objectStore('missions').getAll())) if (m.reservedFor === id) tx.objectStore('missions').put({ ...m, reservedFor: to });
+      tx.objectStore('contractors').delete(id);
+      c.id = to;
+    }
+    tx.objectStore('contractors').put(c);
+    this._log(tx, 'contractor-profile', to === id ? { id } : { id: to, was: id });
     await done(tx);
     return c;
   }
@@ -307,7 +357,7 @@ export class Store {
     if (m.access === 'open') { tx.abort(); throw new Error('OPEN BOUNTY: NO ASSIGNMENT NEEDED. USE CASH IN WHEN IT IS DELIVERED'); }
     // Rank check. A chain part already earned by this contractor is always theirs.
     if (!override && m.reservedFor !== contractorId
-      && !meetsRank(settings.economy, balances(ledger)[contractorId], m.minRank)) {
+      && !meetsRank(settings.economy, balances(ledger)[contractorId], m.minRank, c.rankAdjust)) {
       tx.abort(); throw new Error(`RANK TOO LOW: REQUIRES ${rankNameAt(settings.economy, m.minRank)}`);
     }
     const theirs = await req(tx.objectStore('assignments').index('byContractor').getAll(contractorId));

@@ -4,14 +4,15 @@ const KEY = 'ect:sound';
 
 export const SOUND_LIST = [
   ['keys', 'KEYBOARD CLACKS', 'Each key typed into a field.'],
-  ['buttons', 'BUTTON PRESSES', 'Each button or tab tapped.'],
+  ['buttons', 'BUTTON PRESSES', 'Each button tapped.'],
+  ['page', 'PAGE CHANGE', 'A Pip-Boy style relay click and crackle of static when the page changes.'],
   ['boot', 'POWER-ON + STARTUP TEXT', 'The power-up thump and teletype ticks while the startup text prints.'],
   ['confirm', 'CONFIRMATION CHIRP', 'When something saves or succeeds.'],
   ['deny', 'ERROR / ACCESS DENIED', 'When something is refused or goes wrong.'],
   ['hum', 'BACKGROUND HUM', 'A low, steady CRT hum while the terminal is open. Uses a little more battery.'],
 ];
 
-export const SOUND_DEFAULTS = { on: true, volume: 60, crunch: 65, keys: true, buttons: true, boot: true, confirm: true, deny: true, hum: false, humVolume: 30 };
+export const SOUND_DEFAULTS = { on: true, volume: 60, crunch: 65, keys: true, buttons: true, page: true, boot: true, confirm: true, deny: true, hum: false, humVolume: 30 };
 const DEFAULTS = SOUND_DEFAULTS;
 
 export function soundSettings() {
@@ -133,6 +134,16 @@ const SOUNDS = {
     tone(t, 0.06, 95, { type: 'sine', gain: 0.35 });
     tone(t + 0.01, 0.03, 2200, { type: 'square', gain: 0.03 });
   },
+  // Page change, in the spirit of a Pip-Boy changing screens: a hard relay click,
+  // a short downward electronic chirp and a crackle of static that dies away.
+  page(t) {
+    noise(t, 0.008, { type: 'highpass', freq: 3200, q: 0.7, gain: 0.8 });
+    tone(t, 0.035, 210, { type: 'sine', gain: 0.32, endFreq: 85 });
+    tone(t + 0.012, 0.075, 1900, { type: 'square', gain: 0.035, endFreq: 650 });
+    noise(t + 0.012, 0.16, { freq: 2800, q: 0.6, gain: 0.2 });
+    noise(t + 0.03, 0.12, { type: 'lowpass', freq: 600, q: 0.5, gain: 0.12 });
+    for (let i = 0; i < 9; i += 1) noise(t + 0.02 + Math.random() * 0.13, 0.005, { type: 'highpass', freq: 4500, q: 1, gain: 0.12 + Math.random() * 0.25 });
+  },
   // Teletype tick while startup text prints.
   print(t) { noise(t, 0.012, { freq: 3400, q: 2, gain: 0.18 }); },
   // CRT power-on: deep thump, a rising whine and a crackle.
@@ -153,7 +164,7 @@ const SOUNDS = {
     tone(t + 0.2, 0.22, 120, { type: 'sawtooth', gain: 0.12 });
   },
 };
-const KIND = { key: 'keys', button: 'buttons', print: 'boot', power: 'boot', confirm: 'confirm', deny: 'deny' };
+const KIND = { key: 'keys', button: 'buttons', page: 'page', print: 'boot', power: 'boot', confirm: 'confirm', deny: 'deny' };
 
 let lastKey = 0;
 export function play(name, { force = false } = {}) {

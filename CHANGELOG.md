@@ -4,6 +4,15 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-24 (2026-12-04)
+
+**New**
+- **EDIT PROFILE** on a service record: callsign, ID, affiliation and rank. Callsigns may repeat; IDs must be unique (IDs still used by a deleted contractor's history count too), and a new ID carries their missions and rewards with it. A rank set by hand counts from there: later rewards still promote them. New registrations skip any ID typed in by hand. A new PERMISSIONS line (off for Base, on for [CLASSIFIED]).
+- **Page-change sound**, in the spirit of a Pip-Boy switching screens: a relay click, a short chirp and a crackle of static. Its own switch under SOUNDS. Links that change the page no longer also play the button click.
+- **"?" help** on the AGENDA page and on every War Plan section.
+
+---
+
 ## 1.0.0-dev-23 (2026-12-04)
 
 **Changed**

@@ -196,11 +196,12 @@ export function budgetProblems(economy, entries, reward) {
   return problems;
 }
 
-export function rankFor(economy, earnedByCurrency) {
+// adjust: points a contractor's rank was moved by hand (EDIT PROFILE), added to what they earned.
+export function rankFor(economy, earnedByCurrency, adjust = 0) {
   if (!economy.ranks?.enabled) return null;
   const cur = economy.currencies.find((c) => c.id === economy.ranks.currencyId);
   if (!cur || !cur.enabled) return null;
-  const total = earnedByCurrency?.[cur.id]?.earned ?? 0;
+  const total = Math.max(0, (earnedByCurrency?.[cur.id]?.earned ?? 0) + (Number(adjust) || 0));
   let rank = economy.ranks.levels[0];
   for (const l of economy.ranks.levels) if (total >= l.min) rank = l;
   const idx = economy.ranks.levels.indexOf(rank);
@@ -216,8 +217,8 @@ export function ranksActive(economy) {
 }
 
 /** The rank total (e.g. Merit) a contractor has, from balances()[contractorId]. */
-export function rankTotal(economy, earnedByCurrency) {
-  return earnedByCurrency?.[economy.ranks?.currencyId]?.earned ?? 0;
+export function rankTotal(economy, earnedByCurrency, adjust = 0) {
+  return Math.max(0, (earnedByCurrency?.[economy.ranks?.currencyId]?.earned ?? 0) + (Number(adjust) || 0));
 }
 
 /** Suggested requirement: easy = 1st rank, standard = 2nd, hard = 3rd. */
@@ -235,7 +236,7 @@ export function rankNameAt(economy, min) {
   return name;
 }
 
-export function meetsRank(economy, earnedByCurrency, min) {
+export function meetsRank(economy, earnedByCurrency, min, adjust = 0) {
   if (!ranksActive(economy) || !(min > 0)) return true;
-  return rankTotal(economy, earnedByCurrency) >= min;
+  return rankTotal(economy, earnedByCurrency, adjust) >= min;
 }

@@ -22,6 +22,7 @@ export const PERMS = [
   { id: 'override', label: 'OVERRIDE RANK, ACTIVE-MISSION AND BUDGET LIMITS', base: false, director: true, hide: 'label:has([name="override"])' },
   { group: 'CONTRACTORS AND REWARDS' },
   { id: 'notes', label: 'OFFICER NOTES', base: true, director: true, forms: ['contractor-notes'], hide: '[data-form="contractor-notes"]' },
+  { id: 'profile', label: 'EDIT PROFILES: CALLSIGN, ID, AFFILIATION, RANK', base: false, director: true, forms: ['contractor-edit'], hide: '[data-fold="contractor-edit"]' },
   { id: 'remove', label: 'MARK CONTRACTORS INACTIVE, DELETE THEM', base: true, director: true,
     actions: ['toggle-contractor', 'delete-contractor'], hide: '[data-action="toggle-contractor"], [data-action="delete-contractor"]' },
   { id: 'corrections', label: 'REVERSE REWARDS', base: false, director: true, actions: ['reverse'] },

@@ -430,3 +430,34 @@ test('mission kinds with old names are renamed on open, on the board and in assi
   assert.equal((await again.get('assignments', a.id)).snapshot.category, 'Gather Intel');
   assert.equal((await again.createMission({ ...generateMission({ seed: 2 }).mission, category: 'Asset Capture' })).category, 'Capture Wanted Items');
 });
+
+test('edit profile: callsigns may repeat, IDs may not, a new ID carries history, rank set by hand', async () => {
+  const { store } = await fresh();
+  const s = await store.settings(); s.economy.ranks.enabled = true; await store.saveSettings(s);
+  const a = await store.registerContractor({ callsign: 'ghost' });
+  const b = await store.registerContractor({ callsign: 'ghost' });
+  assert.equal(b.callsign, 'GHOST');
+  await assert.rejects(store.editContractor(b.id, { newId: a.id }), /ALREADY IN USE/);
+  await assert.rejects(store.editContractor(b.id, { newId: 'bad id!' }), /LETTERS/);
+  const m = await store.createMission({ ...gen(1), minRank: 0 });
+  const asn = await store.assign(m.id, a.id);
+  await store.review(asn.id, 'approve', '');
+  const moved = await store.editContractor(a.id, { newId: 'cdc-7', callsign: 'shade' });
+  assert.equal(moved.id, 'CDC-7'); assert.equal(moved.callsign, 'SHADE');
+  assert.equal(await store.get('contractors', a.id), undefined);
+  assert.equal((await store.get('assignments', asn.id)).contractorId, 'CDC-7');
+  assert.ok((await store.all('ledger')).every((e) => e.contractorId === 'CDC-7'));
+  // the old ID is free again only once no history uses it: here history moved, so it is free
+  await store.editContractor(b.id, { newId: a.id });
+  // a typed-in ID is skipped by new registrations
+  await store.editContractor('CDC-7', { newId: 'CTR-0003' });
+  assert.equal((await store.registerContractor({ callsign: 'next' })).id, 'CTR-0004');
+  // rank by hand: a high rank lets them take a mission above their earnings
+  const levels = (await store.settings()).economy.ranks.levels;
+  const top = levels.at(-1).min;
+  const hard = await store.createMission({ ...gen(2), minRank: top });
+  await assert.rejects(store.assign(hard.id, a.id), /RANK/);
+  await store.editContractor(a.id, { rankAdjust: top });
+  assert.ok(await store.assign(hard.id, a.id));
+  assert.equal((await store.editContractor(a.id, { rankAdjust: 0 })).rankAdjust, undefined);
+});
