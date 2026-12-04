@@ -63,6 +63,8 @@ Under SETTINGS → SOUNDS:
 - Missions that depend on the field (caps, gameplay items, a trade partner) show **DEPENDS ON** and a physical **IF NOT POSSIBLE** substitute. Tick **ALWAYS FINISHABLE ONLY** to skip them.
 - **CDC PREP** (in the contrast color) tells you what to do before or while handing out a mission (issue an item, hide a marked item).
 - **Whoever delivers gets paid.** On REVIEW, set **COMPLETED BY** if someone else brought the deliverable in. **Open bounties** need no assignment or rank: **CASH IN** pays the first person to deliver and closes the bounty. **Ranked missions** are assigned to a contractor who holds the listed rank or higher.
+- **Karma:** kind missions (aid, trade, rescue) add to a contractor's karma and cruel ones (raids, levies, seizures) take away, shown as one of five levels from SCOURGE OF THE WASTES to PARAGON OF THE WASTES. Codex people and factions can be given a karma level too.
+- **Directives ([CLASSIFIED]):** a Codex entry can be given an order (for example ATTACK a faction, COMMANDEER a location, MISINFORM about a story). Generated missions and chains then go after it.
 - **Scored rewards** (on by default): Merit = difficulty + risk + strategic value + initiative, each 0–2 (total 0–2 → 1, 3–4 → 2, 5–6 → 3, 7–8 → 5). Credits (Requisition Chits) by benefit: minor 1, useful 2, major 3, critical 5.
 
 ### Field map

@@ -3,7 +3,7 @@
 // matters this year. Stored with the event settings (LIVE and TRAINING have
 // separate plans), included in backups, cleared by START NEW EVENT.
 
-import { SCARCITY, PRIORITY, LEVY } from './content.js';
+import { SCARCITY, PRIORITY, LEVY, DIRECTIVES } from './content.js';
 
 export const FOCUS = {
   balanced: 'BALANCED', victory: 'VICTORY ITEMS FIRST', supplies: 'SURVIVAL SUPPLIES FIRST', intel: 'INTEL FIRST',
@@ -149,9 +149,18 @@ export function planOptions(rawPlan, defaults, codex = [], state = {}) {
     knownItem: mix(plan.items, fromCodex.thing).filter((x) => !plan.victory.some((g) => g.name.toLowerCase() === x.toLowerCase())),
     ...(plan.itemKinds.length ? { itemType: plan.itemKinds.map((k) => k.name) } : {}),
   };
+  // [CLASSIFIED] directives: each target feeds the matching directive missions.
+  const targets = [];
+  for (const e of usable) {
+    const pool = DIRECTIVES[e.category]?.[e.directive];
+    if (!pool) continue;
+    (pools[pool] ??= []).push(tidy(e.name));
+    targets.push(tidy(e.name));
+  }
   const planned = new Map();
   for (const x of Object.values(fromCodex).flat()) planned.set(x.toLowerCase(), 1);
   for (const x of [plan.people, places, plan.items, plan.concepts, plan.rivals].flat()) planned.set(x.toLowerCase(), 2);
+  for (const x of targets) planned.set(x.toLowerCase(), 3); // directive targets come first
   // What is known about each thing: scarcity, priority, worth, and how many more are wanted.
   const facts = new Map();
   const know = (slot, x, more = {}) => facts.set(`${slot}|${x.name.toLowerCase()}`, { scarcity: x.scarcity, priority: x.priority, value: x.value, ...more });

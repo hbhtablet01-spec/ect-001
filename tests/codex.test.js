@@ -83,3 +83,14 @@ test('codex: souvenir file has no scripts and escapes everything', () => {
   assert.ok(!/https?:/.test(html));
   assert.match(html, /&lt;img src=x/);
 });
+
+test('codex: directives are kept only where they fit, and never in the public copy; karma only for people and factions', () => {
+  const e = cleanEntry({ name: 'Kilo', category: 'LOCATIONS', directive: 'COMMANDEER', karma: 'evil' });
+  assert.equal(e.directive, 'COMMANDEER');
+  assert.equal(e.karma, undefined);
+  assert.equal(publicEntry(e).directive, undefined);
+  assert.equal(cleanEntry({ name: 'Kilo', category: 'LOCATIONS', directive: 'RESCUE' }).directive, undefined);
+  const p = cleanEntry({ name: 'Scar', category: 'WASTELANDERS', directive: 'ATTACK', karma: 'very-evil' });
+  assert.deepEqual([p.directive, p.karma], ['ATTACK', 'very-evil']);
+  assert.equal(cleanEntry({ name: 'Scar', category: 'FACTIONS', karma: 'bogus' }).karma, undefined);
+});

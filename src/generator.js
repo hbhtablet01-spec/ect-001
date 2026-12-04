@@ -150,6 +150,8 @@ export function buildFromTemplate(template, { seed, difficulty, fixed = {}, pool
     ...(template.vital ? { vital: true } : {}),
     ...(template.issued ? { issued: true } : {}),
     ...(template.single ? { single: true } : {}),
+    ...(template.karma ? { karma: template.karma } : {}),
+    ...(template.directive ? { directive: template.directive } : {}),
     generation: { seed: s, generatorVersion: GENERATOR_VERSION, slots: chosen },
   };
   if (template.intel) {
@@ -220,16 +222,53 @@ export function missingMissionFields(m) {
   return /\{\w+\}/.test(`${out.fallback} ${out.prep}`) ? null : out;
 }
 
-/** One part of a chain. Picks a core mission not used yet when there is one. */
+// What a chain part needs before it can be built, in plain words.
+const REQUIRE_TEXT = {
+  rival: 'A RIVAL FACTION IN THE WAR PLAN', supply: 'A SURVIVAL SUPPLY IN THE WAR PLAN', victoryItem: 'A VICTORY ITEM IN THE WAR PLAN',
+  contact: 'A WASTELANDER IN THE CODEX', knownPlace: 'A LOCATION IN THE WAR PLAN OR CODEX', knownItem: 'AN ITEM OF INTEREST IN THE WAR PLAN OR CODEX',
+  faction: 'A FACTION (WAR PLAN RIVAL OR CODEX)',
+};
+const stepIds = (step) => (Array.isArray(step) ? step : [step]);
+
+/** The template and cores a chain part would be built from, or null when none can be. */
+function chainStep(chain, stepIndex, all, { planned, facts }, seed) {
+  const options = stepIds(chain.steps[stepIndex]).map((id) => TEMPLATES.find((t) => t.id === id))
+    .filter((t) => t && (t.requires ?? []).every((k) => all[k]?.length))
+    .map((template) => ({ template, cores: coresOf(template, all, { planned, facts }) }))
+    .filter((o) => o.cores.length);
+  if (!options.length) return null;
+  if (options.length === 1) return options[0];
+  // Several are possible: the ones about a [CLASSIFIED] directive or War Plan subject first.
+  const top = (o) => Math.max(...o.cores.map((c) => c.planned));
+  const best = Math.max(...options.map(top));
+  const tied = options.filter((o) => top(o) === best);
+  return Array.isArray(chain.steps[stepIndex]) && chain.directive ? createRng((seed ^ 0x5bd1e995) >>> 0).pick(tied) : tied[0];
+}
+
+/** Why a chain cannot be started now (the first part that can't be built), or null when every part can. */
+export function chainBlocked(chainId, options = {}) {
+  const chain = CHAINS.find((c) => c.id === chainId);
+  if (!chain) return 'UNKNOWN CHAIN';
+  const all = { ...POOLS, ...options.pools };
+  for (let i = 0; i < chain.steps.length; i++) {
+    if (chainStep(chain, i, all, options, 1)) continue;
+    const missing = stepIds(chain.steps[i]).flatMap((id) => TEMPLATES.find((t) => t.id === id)?.requires ?? []).filter((k) => !all[k]?.length);
+    const words = [...new Set(missing.map((k) => REQUIRE_TEXT[k] ?? 'A [CLASSIFIED] DIRECTIVE IN THE CODEX'))];
+    return `PART ${i + 1} NEEDS ${words.join(' OR ') || 'MORE TO WORK WITH'}`;
+  }
+  return null;
+}
+
+/** One part of a chain. Picks a core mission not used yet when there is one. Null when the part can't be built. */
 export function chainStepMission(chainId, stepIndex, seed, options = {}) {
-  const { pools, planned, used, facts } = options;
+  const { pools, used } = options;
   const chain = CHAINS.find((c) => c.id === chainId);
   if (!chain || stepIndex < 0 || stepIndex >= chain.steps.length) return null;
-  const template = TEMPLATES.find((t) => t.id === chain.steps[stepIndex]);
-  if (!template) return null;
   const s = seed ?? makeSeed();
   const all = { ...POOLS, ...pools };
-  const cores = coresOf(template, all, { planned, facts });
+  const step = chainStep(chain, stepIndex, all, options, s);
+  if (!step) return null;
+  const { template, cores } = step;
   const unused = cores.filter((c) => !used?.has(c.key));
   const from = unused.length ? unused : cores;
   const rng = createRng(s);

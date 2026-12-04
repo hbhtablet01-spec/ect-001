@@ -4,6 +4,34 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-28 (2026-12-04)
+
+**New**
+- **Assign from the Missions page:** every ranked mission has its own ASSIGN TO list and ▸ ASSIGN button. Contractors whose rank is too low are greyed out unless OVERRIDE LIMITS is ticked. A reserved mission lists only its contractor. The briefing opens in a pop-up.
+- **Assign page:** the chosen mission is shown in full under the form (SELECTED MISSION), so its orders are easy to read before confirming.
+- **Karma:** kind missions raise a contractor's karma, cruel ones lower it, and delivering someone else's contract costs 1 more. There are five levels: SCOURGE OF THE WASTES, WASTELAND PREDATOR, DRIFTER, GOOD NEIGHBOR and PARAGON OF THE WASTES.
+  - It shows on the service record, in the registry, in the souvenir record and in the APPROVE message.
+  - Missions show a KARMA tag. Hand-written missions get a KARMA choice from −2 to +2.
+  - Codex people and factions can be given a karma level.
+- **Codex directives ([CLASSIFIED] only):** give an entry an order, set in EDIT. The orders depend on the kind of entry:
+  - **People:** ASSIST, ATTACK or RESCUE.
+  - **Factions:** ASSIST, ATTACK or SABOTAGE.
+  - **Locations:** DEFEND, ATTACK or COMMANDEER.
+  - **Items:** RETRIEVE, DESTROY or HIDE.
+  - **Creatures & contagions:** SECURE or DESTROY.
+  - **History & lore:** MISINFORM.
+
+  Each order brings its own missions (15 new kinds, such as AID PARCEL, EXTRACTION, QUARANTINE NOTICE, CLAIM STAKE and WHISPER CAMPAIGN). Generated missions and chain parts go after entries with a directive first. The [CLASSIFIED] page lists every directive, and mission cards show a DIRECTIVE tag. Base and Developer never see directives.
+- **9 new chain missions:** OUTBREAK RESPONSE, RELAY RUN, FOLLOW THE MONEY, THE INFORMANT, PROCUREMENT ORDER, HEARTS AND MINDS, LOST SHIPMENT and SUPPLY WAR. There is also STANDING ORDERS ([CLASSIFIED] only): intel on a directive target, then the directive's own mission, then supplies.
+  - A chain that can't be built yet is greyed out. [CLASSIFIED] mode shows what it needs, for example a rival in the War Plan.
+- **KIOSK MODE (APP PINNING)** in Developer Mode → SETTINGS: how to lock the tablet to the terminal with Android's App pinning, and how to unlock it.
+
+**Changed**
+- Saved service records are named with the callsign and the ID, e.g. `SERVICE_RECORD_VULTURE_CTR-0001`.
+- Demo Mode's sample Codex has karma levels and directives, so it shows both off.
+
+---
+
 ## 1.0.0-dev-27 (2026-12-04)
 
 **New**

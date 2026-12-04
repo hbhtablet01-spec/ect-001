@@ -1,4 +1,6 @@
 // Codex: lore entries (people, factions, places...) with terminal-style portraits.
+import { DIRECTIVES } from './content.js';
+import { karmaById } from './karma.js';
 // Kept in its own small database on this tablet, shared by LIVE and TRAINING
 // and untouched by START NEW EVENT. Pictures are never part of the app files.
 
@@ -9,9 +11,12 @@ export const CODEX_LIMITS = { name: 60, title: 80, affiliation: 80, status: 40, 
 // Fields that can be marked [CLASSIFIED]: shown only on the [CLASSIFIED] page.
 export const CLASSIFIABLE = { title: 'ROLE', affiliation: 'AFFILIATION', status: 'STATUS', description: 'DESCRIPTION', pic: 'PICTURE' };
 export const CLASSIFIED = '[CLASSIFIED]';
-/** A copy that is safe to show: the real text of marked fields is not in it. */
+// People and factions carry a karma level, set by hand.
+export const KARMA_CATEGORIES = ['ENCLAVE PERSONNEL', 'WASTELANDERS', 'FACTIONS'];
+/** A copy that is safe to show: the real text of marked fields is not in it, nor the [CLASSIFIED] directive. */
 export function publicEntry(e) {
   const out = { ...e };
+  delete out.directive;
   for (const k of e?.classified ?? []) out[k] = k === 'pic' ? null : CLASSIFIED;
   return out;
 }
@@ -58,9 +63,13 @@ export function cleanEntry(raw) {
     classified: Object.keys(CLASSIFIABLE).filter((k) => Array.isArray(raw?.classified) && raw.classified.includes(k)),
     inMissions: raw?.inMissions !== false, // may the mission generator use this entry?
     forId: /^[\w-]{1,60}$/.test(raw?.forId ?? '') ? raw.forId : null, // inbox report about an existing entry
+    directive: '', // [CLASSIFIED] order for missions about this entry
+    karma: '', // karma level id (people and factions)
     updatedAt: Number.isNaN(Date.parse(raw?.updatedAt)) ? new Date().toISOString() : new Date(raw.updatedAt).toISOString(),
   };
   if (!e.name) throw new Error('NAME REQUIRED');
+  if (DIRECTIVES[e.category]?.[raw?.directive]) e.directive = raw.directive; else delete e.directive;
+  if (KARMA_CATEGORIES.includes(e.category) && karmaById(raw?.karma)) e.karma = raw.karma; else delete e.karma;
   return e;
 }
 

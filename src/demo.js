@@ -12,21 +12,22 @@ const PEOPLE = [
 const DIFFS = ['easy', 'standard', 'hard'];
 
 // One sample entry for each Codex category. Invented; nothing from outside the game.
+// Some carry a karma level and a [CLASSIFIED] directive, to show both off.
 // icon: drawn from the contractor icons (src/insignia.js) as its picture; none = the usual placeholder.
 export const DEMO_CODEX = [
-  { id: 'DEMO-crowe', category: 'ENCLAVE PERSONNEL', name: 'MAJOR ELLIS CROWE', title: 'Field Commander, CDC Detachment', affiliation: 'Enclave CDC', status: 'Under review', classified: ['status'],
+  { id: 'DEMO-crowe', category: 'ENCLAVE PERSONNEL', name: 'MAJOR ELLIS CROWE', title: 'Field Commander, CDC Detachment', affiliation: 'Enclave CDC', status: 'Under review', classified: ['status'], karma: 'evil',
     description: 'Runs the CDC field post and signs every requisition. Known for paying on time and remembering who did not deliver.' },
-  { id: 'DEMO-marge', category: 'WASTELANDERS', name: 'OLD MARGE', title: 'Trader, east road', affiliation: 'Independent', status: 'Active',
+  { id: 'DEMO-marge', category: 'WASTELANDERS', name: 'OLD MARGE', title: 'Trader, east road', affiliation: 'Independent', status: 'Active', karma: 'good', directive: 'ASSIST',
     description: 'Trades anything for anything. Buys scrap at fair prices and sells information at unfair ones. Will not deal with anyone who has robbed her.' },
-  { id: 'DEMO-scrappers', category: 'FACTIONS', name: 'THE SCRAPPERS UNION', title: 'Salvage crews', affiliation: 'Scrappers Union', status: 'Neutral', icon: 'gear',
+  { id: 'DEMO-scrappers', category: 'FACTIONS', name: 'THE SCRAPPERS UNION', title: 'Salvage crews', affiliation: 'Scrappers Union', status: 'Neutral', icon: 'gear', karma: 'neutral', directive: 'SABOTAGE',
     description: 'Salvage crews who strip anything left standing. They sell to whoever pays and hold grudges against whoever does not.' },
-  { id: 'DEMO-kilo', category: 'LOCATIONS', name: 'RELAY STATION KILO', title: 'Abandoned signal relay', affiliation: 'Contested', status: 'Unsecured', icon: 'crosshair',
+  { id: 'DEMO-kilo', category: 'LOCATIONS', name: 'RELAY STATION KILO', title: 'Abandoned signal relay', affiliation: 'Contested', status: 'Unsecured', icon: 'crosshair', directive: 'COMMANDEER',
     description: 'A burned-out relay on the high ground. Good sight lines, one way in. Whoever holds it sees the whole valley.' },
   { id: 'DEMO-canister', category: 'ITEMS & TECHNOLOGY', name: 'SAMPLE CANISTER', title: 'CDC specimen container', affiliation: 'Enclave CDC', status: 'Several in circulation', icon: 'syringe',
     description: 'A marked steel canister for carrying specimens. The CDC pays for every one returned, full or empty.' },
-  { id: 'DEMO-graycough', category: 'CREATURES & CONTAGIONS', name: 'THE GRAY COUGH', title: 'Respiratory contagion', affiliation: 'N/A', status: 'Spreading', icon: 'biohazard',
+  { id: 'DEMO-graycough', category: 'CREATURES & CONTAGIONS', name: 'THE GRAY COUGH', title: 'Respiratory contagion', affiliation: 'N/A', status: 'Spreading', icon: 'biohazard', directive: 'SECURE',
     description: 'Starts as a dry cough and gray skin around the eyes. The CDC wants samples from anyone showing signs, and wants the sick kept apart.' },
-  { id: 'DEMO-tower', category: 'HISTORY & LORE', name: 'THE NIGHT THE TOWER FELL', title: 'Local legend', affiliation: 'N/A', status: 'Disputed', icon: 'bolt',
+  { id: 'DEMO-tower', category: 'HISTORY & LORE', name: 'THE NIGHT THE TOWER FELL', title: 'Local legend', affiliation: 'N/A', status: 'Disputed', icon: 'bolt', directive: 'MISINFORM',
     description: 'Every faction tells it differently: a raid, a fire, an accident. All agree the relay tower came down in one night and nobody claimed it.' },
 ];
 
@@ -91,7 +92,7 @@ export async function seedDemo(store) {
   await job('MAGPIE');
   await job('ASH');
   const back = await job('NIGHTJAR');
-  await store.review(back.id, 'revise', 'Seal on the container was broken. Bring a sealed one.');
+  await store.review(back.id, 'revise', 'Photo too dark to make out. Bring a clearer one.');
 
   // Two open bounties left on the board for anyone.
   for (let i = 0; i < 2; i++) await publish(true);

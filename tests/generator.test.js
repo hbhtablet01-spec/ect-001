@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateMission, buildFromTemplate, validateMission, chainStepMission, countCores, coreKeyOf, CHAINS } from '../src/generator.js';
+import { generateMission, buildFromTemplate, validateMission, chainStepMission, chainBlocked, countCores, coreKeyOf, CHAINS } from '../src/generator.js';
+import { contractorKarma, karmaLevel, missionKarma } from '../src/karma.js';
 import { TEMPLATES, CATEGORIES, NEEDS, POOLS } from '../src/content.js';
 import { cleanPlan, planFromForm, planOptions, planProgress } from '../src/warplan.js';
 import { scoreMission } from '../src/economy.js';
@@ -21,7 +22,7 @@ const PLAN_POOLS = { ...POOLS, ...PLAN.pools };
 test('every template builds a valid mission', () => {
   for (const t of TEMPLATES) {
     for (let s = 1; s <= 20; s++) {
-      const m = buildFromTemplate(t, { seed: s, pools: PLAN_POOLS });
+      const m = buildFromTemplate(t, { seed: s, pools: t.directive ? { ...PLAN_POOLS, [t.requires[0]]: ['THE TARGET'] } : PLAN_POOLS });
       assert.deepEqual(validateMission(m), [], `${t.id} seed ${s}`);
     }
   }
@@ -45,7 +46,7 @@ test('500 generated missions are all valid and varied', () => {
     assert.deepEqual(validateMission(r.mission), []);
     titles.add(r.mission.objective); templates.add(r.mission.templateId);
   }
-  assert.equal(templates.size, TEMPLATES.length, 'all templates get used');
+  assert.equal(templates.size, TEMPLATES.filter((t) => !t.directive).length, 'all templates get used (directives need a Codex order)');
   assert.ok(titles.size > 80, `only ${titles.size} distinct objectives`);
 });
 
@@ -74,16 +75,88 @@ test('zero weights are never chosen and all-zero is a clean error', () => {
   assert.ok(generateMission({ seed: 3, templates: zero }).error);
 });
 
+// A War Plan and Codex with something for every directive.
+const FULL = planOptions({ victory: 'Fusion Core', supplies: 'Rad-Away, 10', rivals: 'Raiders' }, POOLS, [
+  { id: 'd1', name: 'TRADER JOAN', category: 'WASTELANDERS', directive: 'ASSIST' },
+  { id: 'd2', name: 'SCAR', category: 'WASTELANDERS', directive: 'ATTACK' },
+  { id: 'd3', name: 'LOST KID', category: 'WASTELANDERS', directive: 'RESCUE' },
+  { id: 'd4', name: 'GUNNERS', category: 'FACTIONS', directive: 'ASSIST' },
+  { id: 'd5', name: 'SLAVERS', category: 'FACTIONS', directive: 'ATTACK' },
+  { id: 'd6', name: 'TRADERS', category: 'FACTIONS', directive: 'SABOTAGE' },
+  { id: 'd7', name: 'OLD MILL', category: 'LOCATIONS', directive: 'DEFEND' },
+  { id: 'd8', name: 'THE PIT', category: 'LOCATIONS', directive: 'ATTACK' },
+  { id: 'd9', name: 'KILO', category: 'LOCATIONS', directive: 'COMMANDEER' },
+  { id: 'd10', name: 'PULSE COIL', category: 'ITEMS & TECHNOLOGY', directive: 'RETRIEVE' },
+  { id: 'd11', name: 'RED BOX', category: 'ITEMS & TECHNOLOGY', directive: 'DESTROY' },
+  { id: 'd12', name: 'BLUE KEY', category: 'ITEMS & TECHNOLOGY', directive: 'HIDE' },
+  { id: 'd13', name: 'GRAY COUGH', category: 'CREATURES & CONTAGIONS', directive: 'SECURE' },
+  { id: 'd14', name: 'MIRE RATS', category: 'CREATURES & CONTAGIONS', directive: 'DESTROY' },
+  { id: 'd15', name: 'THE FALL', category: 'HISTORY & LORE', directive: 'MISINFORM' },
+  { id: 'd16', name: 'NOT ME', category: 'HISTORY & LORE', directive: 'ATTACK' }, // not a directive for lore: ignored
+]);
+
 test('chains reference real templates and build each step', () => {
   for (const c of CHAINS) {
+    assert.equal(chainBlocked(c.id, FULL), null, c.id);
     c.steps.forEach((_, i) => {
-      const m = chainStepMission(c.id, i, 7);
+      const m = chainStepMission(c.id, i, 7, FULL);
       assert.ok(m, `${c.id} step ${i}`);
       assert.deepEqual(validateMission(m), []);
       assert.equal(m.chain.step, i);
     });
     assert.equal(chainStepMission(c.id, c.steps.length), null);
   }
+});
+
+test('chains that need the War Plan or Codex say so, and build nothing without them', () => {
+  const bare = planOptions({}, POOLS, []);
+  for (const id of ['health-levy', 'cold-chain', 'field-hospital', 'bureau-archive', 'outbreak-response', 'procurement-order']) assert.equal(chainBlocked(id, bare), null, id);
+  assert.match(chainBlocked('supply-war', bare), /PART 1 NEEDS A RIVAL FACTION/);
+  assert.match(chainBlocked('the-informant', bare), /PART 3 NEEDS AN ITEM OF INTEREST/);
+  assert.match(chainBlocked('standing-orders', bare), /PART 2 NEEDS A \[CLASSIFIED\] DIRECTIVE/);
+  assert.equal(chainStepMission('supply-war', 0, 3, bare), null);
+  // An alternative part: the War Plan supply when there is one, otherwise a salvage drive.
+  assert.equal(chainStepMission('procurement-order', 2, 3, bare).templateId, 'salvage-drive');
+  assert.equal(chainStepMission('procurement-order', 2, 3, FULL).templateId, 'stockpile');
+});
+
+test('directives: each Codex order makes its own missions, aimed at that entry', () => {
+  const want = { 'aid-parcel': 'TRADER JOAN', 'hostile-notice': 'SCAR', extraction: 'LOST KID', 'goodwill-shipment': 'GUNNERS', 'punitive-raid': 'SLAVERS', 'quarantine-notice': 'TRADERS', 'garrison-supply': 'OLD MILL', 'strike-order': 'THE PIT', 'claim-stake': 'KILO', 'priority-retrieval': 'PULSE COIL', 'disposal-order': 'RED BOX', 'concealment-order': 'BLUE KEY', 'containment-order': 'GRAY COUGH', 'burn-order': 'MIRE RATS', 'whisper-campaign': 'THE FALL' };
+  const directive = TEMPLATES.filter((t) => t.directive);
+  assert.deepEqual(directive.map((t) => t.id).sort(), Object.keys(want).sort());
+  for (const t of directive) {
+    for (const difficulty of t.difficulties) {
+      const m = generateMission({ ...FULL, seed: 5, templates: [t], difficulty }).mission;
+      assert.ok(m, t.id);
+      assert.deepEqual(validateMission(m), [], t.id);
+      assert.ok(m.objective.includes(want[t.id]), t.id);
+      assert.equal(m.directive, t.directive);
+    }
+    assert.ok(generateMission({ seed: 5, templates: [t] }).error, `${t.id} needs its directive`);
+  }
+  assert.ok(!FULL.pools.attackLore);
+  // Intel prefers directive targets over everything else.
+  for (let s = 0; s < 20; s++) assert.ok(['OLD MILL', 'THE PIT', 'KILO'].includes(generateMission({ ...FULL, seed: s, templates: TEMPLATES.filter((t) => t.id === 'intel-place') }).mission.intel.subject));
+  assert.equal(FULL.planned.get('kilo'), 3);
+});
+
+test('karma: missions carry it, contractors add it up, five levels', () => {
+  assert.equal(missionKarma({ templateId: 'rival-raid' }), -2);
+  assert.equal(missionKarma({ templateId: 'rival-raid', karma: 1 }), 1);
+  assert.equal(missionKarma({ templateId: 'courier' }), 0);
+  assert.equal(missionKarma({}), 0);
+  assert.equal(generateMission({ ...FULL, seed: 1, templates: TEMPLATES.filter((t) => t.id === 'aid-parcel') }).mission.karma, 2);
+  assert.deepEqual([-9, -8, -7, -3, -2, 2, 3, 7, 8].map((n) => karmaLevel(n).id), ['very-evil', 'very-evil', 'evil', 'evil', 'neutral', 'neutral', 'good', 'good', 'very-good']);
+  const as = [
+    { status: 'approved', contractorId: 'A', snapshot: { karma: 2 } },
+    { status: 'approved', contractorId: 'A', snapshot: { templateId: 'exchange' } },
+    { status: 'approved', contractorId: 'B', completedBy: 'A', snapshot: { karma: 2 } }, // taken from B: 2 - 1
+    { status: 'assigned', contractorId: 'A', snapshot: { karma: 2 } },
+    { status: 'failed', contractorId: 'A', snapshot: { karma: -2 } },
+  ];
+  assert.equal(contractorKarma('A', as).score, 4);
+  assert.equal(contractorKarma('A', as).level.title, 'GOOD NEIGHBOR');
+  assert.equal(contractorKarma('B', as).score, 0);
 });
 
 test('no Warhammer terms in content', () => {

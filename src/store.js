@@ -21,7 +21,7 @@ function pictureFields({ icon, pic } = {}) {
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-27';
+export const APP_VERSION = '1.0.0-dev-28';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -301,7 +301,7 @@ export class Store {
       ...this._access(data),
     };
     // Everything else the generator made that must survive publishing.
-    for (const k of ['needs', 'fallback', 'prep', 'score', 'tier', 'issued', 'single', 'vital', 'intel', 'goal', 'sponsor', 'refs', 'scarcity', 'ask']) {
+    for (const k of ['needs', 'fallback', 'prep', 'score', 'tier', 'issued', 'single', 'vital', 'intel', 'goal', 'sponsor', 'refs', 'scarcity', 'ask', 'karma', 'directive']) {
       if (data[k] != null) m[k] = structuredClone(data[k]);
     }
     this._checkAccess(m);

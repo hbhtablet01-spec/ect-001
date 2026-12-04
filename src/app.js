@@ -1,7 +1,8 @@
 // Screens and buttons. Everything that saves data goes through store.js.
 import { Store, APP_VERSION } from './store.js';
-import { generateMission, chainStepMission, countCores, coreKeyOf, itemOrder, CHAINS } from './generator.js';
-import { CATEGORIES, renameCategory, DIFFICULTIES, NEEDS, TEMPLATES, POOLS, SCARCITY } from './content.js';
+import { generateMission, chainStepMission, chainBlocked, countCores, coreKeyOf, itemOrder, CHAINS } from './generator.js';
+import { CATEGORIES, renameCategory, DIFFICULTIES, NEEDS, TEMPLATES, POOLS, SCARCITY, DIRECTIVES } from './content.js';
+import { contractorKarma, karmaById, KARMA_LEVELS, KARMA_RANGE, missionKarma, signed } from './karma.js';
 import { souvenirGif } from './souvenir.js';
 import { applyDistortion, pageWave } from './distort.js';
 import { bootLines, loadingLine } from './startup.js';
@@ -30,7 +31,7 @@ import {
 } from './fieldmap.js';
 import {
   CODEX_CATEGORIES, CODEX_LIMITS, listEntries, getEntry, saveEntry, removeEntry, clearEntries, useCodex, exportCodex, importCodex,
-  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile, roleLine, CLASSIFIABLE, publicEntry,
+  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile, roleLine, CLASSIFIABLE, publicEntry, KARMA_CATEGORIES,
 } from './codex.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -763,6 +764,28 @@ const TABLET_MOVE = `
     <li>The developer code and the [CLASSIFIED] code.</li></ul>
   <p class="caution">Do it again whenever you switch tablets, and at the end of each day, so the spare is never far behind.</p>`;
 
+// Developer Mode → KIOSK MODE: Android App pinning, built into the tablet, no extra app or cable.
+const KIOSK = `
+  <p>App pinning locks the tablet to the terminal: the home screen, notifications and other apps are out of reach until it is unpinned with the tablet's PIN. Nothing to install and no cable.</p>
+  <h3>TURN IT ON (ONCE)</h3>
+  <ol><li>The tablet needs a screen lock PIN: Settings → Lock screen → Screen lock type → PIN.</li>
+    <li>Settings → Security and privacy → More security settings → <b>App pinning</b> (or <b>Pin windows</b>) → ON.</li>
+    <li>Turn on <b>Ask for PIN before unpinning</b>.</li></ol>
+  <p class="muted">Menu names differ between tablets and Android versions. If you can't find it, search Settings for "pin".</p>
+  <h3>PIN THE TERMINAL</h3>
+  <ol><li>Open the terminal from its home-screen icon (the installed app, not a browser tab).</li>
+    <li>Open Recent apps (the ▥ button, or swipe up from the bottom and hold).</li>
+    <li>Tap the terminal's icon at the top of its preview → <b>Pin this app</b>.</li></ol>
+  <h3>UNPIN IT (TO LEAVE KIOSK MODE)</h3>
+  <ul><li>Gesture navigation: swipe up from the bottom and hold.</li>
+    <li>Button navigation: hold <b>Back</b> and <b>Recent apps</b> together.</li>
+    <li>Enter the tablet's PIN.</li></ul>
+  <h3>GOOD TO KNOW</h3>
+  <ul><li>Saving a backup, a GIF or a web page still works while pinned; the file goes to Downloads.</li>
+    <li>Keep the tablet's PIN with the officers, not the contractors.</li>
+    <li>Pinning ends if the tablet restarts. Pin it again after a restart.</li>
+    <li>Set the screen timeout long (Settings → Display → Screen timeout) so it doesn't lock between contractors.</li></ul>`;
+
 // ---------------- contractor icons and commendations ----------------
 const randomIcon = () => ICONS[Math.floor(Math.random() * ICONS.length)].id;
 const NO_ICON = 'ENCLAVE PERSONNEL'; // the Codex silhouette, for contractors without an icon
@@ -890,16 +913,18 @@ async function saveServiceRecord(id, gif) {
   const done = as.filter((a) => a.status === 'approved' && (a.completedBy ?? a.contractorId) === id)
     .sort((a, b) => String(a.reviewedAt).localeCompare(String(b.reviewedAt)));
   const bounties = done.filter((a) => a.bounty).length;
+  const karma = contractorKarma(id, as);
   const lines = [
     `CONTRACTOR ID: ${c.id}`,
     `CONTRACTS COMPLETED: ${done.length}${bounties ? ` (${bounties} OPEN ${bounties > 1 ? 'BOUNTIES' : 'BOUNTY'})` : ''}`,
+    `KARMA: ${karma.level.title} (${signed(karma.score)})`,
     '', `COMMENDATIONS (${held.length}):`, ...(held.length ? held.map((h) => `* ${h.name}${h.text ? `: ${h.text}` : ''}`) : ['NONE ON RECORD.']),
     ...(done.length ? ['', 'CONTRACTS ON RECORD:', ...done.slice(-12).map((a) => `- ${a.snapshot.title}`), ...(done.length > 12 ? [`- AND ${done.length - 12} EARLIER`] : [])] : []),
   ];
   const entry = {
     name: c.callsign, category: 'SERVICE RECORD', title: rank ? `RANK: ${rank.name}` : 'CONTRACTOR',
     affiliation: c.affiliation, status: c.status === 'active' ? 'ACTIVE' : 'INACTIVE', description: lines.join('\n'),
-    pic: await contractorPicture(c), file: `SERVICE_RECORD_${c.callsign.replace(/\W+/g, '_')}`,
+    pic: await contractorPicture(c), file: `SERVICE_RECORD_${c.callsign.replace(/\W+/g, '_')}_${c.id.replace(/\W+/g, '_')}`,
     badgesHtml: held.map((h) => `<div class="medal">${badgeSvg(h.badge)}<div><b>${esc(h.name)}</b>${h.text ? `<br>${esc(h.text)}` : ''}</div></div>`).join(''),
   };
   const footer = `ENCLAVE COMMAND TERMINAL // ${s.eventName}`;
@@ -938,14 +963,14 @@ async function contractors(view) {
       <h2>ON FILE (${list.length})${q('onfile')}</h2>
       <div class="row"><input class="grow" data-input="csearch" placeholder="SEARCH CALLSIGN OR ID" value="${esc(qs)}"></div>
       <div class="table-wrap"><table>
-        <tr><th></th><th>ID</th><th>CALLSIGN</th><th>RANK</th><th>ACTIVE</th><th></th></tr>
+        <tr><th></th><th>ID</th><th>CALLSIGN</th><th>RANK</th><th>KARMA</th><th>ACTIVE</th><th></th></tr>
         ${shown.map((c) => {
           const rank = rankFor(s.economy, bal[c.id], c.rankAdjust);
           const act = assignments.filter((a) => a.contractorId === c.id && a.status === 'assigned').length;
           return `<tr><td><canvas class="portrait mini" data-cicon="${esc(c.id)}" aria-hidden="true"></canvas></td><td>${esc(c.id)}</td><td><b>${esc(c.callsign)}</b>${c.status !== 'active' ? ' <span class="caution">(INACTIVE)</span>' : ''}</td>
-            <td>${rank ? esc(rank.name) : '—'}</td><td>${act}</td>
+            <td>${rank ? esc(rank.name) : '—'}</td><td>${esc(contractorKarma(c.id, assignments).level.title)}</td><td>${act}</td>
             <td><a class="btn" href="#/contractor/${encodeURIComponent(c.id)}">OPEN</a></td></tr>`;
-        }).join('') || '<tr><td colspan="6" class="muted">NO CONTRACTORS ON FILE.</td></tr>'}
+        }).join('') || '<tr><td colspan="7" class="muted">NO CONTRACTORS ON FILE.</td></tr>'}
       </table></div>
     </div>`;
   bindIconPicker($('[data-form="register"]', view));
@@ -961,6 +986,7 @@ async function contractor(view, s, id) {
   const rank = rankFor(s.economy, mine, c.rankAdjust);
   const theirs = assignments.filter((a) => a.contractorId === id || a.completedBy === id).reverse();
   const held = commendationsFor(c, assignments, ledgerList, s.economy);
+  const karma = contractorKarma(id, assignments);
   const heldIds = new Set(held.map((h) => h.id));
   const toEarn = COMMENDATIONS.filter((x) => !heldIds.has(x.id) && (ranksActive(s.economy) || !['advance', 'apex'].includes(x.id)));
   view.innerHTML = `
@@ -970,6 +996,7 @@ async function contractor(view, s, id) {
       <p>ID: <b>${esc(c.id)}</b> · REGISTERED ${fmtTime(c.registeredAt)} · STATUS ${esc(c.status.toUpperCase())}</p>
       ${c.affiliation ? `<p>AFFILIATION: ${esc(c.affiliation)}</p>` : ''}
       ${rank ? `<p>RANK: <b>${esc(rank.name)}</b> (${rank.total} ${esc(currencyName(s.economy, s.economy.ranks.currencyId))}${c.rankAdjust ? ', SET BY HAND' : ''})${rank.next ? ` · ${rank.next.need} MORE FOR ${esc(rank.next.name)}` : ''}</p>` : ''}
+      <p>KARMA: <b>${esc(karma.level.title)}</b> (${esc(karma.level.label)}, ${signed(karma.score)})</p>
       <p>COMMENDATIONS: <b>${held.length}</b></p>
       <button data-action="contractor-icon" data-id="${esc(c.id)}">CHANGE ICON…</button></div></div>
       <h3>REWARDS</h3>
@@ -1036,7 +1063,7 @@ function missionCard(m, economy, extra = '', callsign = null) {
   return `<div class="card">
     <div class="head"><b>${esc(m.title)}</b><span>${m.id ? esc(m.id) : '<span class="caution">PROPOSAL</span>'}</span></div>
     <div><span class="tag access">${esc(accessLabel(m, economy))}</span><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.difficulty.toUpperCase())}</span><span class="tag">~${m.minutes} MIN</span>
-      ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? `<span class="tag">${director ? 'WAR PLAN' : '[CLASSIFIED]'}</span>` : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
+      ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? `<span class="tag">${director ? 'WAR PLAN' : '[CLASSIFIED]'}</span>` : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}${missionKarma(m) ? `<span class="tag">KARMA ${signed(missionKarma(m))}</span>` : ''}${director && m.directive ? `<span class="tag caution">DIRECTIVE: ${esc(m.directive)}</span>` : ''}
       ${m.reservedFor ? `<a class="tag caution" href="#/contractor/${encodeURIComponent(m.reservedFor)}">RESERVED: ${esc(callsign?.[m.reservedFor] ?? m.reservedFor)} ▸</a>` : ''}</div>
     ${refsHtml(m)}
     ${m.prep ? `<p class="caution"><b>CDC PREP:</b> ${esc(m.prep)}</p>` : ''}
@@ -1098,7 +1125,23 @@ async function missions(view, s) {
     .map(([k, l]) => fold(`${group}:${k}`, false, `${esc(k.toUpperCase())} (${l.length})`, l.map(card).join(''), 'kind')).join('');
   const opt = (vals, sel) => vals.map((v) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v.toUpperCase())}</option>`).join('');
   const f = JSON.parse(prefs.get('genfilter', '{}'));
-  const left = countCores(genOptions(f, await store.generatorOptions()));
+  const gopt = await store.generatorOptions();
+  const left = countCores(genOptions(f, gopt));
+  // Assign straight from a ranked mission: active contractors, too-low ranks greyed out unless overridden.
+  const live = cs.filter((c) => c.status === 'active');
+  const bal = balances(await store.all('ledger'));
+  const ranks = ranksActive(s.economy);
+  const totals = Object.fromEntries(live.map((c) => [c.id, rankTotal(s.economy, bal[c.id], c.rankAdjust)]));
+  const assignHere = (m) => {
+    const who = m.reservedFor ? live.filter((c) => c.id === m.reservedFor) : live;
+    const min = ranks && !m.reservedFor ? (m.minRank ?? 0) : 0;
+    return `<form class="assign-here" data-form="assign-here" data-mission="${esc(m.id)}">
+      <label>ASSIGN TO</label><select name="contractorId" required><option value="">— SELECT CONTRACTOR —</option>
+        ${who.map((c) => `<option value="${esc(c.id)}" ${totals[c.id] < min ? 'data-low disabled' : ''}>${esc(c.id)} · ${esc(c.callsign)}${ranks ? ` · ${esc(rankNameAt(s.economy, totals[c.id]))}` : ''}${totals[c.id] < min ? ' (RANK TOO LOW)' : ''}</option>`).join('')}</select>
+      ${can('override') ? '<label><input type="checkbox" name="override"> OVERRIDE LIMITS (RANK / ACTIVE LIMIT / BUDGET)</label>' : ''}
+      <button class="primary" type="submit" ${who.length ? '' : 'disabled'}>▸ ASSIGN</button>
+      ${who.length ? '' : `<p class="caution">${m.reservedFor ? 'THE RESERVED CONTRACTOR IS INACTIVE.' : 'NO ACTIVE CONTRACTORS. <a href="#/contractors">REGISTER ONE FIRST.</a>'}</p>`}</form>`;
+  };
   const open = list.filter((m) => m.access === 'open');
   const ranked = list.filter((m) => m.access !== 'open');
   const boardControls = (m) => `<button class="warn" data-action="withdraw" data-id="${esc(m.id)}">WITHDRAW</button>
@@ -1126,7 +1169,10 @@ async function missions(view, s) {
       <button class="warn" data-action="discard-draft">✕ DISCARD</button>`) : ''}</div>
     ${fold('chains', false, `START A CHAIN MISSION${q('chains')}`, `
       <p class="muted">Publishes part 1. Each approved part unlocks the next part for that same contractor.</p>
-      ${CHAINS.map((c) => `<button data-action="start-chain" data-id="${esc(c.id)}">${esc(c.title)} (${c.steps.length} PARTS)</button>`).join('')}`)}
+      ${CHAINS.filter((c) => !c.directive || director).map((c) => {
+        const why = chainBlocked(c.id, gopt);
+        return `<div class="chain-row"><button data-action="start-chain" data-id="${esc(c.id)}" ${why ? 'disabled' : ''}>${esc(c.title)} (${c.steps.length} PARTS)</button>${why ? ` <span class="muted">${director ? esc(why) : 'NOT AVAILABLE YET'}</span>` : ''}</div>`;
+      }).join('')}`)}
     ${fold('manual', false, `WRITE A MISSION BY HAND${q('manual')}`, `
       <form data-form="manual">
         <label>TITLE</label><input name="title" required>
@@ -1134,6 +1180,7 @@ async function missions(view, s) {
           <div><label>CATEGORY</label><select name="category">${opt(CATEGORIES)}</select></div>
           <div><label>DIFFICULTY</label><select name="difficulty">${opt(DIFFICULTIES, 'standard')}</select></div>
           <div><label>MINUTES</label><input name="minutes" type="number" min="5" max="240" value="15"></div>
+          <div><label>KARMA</label><select name="karma">${KARMA_RANGE.map((n) => `<option value="${n}" ${n === 0 ? 'selected' : ''}>${signed(n)}${n > 0 ? ' (KIND)' : n < 0 ? ' (CRUEL)' : ''}</option>`).join('')}</select></div>
         </div>
         <label>WHO CAN DO IT</label><select name="access">${accessOptions(s.economy, { minRank: 0 })}</select>
         <label>OBJECTIVE (WHAT TO DO)</label><textarea name="objective" required></textarea>
@@ -1145,7 +1192,7 @@ async function missions(view, s) {
     ${fold('bounties', true, `OPEN BOUNTIES (${open.length})${q('bounties')}`, byKind('bounties', open, (m) => missionCard(m, s.economy, `
       <button class="primary" data-action="cash-in" data-id="${esc(m.id)}">¤ CASH IN</button>${boardControls(m)}`, callsign)) || '<p class="muted">NO OPEN BOUNTIES POSTED.</p>')}
     ${fold('board', true, `RANKED MISSIONS (${ranked.length})${q('board')}`, byKind('board', ranked, (m) => missionCard(m, s.economy, `${whoHas(m)}
-      <a class="btn" href="#/assign//${encodeURIComponent(m.id)}">▸ ASSIGN</a>${boardControls(m)}`, callsign)) || '<p class="muted">NO RANKED MISSIONS POSTED.</p>')}`;
+      ${assignHere(m)}${boardControls(m)}`, callsign)) || '<p class="muted">NO RANKED MISSIONS POSTED.</p>')}`;
 }
 
 // A fold-out panel with a drop-down arrow. Open/closed is remembered on this tablet.
@@ -1186,8 +1233,21 @@ async function assign(view, s) {
       ${!cs.length ? '<p class="caution">NO CONTRACTORS. <a href="#/contractors">REGISTER ONE FIRST.</a></p>' : ''}
       ${!ms.length ? '<p class="caution">NO RANKED MISSIONS ON BOARD. <a href="#/missions">GENERATE ONE FIRST.</a></p>' : ''}
     </form>
+    <div id="mission-preview"></div>
     <div id="briefing" data-follow></div>`;
+  assignPreview = { list: Object.fromEntries(ms.map((m) => [m.id, m])), economy: s.economy, callsign: Object.fromEntries((await store.all('contractors')).map((c) => [c.id, c.callsign])) };
   markEligible($('form', view));
+  showPreview($('form', view));
+}
+
+// The Assign page shows the chosen mission in full, so its orders are easy to read before confirming.
+let assignPreview = { list: {} };
+function showPreview(form) {
+  const box = $('#mission-preview');
+  if (!box) return;
+  const m = assignPreview.list[form.elements.missionId.value];
+  box.innerHTML = m ? `<div class="panel"><h2>SELECTED MISSION</h2>${missionCard(m, assignPreview.economy, '', assignPreview.callsign)}</div>` : '';
+  drawRefs(box).catch(console.error);
 }
 
 function briefingHtml(a, c, economy) {
@@ -1557,6 +1617,7 @@ async function annexScreen(view, s) {
       <button class="primary" type="submit">✓ SAVE</button></form>` : '<p class="muted">NO OTHER MISSIONS ON THE BOARD OR OUT WITH CONTRACTORS.</p>')}
     ${fold('annex-caches', true, `HIDING PLACES (${data.caches.filter((c) => !c.recovered).length})${q('caches')}`, data.caches.slice().reverse().map((c) => `<p>${c.recovered ? '✓ RECOVERED: ' : ''}<b>${c.count} × ${esc(itemName(c.itemId))}</b> · ${esc(c.where)} <span class="muted">${fmtTime(c.at)}</span>
       ${c.recovered ? '' : `<button data-action="annex-recovered" data-id="${esc(c.id)}">RECOVERED</button>`}<button class="warn" data-action="annex-dropcache" data-id="${esc(c.id)}">REMOVE…</button></p>`).join('') || '<p class="muted">NOTHING HIDDEN YET.</p>')}
+    ${fold('annex-directives', false, `CODEX DIRECTIVES (${entries.filter((e) => e.directive).length})`, `<p class="muted">Missions and chains go after these first. Set one with EDIT on a Codex entry.</p>${entries.filter((e) => e.directive).map((e) => `<p><b>${esc(e.directive)}</b> → ${esc(e.name)} <span class="muted">${esc(e.category)}</span> <button data-action="annex-codexedit" data-id="${esc(e.id)}">EDIT</button></p>`).join('') || '<p class="muted">NO DIRECTIVES YET.</p>'}`)}
     ${fold('annex-codex', false, `CLASSIFIED CODEX FIELDS (${entries.filter((e) => e.classified?.length).length})${q('classfields')}`, entries.filter((e) => e.classified?.length).map((e) => `<div class="card no-immerse"><b>${esc(e.name)}</b>
       ${e.classified.map((k) => `<p><span class="muted">${CLASSIFIABLE[k]}:</span> ${k === 'pic' ? '(picture hidden)' : esc(e[k]) || '(blank)'}</p>`).join('')}
       <button data-action="annex-codexedit" data-id="${esc(e.id)}">EDIT</button></div>`).join('') || '<p class="muted">NONE. Edit a Codex entry and tick the fields to classify.</p>')}
@@ -1782,7 +1843,9 @@ async function openCodexEntry(id) {
         <div><h2>${esc(e.name)}</h2>
           ${e.title ? `<p>${sealed(roleLine(e))}</p>` : ''}
           <p><span class="muted">AFFILIATION:</span> ${sealed(e.affiliation || 'N/A')}</p>
-          <p><span class="muted">STATUS:</span> ${sealed(e.status || 'N/A')}</p></div>
+          <p><span class="muted">STATUS:</span> ${sealed(e.status || 'N/A')}</p>
+          ${karmaById(e.karma) ? `<p><span class="muted">KARMA:</span> ${esc(karmaById(e.karma).title)} (${esc(karmaById(e.karma).label)})</p>` : ''}
+          ${director && e.directive ? `<p class="caution"><span class="muted">DIRECTIVE:</span> <b>${esc(e.directive)}</b></p>` : ''}</div>
       </div>
       <p class="codex-text">${sealed(e.description) || '<span class="muted">NO FURTHER INFORMATION ON FILE.</span>'}</p>
     </div>
@@ -1836,6 +1899,10 @@ function editCodexEntry(e = {}, report = null) {
       <label>DESCRIPTION</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}" ${isHidden('description') ? 'disabled' : ''}>${isHidden('description') ? '[CLASSIFIED]' : esc(e.description)}</textarea>${tick('description')}
       ${hidden.length ? '<p class="muted">Classified fields can be read, changed or unmarked only in [CLASSIFIED] mode.</p>' : ''}
       <label><input type="checkbox" name="inMissions" ${e.inMissions === false ? '' : 'checked'}> MISSIONS MAY USE THIS ENTRY</label>
+      <div data-karma-row><label>KARMA (PEOPLE AND FACTIONS)</label><select name="karma"><option value="">UNKNOWN</option>
+        ${KARMA_LEVELS.map((l) => `<option value="${l.id}" ${e.karma === l.id ? 'selected' : ''}>${esc(l.title)} (${esc(l.label)})</option>`).join('')}</select></div>
+      ${director ? `<div data-directive-row><label>DIRECTIVE ([CLASSIFIED])</label><select name="directive"></select>
+        <p class="muted">Generated missions and chains go after entries with a directive first. Only seen in [CLASSIFIED] mode.</p></div>` : ''}
       <label>PICTURE</label>${tick('pic')}<input type="file" accept="image/*" data-pic ${isHidden('pic') ? 'disabled' : ''}>
       <div class="codex-top"><div class="portrait-frame"><canvas class="portrait big"></canvas></div>
         <div data-crop hidden>
@@ -1848,6 +1915,17 @@ function editCodexEntry(e = {}, report = null) {
       <div><button class="primary" type="submit">✓ SAVE ENTRY</button><button type="button" data-close>CANCEL</button></div>
     </form>`, 'wide');
   const canvas = $('canvas', m);
+  // Karma for people and factions; directives that fit the category.
+  const fitCategory = () => {
+    const cat = $('[name=category]', m).value;
+    $('[data-karma-row]', m).hidden = !KARMA_CATEGORIES.includes(cat);
+    const sel = $('[name=directive]', m);
+    if (sel) {
+      const cur = sel.value || e.directive || '';
+      sel.innerHTML = `<option value="">NONE</option>${Object.keys(DIRECTIVES[cat] ?? {}).map((d) => `<option ${d === cur ? 'selected' : ''}>${d}</option>`).join('')}`;
+    }
+  };
+  fitCategory();
   let pic = e.pic ?? null;
   let img = null;
   const preview = async () => {
@@ -1861,7 +1939,7 @@ function editCodexEntry(e = {}, report = null) {
   preview();
   m.addEventListener('input', (ev) => { if (ev.target.dataset.c) preview(); });
   m.addEventListener('change', async (ev) => {
-    if (ev.target.name === 'category') preview();
+    if (ev.target.name === 'category') { preview(); fitCategory(); }
     if (!('pic' in ev.target.dataset) || !ev.target.files[0]) return;
     await guard(async () => {
       img = await imageFromFile(ev.target.files[0]);
@@ -1885,7 +1963,7 @@ function editCodexEntry(e = {}, report = null) {
     await guard(async () => {
       const kept = Object.fromEntries(hidden.filter((k) => k !== 'pic').map((k) => [k, e[k]])); // not shown, so not changed
       const classified = Object.keys(CLASSIFIABLE).filter((k) => isHidden(k) || fd[`seal-${k}`] === 'on');
-      const saved = await saveEntry({ ...fd, ...kept, classified, inMissions: fd.inMissions === 'on', id: e.id, pic, source: e.source, pending: false });
+      const saved = await saveEntry({ ...fd, ...kept, classified, inMissions: fd.inMissions === 'on', id: e.id, pic, source: e.source, pending: false, directive: director ? fd.directive : e.directive });
       if (report) await removeEntry(report.id);
       closeModal();
       toast(`CODEX ENTRY SAVED: ${saved.name}`);
@@ -2112,6 +2190,8 @@ async function settings(view, s) {
       <label>RESTORE FROM A BACKUP FILE (REPLACES ${{ live: 'LIVE', training: 'TRAINING', demo: 'DEMO' }[store.env]} RECORDS)</label>
       <input type="file" accept=".json,application/json" data-input="restore">
       <div id="restore-preview"></div>`)}
+    ${fold('set-kiosk', false, 'KIOSK MODE (APP PINNING)', `<p>Lock the tablet to the terminal so contractors can't leave it.</p>
+      <button data-action="kiosk-help">ⓘ HOW TO TURN KIOSK MODE ON AND OFF</button>`)}
     ${fold('set-newevent', false, `START NEW EVENT${q('newevent')}`, `
       <p>Saves a backup first, then clears contractors, assignments, rewards, finished bounties, the War Plan and [CLASSIFIED] records. Keeps the mission board, the Codex and all settings.
         Look at the <a href="#/summary">EVENT SUMMARY</a> first. It's cleared too.</p>
@@ -2373,7 +2453,7 @@ async function onSubmit(ev) {
       return doGenerate(fd);
     }
     if (kind === 'manual') {
-      const m = await store.createMission({ ...fd, ...parseAccess(fd.access), verification: fd.verification.split('\n') });
+      const m = await store.createMission({ ...fd, ...parseAccess(fd.access), verification: fd.verification.split('\n'), karma: Number(fd.karma) || 0 });
       toast(`${m.id} PUBLISHED.`);
       return render();
     }
@@ -2384,6 +2464,17 @@ async function onSubmit(ev) {
       $('#briefing').innerHTML = briefingHtml(a, c, (await store.settings()).economy);
       await drawRefs($('#briefing'));
       $('#briefing').scrollIntoView();
+      toast('CONTRACT AUTHORIZATION CONFIRMED.');
+      return;
+    }
+    if (kind === 'assign-here') {
+      const a = await store.assign(form.dataset.mission, fd.contractorId, { override: can('override') && !!fd.override });
+      const c = await store.get('contractors', a.contractorId);
+      const { economy } = await store.settings();
+      await render();
+      const m = showMessage('BRIEFING', briefingHtml(a, c, economy));
+      m.querySelector('.box').classList.add('wide');
+      await drawRefs(m);
       toast('CONTRACT AUTHORIZATION CONFIRMED.');
       return;
     }
@@ -2499,7 +2590,11 @@ async function onChange(ev) {
     });
     return;
   }
-  if (['contractorId', 'override'].includes(t.name) && t.closest('form[data-form="assign"]')) markEligible(t.form);
+  if (['contractorId', 'override', 'missionId'].includes(t.name) && t.closest('form[data-form="assign"]')) { markEligible(t.form); showPreview(t.form); }
+  if (t.name === 'override' && t.closest('form[data-form="assign-here"]')) {
+    for (const o of t.form.elements.contractorId.querySelectorAll('option[data-low]')) o.disabled = !t.checked;
+    if (t.form.elements.contractorId.selectedOptions[0]?.disabled) t.form.elements.contractorId.value = '';
+  }
   if (t.dataset.input === 'codexsearch') { codexSearch = t.value; await render(); return; }
   if (t.dataset.input === 'codexfile' && t.files[0]) {
     await guard(async () => {
@@ -2570,7 +2665,9 @@ async function onClick(ev) {
           draft = null; toast(`${m.id} PUBLISHED TO BOARD.`); return render();
         }
         case 'start-chain': {
-          const m = await store.createMission(chainStepMission(id, 0, undefined, await store.generatorOptions()));
+          const first = chainStepMission(id, 0, undefined, await store.generatorOptions());
+          if (!first) { toast('THIS CHAIN CANNOT START YET.', true); return render(); }
+          const m = await store.createMission(first);
           toast(`${m.id} PUBLISHED: CHAIN PART 1.`); return render();
         }
         case 'withdraw': await store.setMissionStatus(id, 'withdrawn'); toast(`${id} WITHDRAWN.`); return render();
@@ -2583,7 +2680,9 @@ async function onClick(ev) {
             assigned: 'SUBMITTED MATERIALS FAIL TO SATISFY REQUIREMENTS. REVIEW DIRECTIVE AND RESUBMIT.',
             failed: 'ASSIGNMENT MARKED FAILED.', cancelled: 'ASSIGNMENT CANCELED.',
           }[r.assignment.status];
-          toast(r.unlocked ? `${msg} NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : msg);
+          const took = r.assignment.completedBy && r.assignment.completedBy !== r.assignment.contractorId;
+          const k = r.assignment.status === 'approved' ? missionKarma(r.assignment.snapshot) - (took ? 1 : 0) : 0;
+          toast([msg, k ? `KARMA ${signed(k)}.` : '', r.unlocked ? `NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : ''].filter(Boolean).join(' '));
           if (b.dataset.decision === 'approve') { await fileIntel(r.assignment); await announceCommendations(r.assignment); }
           return render();
         }
@@ -2820,6 +2919,7 @@ async function onClick(ev) {
           toast(`NEW EVENT INITIALIZED: ${name.trim().toUpperCase()}`); location.hash = '#/home'; return render();
         }
         case 'tablet-move': return showMessage('MOVING DATA BETWEEN TABLETS', TABLET_MOVE);
+        case 'kiosk-help': return showMessage('KIOSK MODE (APP PINNING)', KIOSK);
         case 'reset-demo': {
           if (store.env !== 'demo') return undefined;
           if (!(await confirmBox('RESET DEMO DATA?', '<p>Everything in DEMO MODE, including its sample Codex, goes back to the starting sample. Live and training records and the real Codex are not affected.</p>', 'RESET DEMO DATA'))) return undefined;
