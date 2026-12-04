@@ -45,6 +45,7 @@ export const PERMS = [
     hide: '[data-action^="wp-"], .panel:has(> [data-action="map-download"])' },
   { group: 'TERMINAL' },
   { id: 'training', label: 'ENTER TRAINING SIMULATION', base: true, director: true, actions: ['env:training'], hide: '[data-env="training"]' },
+  { id: 'demo', label: 'ENTER DEMO MODE AND RESET ITS SAMPLE DATA', base: true, director: true, actions: ['env:demo', 'reset-demo'], hide: '[data-env="demo"], [data-action="reset-demo"]' },
   { id: 'display', label: 'DISPLAY SETTINGS', base: true, director: true,
     actions: ['theme', 'color', 'contrast', 'scanlines', 'curve', 'bootpref', 'wear', 'helpmarks', 'immersion', 'defaults-apply'], inputs: ['distortion', 'wave'],
     hide: '[data-fold="set-display"]' },

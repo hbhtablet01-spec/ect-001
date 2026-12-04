@@ -4,6 +4,17 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-26 (2026-12-04)
+
+**New**
+- **DEMO MODE** (SETTINGS → ENVIRONMENT): a third database beside LIVE and TRAINING, filled with made-up records to show what the terminal can do: 8 contractors with icons, missions on the board, open bounties, finished, failed and active assignments, one sent back for revision, a chain in progress, rewards paid and owed, and commendations. **RESET DEMO DATA** puts the sample back. A bright DEMO bar shows while in it. Intel is not filed in the real Codex from DEMO (as in TRAINING). New PERMISSIONS line (on for Base and [CLASSIFIED]).
+- **REVIEW OPEN CONTRACTS** button on a service record: opens REVIEW showing only that contractor's open assignments, with SHOW EVERYONE and BACK TO SERVICE RECORD.
+
+**Changed**
+- New **page-change sound**: a short swell of stuttering static and interference hum, like the picture losing hold for a moment. The old click and chirp are gone.
+
+---
+
 ## 1.0.0-dev-25 (2026-12-04)
 
 **New**

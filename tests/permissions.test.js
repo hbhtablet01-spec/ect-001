@@ -49,3 +49,9 @@ test('permissions: icons, commendations and service record souvenirs', () => {
   assert.equal(allowed({}, 'base', 'commend'), false);
   assert.equal(allowed({}, 'director', 'commend'), true);
 });
+
+test('permissions: demo mode', () => {
+  assert.equal(needForAction('env', { env: 'demo' }), 'demo');
+  assert.equal(needForAction('reset-demo'), 'demo');
+  assert.equal(allowed({}, 'base', 'demo'), true);
+});

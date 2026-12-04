@@ -11,6 +11,7 @@ import { cleanPlan, planFromForm, planText, planOptions, planProgress, PLAN_FIEL
 import { applyWear, watchWear } from './wear.js';
 import { ICONS, iconSvg, badgeSvg, iconPicture } from './insignia.js';
 import { COMMENDATIONS, commendationsFor, newCommendations, HAND_LIMITS } from './commendations.js';
+import { seedDemo } from './demo.js';
 import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput, needForPage } from './permissions.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
@@ -333,8 +334,16 @@ async function switchEnv(env, { quiet } = {}) {
   store.codex = () => listEntries();
   prefs.set('env', env);
   draft = null;
-  if (!quiet) toast(env === 'training' ? 'TRAINING SIMULATION ENGAGED. LIVE RECORDS UNTOUCHED.' : 'LIVE OPERATIONS RESUMED.');
+  // DEMO fills itself the first time (and again after RESET DEMO DATA).
+  if (env === 'demo' && !(await store.all('contractors')).length) await seedDemo(store);
+  if (!quiet) toast(ENV_TOAST[env]);
 }
+const ENV_NAMES = { live: 'LIVE EVENT', training: 'TRAINING SIMULATION', demo: 'DEMO MODE' };
+const ENV_TOAST = {
+  live: 'LIVE OPERATIONS RESUMED.',
+  training: 'TRAINING SIMULATION ENGAGED. LIVE RECORDS UNTOUCHED.',
+  demo: 'DEMO MODE ENGAGED: SAMPLE RECORDS. LIVE RECORDS UNTOUCHED.',
+};
 
 // ---------------- helpers ----------------
 let toastTimer;
@@ -407,7 +416,7 @@ const INFO = {
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
   layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. [CLASSIFIED] shows what is hidden in the other modes, runs the operation, and needs its own code. DEVELOPER sets permissions, changes the layout and defaults, restores, erases and tests, and needs the developer code. One mode at a time.'],
-  environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. The bright SIMULATION bar shows when you are in training.'],
+  environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. DEMO MODE is a third separate copy that comes filled with made-up contractors, missions, rewards and commendations, for showing what the terminal can do; RESET DEMO DATA puts the sample back. A bright bar shows whenever you are not in LIVE.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   scoring: ['SCORED REWARDS', 'Each generated mission has a reward sheet. Merit is worked out from four scores of 0 to 2 (difficulty, risk, strategic value, initiative). Credits depend on how much the mission benefits the Enclave: minor 1, useful 2, major 3, critical 5. The reward is locked in when the mission is assigned.'],
   permissions: ['PERMISSIONS', 'Tick what BASE and [CLASSIFIED] mode may see and do. Whatever is off disappears from the screen. Ticks save themselves, on this tablet only (not in backups). Developer Mode can always do everything listed. A dash means never allowed in that mode.'],
@@ -662,10 +671,11 @@ async function render() {
   const { name: asked, arg } = route();
   const name = refused(needForPage(asked)) ? 'home' : asked;
   const s = await store.settings();
-  const training = store.env === 'training';
+  const training = store.env !== 'live';
   const banners = [
     dev() ? '<div class="dev-bar">◆ DEVELOPER MODE — ALL CONTROLS UNLOCKED ◆</div>' : '',
-    training ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : '',
+    store.env === 'training' ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : '',
+    store.env === 'demo' ? '<div class="sim-bar">◆ DEMO MODE — SAMPLE DATA FOR DEMONSTRATION ◆</div>' : '',
   ].join('');
   $('#app').innerHTML = `
     ${director ? '<button class="director-bar" data-action="to-base" title="Return to Base Mode">Director Access Enabled</button>' : ''}
@@ -676,7 +686,7 @@ async function render() {
         ${canArrange(name) ? '<button class="txt" data-action="arrange">⇅ ARRANGE</button>' : ''}
         <button class="txt" data-action="textsize" data-id="-1" aria-label="Smaller text">A−</button>
         <button class="txt" data-action="textsize" data-id="1" aria-label="Larger text">A+</button>
-        <div class="env ${training ? 'training' : ''}">${training ? 'SIMULATION' : 'LIVE'}</div>
+        <div class="env ${training ? 'training' : ''}">${{ live: 'LIVE', training: 'SIMULATION', demo: 'DEMO' }[store.env]}</div>
       </div>
     </header>
     <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${id !== 'classified' ? label : director ? 'WAR PLAN' : label + LOCK_ICON}</a>`).join('')}</nav>
@@ -942,6 +952,7 @@ async function contractor(view, s, id) {
       <h3>REWARDS</h3>
       ${Object.keys(mine).length ? `<ul>${Object.entries(mine).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="caution">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
       <a class="btn primary" href="#/assign/${encodeURIComponent(c.id)}">▸ ASSIGN MISSION</a>
+      <a class="btn" href="#/review/${encodeURIComponent(c.id)}">✓ REVIEW OPEN CONTRACTS (${theirs.filter((a) => a.status === 'assigned' && a.contractorId === id).length})</a>
       <button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>
       <button class="danger" data-action="delete-contractor" data-id="${esc(c.id)}">DELETE CONTRACTOR…</button>
     </div>
@@ -1152,10 +1163,10 @@ function briefingHtml(a, c, economy) {
     <p class="muted">PROCEED WITH ASSIGNED OBJECTIVES. RETURN TO THIS TERMINAL WITH YOUR DELIVERABLE.</p></div>`;
 }
 
-async function review(view, s) {
+async function review(view, s, only = '') {
   const [as, cs] = await Promise.all([store.all('assignments'), store.all('contractors')]);
   const name = Object.fromEntries(cs.map((c) => [c.id, c.callsign]));
-  const active = as.filter((a) => a.status === 'assigned');
+  const active = as.filter((a) => a.status === 'assigned' && (!only || a.contractorId === only));
   const live = cs.filter((c) => c.status === 'active');
   const completer = (a) => `<label>COMPLETED BY</label>
       <select data-completer="${esc(a.id)}">
@@ -1163,7 +1174,8 @@ async function review(view, s) {
         ${live.filter((c) => c.id !== a.contractorId).map((c) => `<option value="${esc(c.id)}">${esc(c.id)} · ${esc(c.callsign)}</option>`).join('')}
       </select>`;
   view.innerHTML = `
-    <h1>&gt; COMPLETION REVIEW (${active.length})${q('review')}</h1>
+    <h1>&gt; COMPLETION REVIEW${only ? `: ${esc(name[only] ?? only)}` : ''} (${active.length})${q('review')}</h1>
+    ${only ? `<p><a class="btn" href="#/contractor/${encodeURIComponent(only)}">◂ BACK TO SERVICE RECORD</a> <a class="btn" href="#/review">SHOW EVERYONE</a></p>` : ''}
     ${active.map((a) => `<div class="card">
       <div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(a.id)} · ${esc(name[a.contractorId] ?? a.contractorId)}</span></div>
       ${refsHtml(a.snapshot)}
@@ -1180,7 +1192,7 @@ async function review(view, s) {
         <button data-action="review" data-decision="revise" data-id="${esc(a.id)}">↺ NEEDS REVISION</button>
         <button class="warn" data-action="review" data-decision="fail" data-id="${esc(a.id)}">✕ FAILED</button>
         <button class="danger" data-action="review" data-decision="cancel" data-id="${esc(a.id)}">CANCEL</button>
-      </div></div>`).join('') || '<p class="muted">NO ACTIVE ASSIGNMENTS AWAITING REVIEW.</p>'}`;
+      </div></div>`).join('') || `<p class="muted">NO ACTIVE ASSIGNMENTS AWAITING REVIEW${only ? ' FOR THIS CONTRACTOR' : ''}.</p>`}`;
 }
 
 async function ledger(view, s) {
@@ -1440,8 +1452,8 @@ async function classifiedAction(action) {
   } else if (action === 'classified-set') {
     if (director || (dev() && !classifiedCode())) await setClassifiedCode();
   } else if (action === 'classified-reset' && dev()) {
-    if (!(await confirmBox('ERASE [CLASSIFIED] RECORDS?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The code, quotas, real purposes and hiding places are erased, for LIVE and TRAINING. The War Plan, missions and the Codex are not changed: fields marked [CLASSIFIED] stay marked. A backup can bring the records back.</p>', 'ERASE'))) return;
-    annex.clear('live'); annex.clear('training'); prefs.del('ccode');
+    if (!(await confirmBox('ERASE [CLASSIFIED] RECORDS?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The code, quotas, real purposes and hiding places are erased, for LIVE, TRAINING and DEMO. The War Plan, missions and the Codex are not changed: fields marked [CLASSIFIED] stay marked. A backup can bring the records back.</p>', 'ERASE'))) return;
+    annex.clear('live'); annex.clear('training'); annex.clear('demo'); prefs.del('ccode');
     toast('RECORDS ERASED. SET A NEW CODE.');
     await render();
   }
@@ -1651,7 +1663,7 @@ async function annexOrder(itemId, s) {
 async function fileIntel(assignment) {
   const intel = assignment.snapshot.intel;
   if (!intel) return;
-  if (store.env === 'training') { toast('SIMULATION: INTEL IS NOT FILED IN THE REAL CODEX.'); return; }
+  if (store.env !== 'live') { toast(`${store.env === 'demo' ? 'DEMO' : 'SIMULATION'}: INTEL IS NOT FILED IN THE REAL CODEX.`); return; }
   const who = await store.get('contractors', assignment.completedBy ?? assignment.contractorId);
   const stub = await saveEntry({
     pending: true, forId: intel.codexId, category: intel.category, name: intel.subject.slice(0, CODEX_LIMITS.name), description: '',
@@ -1941,6 +1953,7 @@ function dataLocationsPanel() {
       <tr><th>DATA</th><th>STORED AS</th></tr>
       <tr><td>Live records: contractors, missions, assignments, rewards, activity log</td><td>Browser database <b>ect-live</b> (IndexedDB)</td></tr>
       <tr><td>Training records</td><td>Browser database <b>ect-training</b> (IndexedDB)</td></tr>
+      <tr><td>Demo records (sample data)</td><td>Browser database <b>ect-demo</b> (IndexedDB)</td></tr>
       <tr><td>Codex entries and their pictures (also inside backups)</td><td>Browser database <b>ect-codex</b> (IndexedDB)</td></tr>
       <tr><td>[CLASSIFIED] records (also inside backups, readable there)</td><td>Browser key-value store (localStorage), keys starting <b>ect:annex</b></td></tr>
       <tr><td>Field map image (not in backups)</td><td>Browser database <b>ect-map</b> (IndexedDB)</td></tr>
@@ -2002,9 +2015,11 @@ async function settings(view, s) {
   const e = s.economy;
   const training = store.env === 'training';
   const t = tier();
-  const environmentPanel = fold('set-environment', false, `ENVIRONMENT: ${training ? 'SIMULATION' : 'LIVE'}${q('environment')}`, `
-      <p>NOW IN: <b>${training ? 'TRAINING SIMULATION' : 'LIVE EVENT'}</b>. The two have completely separate records.</p>
-      <button class="${training ? 'primary' : 'warn'}" data-action="env" data-env="${training ? 'live' : 'training'}">${training ? 'RETURN TO LIVE' : 'ENTER TRAINING SIMULATION'}</button>`, training ? 'warn' : '');
+  const envBtn = (env, label) => (store.env === env ? '' : `<button class="${env === 'live' ? 'primary' : 'warn'}" data-action="env" data-env="${env}">${label}</button>`);
+  const environmentPanel = fold('set-environment', false, `ENVIRONMENT: ${{ live: 'LIVE', training: 'SIMULATION', demo: 'DEMO' }[store.env]}${q('environment')}`, `
+      <p>NOW IN: <b>${ENV_NAMES[store.env]}</b>. The three have completely separate records.</p>
+      ${envBtn('live', 'RETURN TO LIVE')}${envBtn('training', 'ENTER TRAINING SIMULATION')}${envBtn('demo', 'ENTER DEMO MODE')}
+      ${store.env === 'demo' ? '<p class="muted">Demo mode is full of made-up records for showing the terminal. Change anything; RESET DEMO DATA puts the sample records back.</p><button class="danger" data-action="reset-demo">RESET DEMO DATA</button>' : ''}`, store.env !== 'live' ? 'warn' : '');
   const tierBtn = (id) => `<button data-action="${{ base: 'to-base', director: 'to-director', developer: 'to-developer' }[id]}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id !== 'base' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
   const layoutPanel = fold('set-access', true, `ACCESS MODE: ${TIERS[t]}${q('layout')}`, `
       <p class="muted">BASE = everyday running, no code. [CLASSIFIED] = reveals what is hidden and runs the operation (its own code). DEVELOPER = permissions, layout, defaults, restore, new event, erasing and diagnostics (developer code).</p>
@@ -2765,6 +2780,11 @@ async function onClick(ev) {
           await store.startNewEvent(name.trim());
           annex.clear(store.env);
           toast(`NEW EVENT INITIALIZED: ${name.trim().toUpperCase()}`); location.hash = '#/home'; return render();
+        }
+        case 'reset-demo': {
+          if (store.env !== 'demo') return undefined;
+          if (!(await confirmBox('RESET DEMO DATA?', '<p>Everything in DEMO MODE is replaced with the sample records. Live and training records are not affected.</p>', 'RESET DEMO DATA'))) return undefined;
+          annex.clear('demo'); await seedDemo(store); toast('DEMO DATA RESET.'); location.hash = '#/home'; return render();
         }
         case 'wipe-training': {
           if (store.env !== 'training') return undefined;
