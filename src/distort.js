@@ -95,7 +95,7 @@ function schedule() {
   timer = setTimeout(() => burst(), gap * (0.6 + Math.random() * 0.8));
 }
 
-// PAGE CHANGE: a wash of static, while the picture sways sideways and settles like
+// PAGE CHANGE: a wash of static (its strength is the DISTORTION value), while the picture sways sideways and settles like
 // a set with a bad signal: it jumps in coarse steps, jitters and tears, more so the
 // higher DISTORTION is. PAGE WAVE sets how far it sways (0 = static only). Nothing is
 // held still: every moving part is a plain transform or opacity, which the graphics
@@ -161,7 +161,7 @@ export function pageWave() {
     // Coarse grain over fine grain, and torn lines: all redrawn in jumps, fading out.
     layer.insertAdjacentHTML('beforeend', '<div class="page-fx"><u></u><u></u><s></s></div>');
     const fx = layer.lastElementChild;
-    const peak = 0.22 + 0.5 * power;
+    const peak = 0.72 * power; // in step with DISTORTION: faint at 5%, heavy at 100%
     fx.animate([{ opacity: peak * 0.6 }, { opacity: peak, offset: 0.12 }, { opacity: peak * 0.55, offset: 0.45 }, { opacity: 0 }], { duration, fill: 'forwards' });
     const n = Math.round(duration / 45);
     const jump = (far, down = far) => Array.from({ length: n + 1 }, () => ({ transform: `translate(${rnd(far)}px, ${rnd(down)}px)`, easing: 'steps(1, end)' }));

@@ -5,11 +5,11 @@ import {
   defaultEconomy, rewardFor, budgetProblems, validateEconomy, balances, meetsRank, rankNameAt,
 } from './economy.js';
 import { chainStepMission, validateMission, missingMissionFields, coreKeyOf } from './generator.js';
-import { POOLS } from './content.js';
+import { POOLS, renameCategory } from './content.js';
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-22';
+export const APP_VERSION = '1.0.0-dev-23';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -177,12 +177,14 @@ export class Store {
     const tx = this.db.transaction(['missions', 'assignments'], 'readwrite');
     let fixed = 0;
     for (const m of await req(tx.objectStore('missions').getAll())) {
-      const add = m.status === 'available' ? missingMissionFields(m) : null;
-      if (add) { tx.objectStore('missions').put({ ...m, ...add }); fixed += 1; }
+      const add = { ...(m.status === 'available' ? missingMissionFields(m) : null) };
+      if (renameCategory(m.category) !== m.category) add.category = renameCategory(m.category);
+      if (Object.keys(add).length) { tx.objectStore('missions').put({ ...m, ...add }); fixed += 1; }
     }
     for (const a of await req(tx.objectStore('assignments').getAll())) {
-      const add = a.status === 'assigned' ? missingMissionFields(a.snapshot) : null;
-      if (add) { a.snapshot = { ...a.snapshot, ...add }; tx.objectStore('assignments').put(a); fixed += 1; }
+      const add = { ...(a.status === 'assigned' ? missingMissionFields(a.snapshot) : null) };
+      if (a.snapshot && renameCategory(a.snapshot.category) !== a.snapshot.category) add.category = renameCategory(a.snapshot.category);
+      if (Object.keys(add).length) { a.snapshot = { ...a.snapshot, ...add }; tx.objectStore('assignments').put(a); fixed += 1; }
     }
     await done(tx);
     return fixed;
@@ -191,7 +193,7 @@ export class Store {
   async createMission(data, { reservedFor = null } = {}) {
     const m = {
       title: String(data.title || '').trim().toUpperCase(),
-      category: data.category || 'Specimen Requisition',
+      category: renameCategory(data.category) || 'Bring Items',
       difficulty: data.difficulty || 'standard',
       minutes: Number(data.minutes) || 15,
       objective: String(data.objective || '').trim(),

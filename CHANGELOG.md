@@ -4,6 +4,14 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-23 (2026-12-04)
+
+**Changed**
+- Page-change static now follows the DISTORTION value: faint at low settings, heavy at 100%. The coarse grain only shows at higher settings.
+- Mission kinds have plain names: Bring Caps (was Public-Health Levy), Bring Items (Specimen Requisition), Trade Up (Exchange Protocol), Deliver a Package (Courier Delivery), Recover a Hidden Item (Dead Drop Recovery), Gather Intel (Field Intelligence), Capture Wanted Items (Asset Capture). Missions already on the tablet, and backups restored later, are renamed when the app opens. Mission titles are unchanged.
+
+---
+
 ## 1.0.0-dev-22 (2026-11-29)
 
 **New**

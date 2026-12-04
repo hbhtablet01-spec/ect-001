@@ -242,7 +242,7 @@ test('published missions keep fallback, prep and reward sheet', async () => {
 test('missions damaged by dev-9/dev-10 publishing are repaired on open', async () => {
   const idb = new IDBFactory();
   const store = await new Store('live', idb).open();
-  const g = generateMission({ seed: 11, category: 'Public-Health Levy' }).mission;
+  const g = generateMission({ seed: 11, category: 'Bring Caps' }).mission;
   const m = await store.createMission(g);
   const bad = { ...m };
   for (const k of ['needs', 'fallback', 'score', 'tier']) delete bad[k];
@@ -293,7 +293,7 @@ test('open bounties respect the reward budget and cannot be assigned', async () 
 test('ranked missions need the rank, unless overridden; ranked cannot be cashed in', async () => {
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'ROOKIE' });
-  const m = await store.createMission({ ...generateMission({ seed: 8, category: 'Public-Health Levy' }).mission, minRank: 5 });
+  const m = await store.createMission({ ...generateMission({ seed: 8, category: 'Bring Caps' }).mission, minRank: 5 });
   await assert.rejects(store.assign(m.id, c.id), /RANK TOO LOW: REQUIRES FIELD CONTRACTOR/);
   await assert.rejects(store.cashIn(m.id, c.id), /NOT AN OPEN BOUNTY/);
   await store.assign(m.id, c.id, { override: true });
@@ -305,7 +305,7 @@ test('ranked missions need the rank, unless overridden; ranked cannot be cashed 
 test('earning enough Merit unlocks a ranked mission', async () => {
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'CLIMBER' });
-  const m = await store.createMission({ ...generateMission({ seed: 8, category: 'Public-Health Levy' }).mission, minRank: 5 });
+  const m = await store.createMission({ ...generateMission({ seed: 8, category: 'Bring Caps' }).mission, minRank: 5 });
   for (let i = 0; i < 5; i++) await store.cashIn((await store.createMission(bountyMission(20 + i))).id, c.id);
   await store.assign(m.id, c.id);
 });
@@ -323,7 +323,7 @@ test('a chain part earned by a low-rank thief is still theirs to take', async ()
 test('chains and issued-item missions cannot be open bounties', async () => {
   const { store } = await fresh();
   await assert.rejects(store.createMission({ ...chainStepMission('health-levy', 0, 5), access: 'open' }), /CHAIN/);
-  const x = await store.createMission(generateMission({ seed: 1, category: 'Exchange Protocol' }).mission);
+  const x = await store.createMission(generateMission({ seed: 1, category: 'Trade Up' }).mission);
   await assert.rejects(store.setMissionAccess(x.id, { access: 'open' }), /ISSUED/);
 });
 
@@ -331,7 +331,7 @@ test('one-of-a-kind missions leave the board while held and return if failed', a
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'A' });
   const d = await store.registerContractor({ callsign: 'B' });
-  const m = await store.createMission(generateMission({ seed: 1, category: 'Dead Drop Recovery' }).mission);
+  const m = await store.createMission(generateMission({ seed: 1, category: 'Recover a Hidden Item' }).mission);
   const a = await store.assign(m.id, c.id);
   await assert.rejects(store.assign(m.id, d.id), /NOT AVAILABLE/);
   await store.review(a.id, 'fail');
@@ -341,7 +341,7 @@ test('one-of-a-kind missions leave the board while held and return if failed', a
 test('a held one-of-a-kind mission returns when its holder is deleted or a new event starts', async () => {
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'A' });
-  const m = await store.createMission(generateMission({ seed: 1, category: 'Dead Drop Recovery' }).mission);
+  const m = await store.createMission(generateMission({ seed: 1, category: 'Recover a Hidden Item' }).mission);
   await store.assign(m.id, c.id);
   assert.equal((await store.get('missions', m.id)).status, 'taken');
   await store.deleteContractor(c.id);
@@ -355,7 +355,7 @@ test('a held one-of-a-kind mission returns when its holder is deleted or a new e
 test('a published generated mission pays its reward sheet, not the table', async () => {
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'A' });
-  const g = generateMission({ seed: 1, category: 'Public-Health Levy', difficulty: 'hard' }).mission;
+  const g = generateMission({ seed: 1, category: 'Bring Caps', difficulty: 'hard' }).mission;
   const a = await store.assign((await store.createMission(g)).id, c.id);
   assert.equal(a.reward.merit, 3); // 2 difficulty + 1 risk + 2 value + 1 initiative = 6
   assert.equal(a.reward.chits, 3); // major benefit
@@ -409,4 +409,24 @@ test('goal state: board and held missions are on order, approved ones are delive
   const b = await store.assign(m.id, c.id, { override: true });
   await store.review(b.id, 'approve');
   assert.deepEqual((await store.goalState())['supplies|rod'], { delivered: 1, onOrder: 0 });
+});
+
+test('mission kinds with old names are renamed on open, on the board and in assignments', async () => {
+  const idb = new IDBFactory();
+  const store = await new Store('live', idb).open();
+  const c = await store.registerContractor({ callsign: 'OLDTIMER' });
+  const m = await store.createMission({ ...generateMission({ seed: 3, category: 'Bring Items' }).mission, minRank: 0 });
+  const done = await store.createMission({ ...generateMission({ seed: 5, category: 'Gather Intel' }).mission, minRank: 0 });
+  const a = await store.assign(done.id, c.id);
+  await store.review(a.id, 'approve', '');
+  const tx = store.db.transaction(['missions', 'assignments'], 'readwrite');
+  tx.objectStore('missions').put({ ...m, category: 'Specimen Requisition' });
+  const old = await new Promise((r) => { tx.objectStore('assignments').get(a.id).onsuccess = (e) => r(e.target.result); });
+  tx.objectStore('assignments').put({ ...old, snapshot: { ...old.snapshot, category: 'Field Intelligence' } });
+  await new Promise((r) => { tx.oncomplete = r; });
+  store.close();
+  const again = await new Store('live', idb).open();
+  assert.equal((await again.get('missions', m.id)).category, 'Bring Items');
+  assert.equal((await again.get('assignments', a.id)).snapshot.category, 'Gather Intel');
+  assert.equal((await again.createMission({ ...generateMission({ seed: 2 }).mission, category: 'Asset Capture' })).category, 'Capture Wanted Items');
 });

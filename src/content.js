@@ -33,14 +33,27 @@
 //    (difficulty is added automatically) and `tier` says how much it benefits
 //    the Enclave: minor, useful, major or critical. See economy.js.
 
+// Older versions used other names. Missions already saved are renamed when the app opens.
+export const CATEGORY_RENAMES = {
+  'Public-Health Levy': 'Bring Caps',
+  'Specimen Requisition': 'Bring Items',
+  'Exchange Protocol': 'Trade Up',
+  'Courier Delivery': 'Deliver a Package',
+  'Dead Drop Recovery': 'Recover a Hidden Item',
+  'Field Intelligence': 'Gather Intel',
+  'Asset Capture': 'Capture Wanted Items',
+  'Containment Transfer': 'Deliver a Package',
+};
+export const renameCategory = (c) => CATEGORY_RENAMES[c] ?? c;
+
 export const CATEGORIES = [
-  'Public-Health Levy',
-  'Specimen Requisition',
-  'Exchange Protocol',
-  'Courier Delivery',
-  'Dead Drop Recovery',
-  'Field Intelligence',
-  'Asset Capture',
+  'Bring Caps',
+  'Bring Items',
+  'Trade Up',
+  'Deliver a Package',
+  'Recover a Hidden Item',
+  'Gather Intel',
+  'Capture Wanted Items',
 ];
 
 export const DIFFICULTIES = ['easy', 'standard', 'hard'];
@@ -116,7 +129,7 @@ export const POOLS = {
 
 export const TEMPLATES = [
   {
-    id: 'cap-levy', category: 'Public-Health Levy', weight: 3,
+    id: 'cap-levy', category: 'Bring Caps', weight: 3,
     difficulties: ['easy', 'standard', 'hard'], minutes: [20, 45],
     title: 'PUBLIC-HEALTH LEVY {codeword}',
     objective: 'The CDC\'s {disease} {program} needs funding. Collect {capCount} caps\' worth of official currency by any means necessary and bring it to the terminal.{capNote}',
@@ -129,7 +142,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 2, initiative: 1 }, tier: 'major',
   },
   {
-    id: 'specimen-requisition', core: ['itemType'], category: 'Specimen Requisition', weight: 3,
+    id: 'specimen-requisition', core: ['itemType'], category: 'Bring Items', weight: 3,
     difficulties: ['easy', 'standard', 'hard'], minutes: [20, 45],
     title: 'SPECIMEN REQUISITION {codeword}',
     objective: 'CDC pathologists need {itemCount} {itemType} for the {disease} {program}. Get them by any means necessary.{alliesNote}',
@@ -142,7 +155,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 2, initiative: 0 }, tier: 'useful',
   },
   {
-    id: 'quarantine-seizure', core: ['itemType'], category: 'Specimen Requisition', weight: 2,
+    id: 'quarantine-seizure', core: ['itemType'], category: 'Bring Items', weight: 2,
     difficulties: ['standard', 'hard'], minutes: [20, 45],
     title: 'QUARANTINE SEIZURE {codeword}',
     objective: 'The CDC has declared all {itemType} across the wasteland "contaminated with {disease}". Seize {itemCount} by any means necessary and surrender them for "decontamination".{alliesNote}',
@@ -155,7 +168,7 @@ export const TEMPLATES = [
     score: { risk: 2, value: 2, initiative: 1 }, tier: 'major',
   },
   {
-    id: 'salvage-drive', category: 'Specimen Requisition', weight: 2,
+    id: 'salvage-drive', category: 'Bring Items', weight: 2,
     difficulties: ['easy', 'standard', 'hard'], minutes: [20, 40],
     title: 'SALVAGE DRIVE {codeword}',
     objective: 'The {disease} {program} will burn through supplies. Bring in {itemCount} gameplay items of any kind.',
@@ -168,7 +181,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 1, initiative: 0 }, tier: 'useful',
   },
   {
-    id: 'exchange', category: 'Exchange Protocol', weight: 2,
+    id: 'exchange', category: 'Trade Up', weight: 2,
     difficulties: ['standard', 'hard'], minutes: [20, 45],
     title: 'EXCHANGE PROTOCOL {codeword}',
     objective: 'Take the Enclave Trade Item you are issued and trade it up. Come back with at least {capCount} caps or {itemCount} gameplay items for it.',
@@ -183,7 +196,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 2, initiative: 2 }, tier: 'major',
   },
   {
-    id: 'dead-drop', core: ['waypoint'], category: 'Dead Drop Recovery', weight: 2,
+    id: 'dead-drop', core: ['waypoint'], category: 'Recover a Hidden Item', weight: 2,
     difficulties: ['standard', 'hard'], minutes: [15, 40],
     title: 'DEAD DROP {codeword}',
     objective: 'A CDC dead drop is waiting at {waypoint} on the field map. Recover the item marked #{serial} and bring it in before anyone else does.',
@@ -197,7 +210,7 @@ export const TEMPLATES = [
 
   // ---------- intel: results feed the Codex. `ask` questions come from QUESTIONS. ----------
   {
-    id: 'intel-person', category: 'Field Intelligence', weight: 2, focus: 'intel', core: ['person'],
+    id: 'intel-person', category: 'Gather Intel', weight: 2, focus: 'intel', core: ['person'],
     difficulties: ['standard', 'hard'], minutes: [20, 45],
     title: 'DOSSIER {codeword}',
     objective: 'The CDC wants fresh intelligence on {person}. Find them, learn who they are, who they serve and what they want, and bring back proof.',
@@ -210,7 +223,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 2, initiative: 2 }, tier: 'useful',
   },
   {
-    id: 'intel-place', category: 'Field Intelligence', weight: 2, focus: 'intel', core: ['place'],
+    id: 'intel-place', category: 'Gather Intel', weight: 2, focus: 'intel', core: ['place'],
     difficulties: ['easy', 'standard'], minutes: [20, 40],
     title: 'SITE SURVEY {codeword}',
     objective: 'The CDC needs eyes on {place}. Go there, learn who controls it and how to get in and out, and bring back proof. Stay out of any area marked off-limits.',
@@ -221,7 +234,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 2, initiative: 1 }, tier: 'useful',
   },
   {
-    id: 'intel-item', category: 'Field Intelligence', weight: 2, focus: 'intel', core: ['thing'],
+    id: 'intel-item', category: 'Gather Intel', weight: 2, focus: 'intel', core: ['thing'],
     difficulties: ['standard', 'hard'], minutes: [20, 45],
     title: 'ARTIFACT INSPECTION {codeword}',
     objective: 'Bring {thing} to the terminal so the CDC can inspect and record it. It is handed back afterwards.',
@@ -234,7 +247,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 1, initiative: 2 }, tier: 'useful',
   },
   {
-    id: 'intel-concept', category: 'Field Intelligence', weight: 2, focus: 'intel', core: ['concept'],
+    id: 'intel-concept', category: 'Gather Intel', weight: 2, focus: 'intel', core: ['concept'],
     difficulties: ['standard', 'hard'], minutes: [25, 45],
     title: 'TESTIMONY {codeword}',
     objective: 'The CDC wants the truth about {concept}. Get accounts from two different factions.',
@@ -247,7 +260,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 1, initiative: 2 }, tier: 'useful',
   },
   {
-    id: 'intel-faction', category: 'Field Intelligence', weight: 2, focus: 'intel', core: ['faction'], requires: ['faction'],
+    id: 'intel-faction', category: 'Gather Intel', weight: 2, focus: 'intel', core: ['faction'], requires: ['faction'],
     difficulties: ['standard', 'hard'], minutes: [25, 60],
     title: 'FACTION DOSSIER {codeword}',
     objective: 'Build a file on {faction}: who leads them, how many they field, and what they are after this year.',
@@ -262,7 +275,7 @@ export const TEMPLATES = [
 
   // ---------- built from named Codex / War Plan entries ----------
   {
-    id: 'courier', category: 'Courier Delivery', weight: 3, focus: 'intel', core: ['contact'], requires: ['contact'],
+    id: 'courier', category: 'Deliver a Package', weight: 3, focus: 'intel', core: ['contact'], requires: ['contact'],
     difficulties: ['standard', 'hard'], minutes: [20, 45],
     title: 'CDC DISPATCH {codeword}',
     objective: 'Deliver the package you are issued to {contact} and bring back proof. Others may try to take it: whoever makes the delivery gets paid.',
@@ -276,7 +289,7 @@ export const TEMPLATES = [
     score: { risk: 2, value: 1, initiative: 2 }, tier: 'useful',
   },
   {
-    id: 'site-drop', category: 'Dead Drop Recovery', weight: 2, core: ['knownPlace'], requires: ['knownPlace'],
+    id: 'site-drop', category: 'Recover a Hidden Item', weight: 2, core: ['knownPlace'], requires: ['knownPlace'],
     difficulties: ['standard', 'hard'], minutes: [15, 40],
     title: 'FIELD CACHE {codeword}',
     objective: 'A CDC cache is hidden at {knownPlace}. Recover the item marked #{serial} and bring it in before anyone else does.',
@@ -288,7 +301,7 @@ export const TEMPLATES = [
     score: { risk: 2, value: 1, initiative: 1 }, tier: 'useful',
   },
   {
-    id: 'item-recovery', category: 'Asset Capture', weight: 2, core: ['knownItem'], requires: ['knownItem'],
+    id: 'item-recovery', category: 'Capture Wanted Items', weight: 2, core: ['knownItem'], requires: ['knownItem'],
     difficulties: ['standard', 'hard'], minutes: [20, 60],
     title: 'ARTIFACT RECOVERY {codeword}',
     objective: 'The CDC wants this item in its vault: {knownItem}. Get it by any means necessary and hand it over.{alliesNote}',
@@ -302,7 +315,7 @@ export const TEMPLATES = [
 
   // ---------- War Plan: what we need to win this year ----------
   {
-    id: 'victory-capture', category: 'Asset Capture', weight: 3, focus: 'victory', core: ['victoryItem', 'rival'], requires: ['victoryItem', 'rival'],
+    id: 'victory-capture', category: 'Capture Wanted Items', weight: 3, focus: 'victory', core: ['victoryItem', 'rival'], requires: ['victoryItem', 'rival'],
     difficulties: ['standard', 'hard'], minutes: [30, 60],
     title: 'ASSET CAPTURE {codeword}',
     objective: 'Intelligence report: {rival} may hold an item vital to the Enclave ({victoryItem}). Take {count} from them by any means necessary and bring it in.{alliesNote}',
@@ -314,7 +327,7 @@ export const TEMPLATES = [
     score: { risk: 2, value: 2, initiative: 2 }, tier: 'critical',
   },
   {
-    id: 'victory-recovery', category: 'Asset Capture', weight: 3, focus: 'victory', core: ['victoryItem'], requires: ['victoryItem'],
+    id: 'victory-recovery', category: 'Capture Wanted Items', weight: 3, focus: 'victory', core: ['victoryItem'], requires: ['victoryItem'],
     difficulties: ['easy', 'standard', 'hard'], minutes: [20, 60],
     title: 'VITAL RECOVERY {codeword}',
     objective: 'Vital to the Enclave: {victoryItem}. Find it, trade for it or win it, and bring in {count}.{alliesNote}',
@@ -326,7 +339,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 2, initiative: 2 }, tier: 'critical',
   },
   {
-    id: 'stockpile', category: 'Asset Capture', weight: 3, focus: 'supplies', core: ['supply'], requires: ['supply'],
+    id: 'stockpile', category: 'Capture Wanted Items', weight: 3, focus: 'supplies', core: ['supply'], requires: ['supply'],
     difficulties: ['easy', 'standard', 'hard'], minutes: [20, 45],
     title: 'STOCKPILE ORDER {codeword}',
     objective: 'The Enclave is stockpiling {supply} for {ending}. Bring in {count} by any means necessary.{alliesNote}',
@@ -338,7 +351,7 @@ export const TEMPLATES = [
     score: { risk: 1, value: 2, initiative: 1 }, tier: 'major',
   },
   {
-    id: 'rival-raid', category: 'Asset Capture', weight: 2, focus: 'supplies', core: ['itemType', 'rival'], requires: ['rival'],
+    id: 'rival-raid', category: 'Capture Wanted Items', weight: 2, focus: 'supplies', core: ['itemType', 'rival'], requires: ['rival'],
     difficulties: ['standard', 'hard'], minutes: [20, 45],
     title: 'SUPPLY INTERDICTION {codeword}',
     objective: '{rival} must be kept short of supplies. Take {itemCount} {itemType} from them by any means necessary.{alliesNote}',

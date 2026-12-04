@@ -1,7 +1,7 @@
 // Screens and buttons. Everything that saves data goes through store.js.
 import { Store, APP_VERSION } from './store.js';
 import { generateMission, chainStepMission, countCores, coreKeyOf, itemOrder, CHAINS } from './generator.js';
-import { CATEGORIES, DIFFICULTIES, NEEDS, TEMPLATES, POOLS, SCARCITY } from './content.js';
+import { CATEGORIES, renameCategory, DIFFICULTIES, NEEDS, TEMPLATES, POOLS, SCARCITY } from './content.js';
 import { souvenirGif } from './souvenir.js';
 import { applyDistortion, pageWave } from './distort.js';
 import { bootLines, loadingLine } from './startup.js';
@@ -856,7 +856,7 @@ async function missions(view, s) {
     <h1>&gt; MISSION CONTROL${q('control')}</h1>
     ${fold('generator', true, `PROCEDURAL GENERATOR${q('generator')}`, `<form data-form="generate">
       <div class="grid">
-        <div><label>CATEGORY</label><select name="category"><option value="">ANY</option>${opt(CATEGORIES, f.category)}</select></div>
+        <div><label>CATEGORY</label><select name="category"><option value="">ANY</option>${opt(CATEGORIES, renameCategory(f.category))}</select></div>
         <div><label>DIFFICULTY</label><select name="difficulty"><option value="">ANY</option>${opt(DIFFICULTIES, f.difficulty)}</select></div>
         <div><label>MAX MINUTES</label><select name="maxMinutes"><option value="">ANY</option>${[10, 15, 20, 30].map((n) => `<option ${String(n) === String(f.maxMinutes) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       </div>
@@ -1169,7 +1169,7 @@ async function showExample() {
   let { total, left } = countCores({ ...opts, used: exampleSeen });
   if (!left) { exampleSeen = new Set(); left = total; }
   const r = generateMission({ ...opts, used: exampleSeen });
-  if (r.error) { box.innerHTML = `<p class="caution">${esc(opts.category === 'Asset Capture' ? 'NOTHING TO CAPTURE YET. FILL IN VICTORY ITEMS, SUPPLIES OR RIVALS ABOVE.' : r.error)}</p>`; return; }
+  if (r.error) { box.innerHTML = `<p class="caution">${esc(opts.category === 'Capture Wanted Items' ? 'NOTHING TO CAPTURE YET. FILL IN VICTORY ITEMS, SUPPLIES OR RIVALS ABOVE.' : r.error)}</p>`; return; }
   exampleSeen.add(coreKeyOf(r.mission));
   Object.assign(r.mission, parseAccess(suggestedMinRank(s.economy, r.mission.difficulty)));
   example = r.mission;
@@ -2124,7 +2124,7 @@ function setDraft(m, s, access) {
 
 const genOptions = (fd, base) => ({
   ...base,
-  category: CATEGORIES.includes(fd.category) ? fd.category : undefined, // a kind from an older version is ignored
+  category: CATEGORIES.includes(renameCategory(fd.category)) ? renameCategory(fd.category) : undefined, // a kind that no longer exists is ignored
   difficulty: fd.difficulty || undefined,
   maxMinutes: fd.maxMinutes ? Number(fd.maxMinutes) : undefined,
   selfContained: !!fd.selfContained,

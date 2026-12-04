@@ -51,14 +51,14 @@ test('500 generated missions are all valid and varied', () => {
 
 test('filters are respected', () => {
   for (let s = 0; s < 100; s++) {
-    const m = generateMission({ seed: s, category: 'Specimen Requisition', difficulty: 'hard' }).mission;
-    assert.equal(m.category, 'Specimen Requisition');
+    const m = generateMission({ seed: s, category: 'Bring Items', difficulty: 'hard' }).mission;
+    assert.equal(m.category, 'Bring Items');
     assert.equal(m.difficulty, 'hard');
   }
 });
 
 test('impossible filter returns an error instead of looping', () => {
-  const r = generateMission({ seed: 1, category: 'Dead Drop Recovery', difficulty: 'easy' });
+  const r = generateMission({ seed: 1, category: 'Recover a Hidden Item', difficulty: 'easy' });
   assert.ok(r.error);
 });
 
@@ -162,10 +162,10 @@ test('wording and serial numbers do not make a new core', () => {
 });
 
 test('war plan missions only appear once the plan names something', () => {
-  for (let s = 0; s < 300; s++) assert.notEqual(generateMission({ seed: s }).mission.category, 'Asset Capture');
+  for (let s = 0; s < 300; s++) assert.notEqual(generateMission({ seed: s }).mission.category, 'Capture Wanted Items');
   const seen = new Set();
   for (let s = 0; s < 400; s++) {
-    const m = generateMission({ seed: s, ...PLAN, category: 'Asset Capture' }).mission;
+    const m = generateMission({ seed: s, ...PLAN, category: 'Capture Wanted Items' }).mission;
     seen.add(m.templateId);
     if (m.templateId === 'victory-capture') {
       assert.match(m.objective, /Fusion Core|Bunker Keycard/);
@@ -318,7 +318,7 @@ test('the ending has this year\'s name everywhere', () => {
 
 test('intel missions carry two different follow-up questions', () => {
   for (let s = 0; s < 200; s++) {
-    const m = generateMission({ seed: s, category: 'Field Intelligence' }).mission;
+    const m = generateMission({ seed: s, category: 'Gather Intel' }).mission;
     assert.equal(new Set(m.ask).size, 2);
   }
 });
