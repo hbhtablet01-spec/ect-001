@@ -105,7 +105,7 @@ Under SETTINGS → ECONOMY:
 - Press **SAVE BACKUP** about every 2 hours and at the end of each day. The file goes to Downloads. Copy it off the tablet.
 - Restoring checks the file first, then saves a safety backup of what's there now before replacing it.
 - **Training Simulation** is a completely separate set of records for practice. A bright SIMULATION bar shows when you're in it.
-- **Demo Mode** is a third separate set of records that comes filled with made-up sample data, for showing the terminal to others. RESET DEMO DATA puts the sample back.
+- **Demo Mode** is a third separate set of records that comes filled with made-up sample data, for showing the terminal to others. It has its own sample Codex and starts from the same sample every time it is entered, so every demonstration shows the same thing.
 
 ## Getting it onto the tablet (decision still open)
 

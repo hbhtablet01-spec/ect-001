@@ -11,7 +11,7 @@ import { cleanPlan, planFromForm, planText, planOptions, planProgress, PLAN_FIEL
 import { applyWear, watchWear } from './wear.js';
 import { ICONS, iconSvg, badgeSvg, iconPicture } from './insignia.js';
 import { COMMENDATIONS, commendationsFor, newCommendations, HAND_LIMITS } from './commendations.js';
-import { seedDemo } from './demo.js';
+import { seedDemo, seedDemoCodex } from './demo.js';
 import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput, needForPage } from './permissions.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
@@ -29,7 +29,7 @@ import {
   loadMap, saveMap, removeMap, downloadBallahackMap, drawThemedMap, gridRef, BALLAHACK_MAP_PAGE,
 } from './fieldmap.js';
 import {
-  CODEX_CATEGORIES, CODEX_LIMITS, listEntries, getEntry, saveEntry, removeEntry, exportCodex, importCodex,
+  CODEX_CATEGORIES, CODEX_LIMITS, listEntries, getEntry, saveEntry, removeEntry, clearEntries, useCodex, exportCodex, importCodex,
   cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile, roleLine, CLASSIFIABLE, publicEntry,
 } from './codex.js';
 
@@ -334,15 +334,21 @@ async function switchEnv(env, { quiet } = {}) {
   store.codex = () => listEntries();
   prefs.set('env', env);
   draft = null;
-  // DEMO fills itself the first time (and again after RESET DEMO DATA).
-  if (env === 'demo' && !(await store.all('contractors')).length) await seedDemo(store);
+  useCodex(env === 'demo' ? 'demo' : 'main');
+  // DEMO starts from the same sample every time it is entered, so each demonstration shows the same thing.
+  if (env === 'demo') await resetDemo();
   if (!quiet) toast(ENV_TOAST[env]);
+}
+async function resetDemo() {
+  annex.clear('demo');
+  await seedDemoCodex({ save: saveEntry, clear: clearEntries, picture: async (icon) => (await iconPicture(icon)).toDataURL('image/jpeg', 0.85) });
+  await seedDemo(store);
 }
 const ENV_NAMES = { live: 'LIVE EVENT', training: 'TRAINING SIMULATION', demo: 'DEMO MODE' };
 const ENV_TOAST = {
   live: 'LIVE OPERATIONS RESUMED.',
   training: 'TRAINING SIMULATION ENGAGED. LIVE RECORDS UNTOUCHED.',
-  demo: 'DEMO MODE ENGAGED: SAMPLE RECORDS. LIVE RECORDS UNTOUCHED.',
+  demo: 'DEMO MODE ENGAGED: SAMPLE RECORDS LOADED FRESH. LIVE RECORDS UNTOUCHED.',
 };
 
 // ---------------- helpers ----------------
@@ -416,7 +422,7 @@ const INFO = {
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
   layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. [CLASSIFIED] shows what is hidden in the other modes, runs the operation, and needs its own code. DEVELOPER sets permissions, changes the layout and defaults, restores, erases and tests, and needs the developer code. One mode at a time.'],
-  environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. DEMO MODE is a third separate copy that comes filled with made-up contractors, missions, rewards and commendations, for showing what the terminal can do; RESET DEMO DATA puts the sample back. A bright bar shows whenever you are not in LIVE.'],
+  environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. DEMO MODE is a third separate copy, with its own sample Codex, filled with made-up contractors, missions, rewards and commendations for showing what the terminal can do. It starts from the same sample every time it is entered, so changes made during a demonstration never carry over; RESET DEMO DATA starts it over at once. A bright bar shows whenever you are not in LIVE.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   scoring: ['SCORED REWARDS', 'Each generated mission has a reward sheet. Merit is worked out from four scores of 0 to 2 (difficulty, risk, strategic value, initiative). Credits depend on how much the mission benefits the Enclave: minor 1, useful 2, major 3, critical 5. The reward is locked in when the mission is assigned.'],
   permissions: ['PERMISSIONS', 'Tick what BASE and [CLASSIFIED] mode may see and do. Whatever is off disappears from the screen. Ticks save themselves, on this tablet only (not in backups). Developer Mode can always do everything listed. A dash means never allowed in that mode.'],
@@ -740,6 +746,23 @@ function dataBackupPanel(s) {
     `, stale ? 'warn' : '');
 }
 
+// Developer Mode → RESTORE FROM BACKUP → MOVING DATA BETWEEN TABLETS.
+const TABLET_MOVE = `
+  <p>The tablets do not sync. A second tablet has only what was in the last backup file it was given, so use one tablet at a time.</p>
+  <h3>ON THE TABLET THAT HAS THE DATA</h3>
+  <ol><li>Be in the right place: LIVE for the event (a backup only restores into the same LIVE, TRAINING or DEMO it came from).</li>
+    <li>SETTINGS → DATA BACKUP → <b>SAVE BACKUP FILE NOW</b>. The file lands in Downloads and holds contractors, missions, assignments, rewards, settings, the War Plan, [CLASSIFIED] records and the Codex with its pictures.</li></ol>
+  <h3>MOVE THE FILE (NO INTERNET NEEDED)</h3>
+  <ul><li>Quick Share / Nearby Share from the Files app, or</li><li>a USB stick or USB-C drive, or</li><li>a cable to a computer, then copy it onto the other tablet.</li></ul>
+  <h3>ON THE OTHER TABLET</h3>
+  <ol><li>Open the terminal, enter DEVELOPER mode and the same environment (LIVE).</li>
+    <li>RESTORE FROM BACKUP → choose the file → check the counts → confirm. A safety backup of what was there is saved first.</li></ol>
+  <h3>NOT IN THE FILE: SET UP ONCE ON EACH TABLET</h3>
+  <ul><li>The field map picture and its waypoints (download the map while online).</li>
+    <li>Display, sound and permission settings, page layout.</li>
+    <li>The developer code and the [CLASSIFIED] code.</li></ul>
+  <p class="caution">Do it again whenever you switch tablets, and at the end of each day, so the spare is never far behind.</p>`;
+
 // ---------------- contractor icons and commendations ----------------
 const randomIcon = () => ICONS[Math.floor(Math.random() * ICONS.length)].id;
 const NO_ICON = 'ENCLAVE PERSONNEL'; // the Codex silhouette, for contractors without an icon
@@ -1006,12 +1029,15 @@ async function drawRefs(root = document) {
   }));
 }
 
-function missionCard(m, economy, extra = '') {
+// A contractor's callsign as a button to their service record.
+const contractorLink = (id, callsign = {}) => `<a class="btn who" href="#/contractor/${encodeURIComponent(id)}">${esc(callsign[id] ?? id)} ▸</a>`;
+
+function missionCard(m, economy, extra = '', callsign = null) {
   return `<div class="card">
     <div class="head"><b>${esc(m.title)}</b><span>${m.id ? esc(m.id) : '<span class="caution">PROPOSAL</span>'}</span></div>
     <div><span class="tag access">${esc(accessLabel(m, economy))}</span><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.difficulty.toUpperCase())}</span><span class="tag">~${m.minutes} MIN</span>
       ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? `<span class="tag">${director ? 'WAR PLAN' : '[CLASSIFIED]'}</span>` : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}
-      ${m.reservedFor ? `<span class="tag caution">RESERVED: ${esc(m.reservedFor)}</span>` : ''}</div>
+      ${m.reservedFor ? `<a class="tag caution" href="#/contractor/${encodeURIComponent(m.reservedFor)}">RESERVED: ${esc(callsign?.[m.reservedFor] ?? m.reservedFor)} ▸</a>` : ''}</div>
     ${refsHtml(m)}
     ${m.prep ? `<p class="caution"><b>CDC PREP:</b> ${esc(m.prep)}</p>` : ''}
     <p><b>OBJECTIVE:</b> ${esc(m.objective)}</p>
@@ -1060,6 +1086,16 @@ function rewardSheetHtml(m, economy) {
 
 async function missions(view, s) {
   const list = (await store.all('missions')).filter((m) => m.status === 'available').reverse();
+  const [as, cs] = await Promise.all([store.all('assignments'), store.all('contractors')]);
+  const callsign = Object.fromEntries(cs.map((c) => [c.id, c.callsign]));
+  const holders = {};
+  for (const a of as) if (a.status === 'assigned') (holders[a.missionId] ??= []).push(a.contractorId);
+  const whoHas = (m) => (holders[m.id]?.length ? `<p><b>ASSIGNED TO:</b> ${holders[m.id].map((id) => contractorLink(id, callsign)).join(' ')}</p>` : '');
+  // One drop-down per kind of mission, inside OPEN BOUNTIES and RANKED MISSIONS.
+  const byKind = (group, ms, card) => CATEGORIES.map((k) => [k, ms.filter((m) => renameCategory(m.category) === k)])
+    .concat([['OTHER', ms.filter((m) => !CATEGORIES.includes(renameCategory(m.category)))]])
+    .filter(([, l]) => l.length)
+    .map(([k, l]) => fold(`${group}:${k}`, false, `${esc(k.toUpperCase())} (${l.length})`, l.map(card).join(''), 'kind')).join('');
   const opt = (vals, sel) => vals.map((v) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(v.toUpperCase())}</option>`).join('');
   const f = JSON.parse(prefs.get('genfilter', '{}'));
   const left = countCores(genOptions(f, await store.generatorOptions()));
@@ -1106,10 +1142,10 @@ async function missions(view, s) {
         <label>ENCLAVE BENEFIT</label><input name="benefit">
         <button class="primary" type="submit">PUBLISH</button>
       </form>`)}
-    ${fold('bounties', true, `OPEN BOUNTIES (${open.length})${q('bounties')}`, open.map((m) => missionCard(m, s.economy, `
-      <button class="primary" data-action="cash-in" data-id="${esc(m.id)}">¤ CASH IN</button>${boardControls(m)}`)).join('') || '<p class="muted">NO OPEN BOUNTIES POSTED.</p>')}
-    ${fold('board', true, `RANKED MISSIONS (${ranked.length})${q('board')}`, ranked.map((m) => missionCard(m, s.economy, `
-      <a class="btn" href="#/assign//${encodeURIComponent(m.id)}">▸ ASSIGN</a>${boardControls(m)}`)).join('') || '<p class="muted">NO RANKED MISSIONS POSTED.</p>')}`;
+    ${fold('bounties', true, `OPEN BOUNTIES (${open.length})${q('bounties')}`, byKind('bounties', open, (m) => missionCard(m, s.economy, `
+      <button class="primary" data-action="cash-in" data-id="${esc(m.id)}">¤ CASH IN</button>${boardControls(m)}`, callsign)) || '<p class="muted">NO OPEN BOUNTIES POSTED.</p>')}
+    ${fold('board', true, `RANKED MISSIONS (${ranked.length})${q('board')}`, byKind('board', ranked, (m) => missionCard(m, s.economy, `${whoHas(m)}
+      <a class="btn" href="#/assign//${encodeURIComponent(m.id)}">▸ ASSIGN</a>${boardControls(m)}`, callsign)) || '<p class="muted">NO RANKED MISSIONS POSTED.</p>')}`;
 }
 
 // A fold-out panel with a drop-down arrow. Open/closed is remembered on this tablet.
@@ -1663,7 +1699,7 @@ async function annexOrder(itemId, s) {
 async function fileIntel(assignment) {
   const intel = assignment.snapshot.intel;
   if (!intel) return;
-  if (store.env !== 'live') { toast(`${store.env === 'demo' ? 'DEMO' : 'SIMULATION'}: INTEL IS NOT FILED IN THE REAL CODEX.`); return; }
+  if (store.env === 'training') { toast('SIMULATION: INTEL IS NOT FILED IN THE REAL CODEX.'); return; } // DEMO files into its own sample Codex
   const who = await store.get('contractors', assignment.completedBy ?? assignment.contractorId);
   const stub = await saveEntry({
     pending: true, forId: intel.codexId, category: intel.category, name: intel.subject.slice(0, CODEX_LIMITS.name), description: '',
@@ -1953,7 +1989,8 @@ function dataLocationsPanel() {
       <tr><th>DATA</th><th>STORED AS</th></tr>
       <tr><td>Live records: contractors, missions, assignments, rewards, activity log</td><td>Browser database <b>ect-live</b> (IndexedDB)</td></tr>
       <tr><td>Training records</td><td>Browser database <b>ect-training</b> (IndexedDB)</td></tr>
-      <tr><td>Demo records (sample data)</td><td>Browser database <b>ect-demo</b> (IndexedDB)</td></tr>
+      <tr><td>Demo records (sample data, refilled whenever DEMO MODE is entered)</td><td>Browser database <b>ect-demo</b> (IndexedDB)</td></tr>
+      <tr><td>Demo sample Codex</td><td>Browser database <b>ect-codex-demo</b> (IndexedDB)</td></tr>
       <tr><td>Codex entries and their pictures (also inside backups)</td><td>Browser database <b>ect-codex</b> (IndexedDB)</td></tr>
       <tr><td>[CLASSIFIED] records (also inside backups, readable there)</td><td>Browser key-value store (localStorage), keys starting <b>ect:annex</b></td></tr>
       <tr><td>Field map image (not in backups)</td><td>Browser database <b>ect-map</b> (IndexedDB)</td></tr>
@@ -2019,7 +2056,7 @@ async function settings(view, s) {
   const environmentPanel = fold('set-environment', false, `ENVIRONMENT: ${{ live: 'LIVE', training: 'SIMULATION', demo: 'DEMO' }[store.env]}${q('environment')}`, `
       <p>NOW IN: <b>${ENV_NAMES[store.env]}</b>. The three have completely separate records.</p>
       ${envBtn('live', 'RETURN TO LIVE')}${envBtn('training', 'ENTER TRAINING SIMULATION')}${envBtn('demo', 'ENTER DEMO MODE')}
-      ${store.env === 'demo' ? '<p class="muted">Demo mode is full of made-up records for showing the terminal. Change anything; RESET DEMO DATA puts the sample records back.</p><button class="danger" data-action="reset-demo">RESET DEMO DATA</button>' : ''}`, store.env !== 'live' ? 'warn' : '');
+      ${store.env === 'demo' ? '<p class="muted">Demo mode is full of made-up records and its own sample Codex. Change anything you like: the same sample comes back every time DEMO MODE is entered, or now with RESET DEMO DATA.</p><button class="danger" data-action="reset-demo">RESET DEMO DATA</button>' : ''}`, store.env !== 'live' ? 'warn' : '');
   const tierBtn = (id) => `<button data-action="${{ base: 'to-base', director: 'to-director', developer: 'to-developer' }[id]}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id !== 'base' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
   const layoutPanel = fold('set-access', true, `ACCESS MODE: ${TIERS[t]}${q('layout')}`, `
       <p class="muted">BASE = everyday running, no code. [CLASSIFIED] = reveals what is hidden and runs the operation (its own code). DEVELOPER = permissions, layout, defaults, restore, new event, erasing and diagnostics (developer code).</p>
@@ -2071,7 +2108,8 @@ async function settings(view, s) {
     </form>`)}
     ${!dev() ? '' : `${permissionsPanel()}${defaultsPanel()}
     ${fold('set-restore', false, `RESTORE FROM BACKUP${q('backup')}`, `
-      <label>RESTORE FROM A BACKUP FILE (REPLACES ${training ? 'TRAINING' : 'LIVE'} RECORDS)</label>
+      <button data-action="tablet-move">ⓘ MOVING DATA BETWEEN TABLETS</button>
+      <label>RESTORE FROM A BACKUP FILE (REPLACES ${{ live: 'LIVE', training: 'TRAINING', demo: 'DEMO' }[store.env]} RECORDS)</label>
       <input type="file" accept=".json,application/json" data-input="restore">
       <div id="restore-preview"></div>`)}
     ${fold('set-newevent', false, `START NEW EVENT${q('newevent')}`, `
@@ -2781,10 +2819,11 @@ async function onClick(ev) {
           annex.clear(store.env);
           toast(`NEW EVENT INITIALIZED: ${name.trim().toUpperCase()}`); location.hash = '#/home'; return render();
         }
+        case 'tablet-move': return showMessage('MOVING DATA BETWEEN TABLETS', TABLET_MOVE);
         case 'reset-demo': {
           if (store.env !== 'demo') return undefined;
-          if (!(await confirmBox('RESET DEMO DATA?', '<p>Everything in DEMO MODE is replaced with the sample records. Live and training records are not affected.</p>', 'RESET DEMO DATA'))) return undefined;
-          annex.clear('demo'); await seedDemo(store); toast('DEMO DATA RESET.'); location.hash = '#/home'; return render();
+          if (!(await confirmBox('RESET DEMO DATA?', '<p>Everything in DEMO MODE, including its sample Codex, goes back to the starting sample. Live and training records and the real Codex are not affected.</p>', 'RESET DEMO DATA'))) return undefined;
+          await resetDemo(); toast('DEMO DATA RESET.'); location.hash = '#/home'; return render();
         }
         case 'wipe-training': {
           if (store.env !== 'training') return undefined;

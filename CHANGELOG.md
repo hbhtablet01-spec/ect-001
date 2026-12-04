@@ -4,6 +4,17 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-27 (2026-12-04)
+
+**New**
+- **Missions page:** OPEN BOUNTIES and RANKED MISSIONS each have one drop-down per kind of mission (Bring Caps, Bring Items, Trade Up…), closed at first, with how many are in each.
+- **Missions page:** ranked missions show **ASSIGNED TO** with a button for each contractor holding it, and the RESERVED tag shows the callsign; both open that contractor's service record.
+- **Demo mode keeps its sample:** it starts from the same sample every time DEMO MODE is entered (and with RESET DEMO DATA), so every demonstration shows the same thing. Change anything during a demo; it never carries over.
+- **Demo mode has its own sample Codex:** one invented entry for each category, some with pictures, one with a [CLASSIFIED] field. Demo missions refer to them, and intel from demo missions is filed there. The real Codex is not shown or touched in DEMO.
+- **MOVING DATA BETWEEN TABLETS** (Developer Mode → RESTORE FROM BACKUP): how to copy everything to a spare tablet, and what has to be set up by hand.
+
+---
+
 ## 1.0.0-dev-26 (2026-12-04)
 
 **New**

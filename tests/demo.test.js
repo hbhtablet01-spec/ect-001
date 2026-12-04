@@ -28,3 +28,21 @@ test('demo: a separate database, filled with sample records, refilled on reset',
   assert.equal((await demo.all('contractors')).length, 8);
   assert.equal((await live.all('contractors')).length, 1); // live untouched
 });
+
+test('demo: every demonstration starts the same; the sample Codex covers every category', async () => {
+  const { DEMO_CODEX, seedDemoCodex } = await import('../src/demo.js');
+  const { CODEX_CATEGORIES, cleanEntry } = await import('../src/codex.js');
+  assert.deepEqual([...new Set(DEMO_CODEX.map((e) => e.category))].sort(), [...CODEX_CATEGORIES].sort());
+  const book = new Map();
+  await seedDemoCodex({ save: async (e) => book.set(e.id, cleanEntry(e)), clear: async () => book.clear(), picture: async () => null });
+  assert.equal(book.size, DEMO_CODEX.length);
+  const titles = async () => {
+    const st = await new Store('demo', new IDBFactory()).open();
+    st.codex = async () => [...book.values()];
+    await seedDemo(st);
+    const out = (await st.all('missions')).map((m) => `${m.title}|${m.refs?.join()}`);
+    st.close();
+    return out;
+  };
+  assert.deepEqual(await titles(), await titles());
+});

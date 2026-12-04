@@ -18,7 +18,10 @@ export function publicEntry(e) {
 const PIC_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const MAX_PIC_CHARS = 400000;
 
-const DB_NAME = 'ect-codex';
+// LIVE and TRAINING share the real Codex; DEMO MODE has its own sample Codex.
+export const CODEX_DBS = { main: 'ect-codex', demo: 'ect-codex-demo' };
+let DB_NAME = CODEX_DBS.main;
+export const useCodex = (book) => { DB_NAME = CODEX_DBS[book] ?? CODEX_DBS.main; };
 
 const req = (r) => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
 
@@ -73,6 +76,7 @@ export async function saveEntry(raw) {
   return e;
 }
 export const removeEntry = (id) => withEntries('readwrite', (s) => req(s.delete(id)));
+export const clearEntries = () => withEntries('readwrite', (s) => req(s.clear()));
 
 // ---------- files ----------
 export async function exportCodex() {

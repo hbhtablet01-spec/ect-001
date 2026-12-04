@@ -391,3 +391,10 @@ canvas.portrait.mini { width: 44px; height: 44px; display: block; }
 .medal svg.badge { width: 56px; height: 56px; flex: none; }
 .medals.locked .medal { opacity: .38; }
 .medals.locked svg.badge { width: 40px; height: 40px; }
+
+/* ---------- missions page: one drop-down per kind of mission ---------- */
+details.fold.kind { margin: 8px 0; padding: 4px 10px; background: transparent; }
+details.fold.kind > summary { min-height: 44px; }
+details.fold.kind > summary h2 { font-size: 1rem; }
+a.btn.who { padding: 4px 10px; min-height: 0; }
+a.tag { text-decoration: none; }

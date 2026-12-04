@@ -11,7 +11,35 @@ const PEOPLE = [
 ];
 const DIFFS = ['easy', 'standard', 'hard'];
 
-/** Erases this database and fills it with the demonstration records. The store must be the DEMO one. */
+// One sample entry for each Codex category. Invented; nothing from outside the game.
+// icon: drawn from the contractor icons (src/insignia.js) as its picture; none = the usual placeholder.
+export const DEMO_CODEX = [
+  { id: 'DEMO-crowe', category: 'ENCLAVE PERSONNEL', name: 'MAJOR ELLIS CROWE', title: 'Field Commander, CDC Detachment', affiliation: 'Enclave CDC', status: 'Under review', classified: ['status'],
+    description: 'Runs the CDC field post and signs every requisition. Known for paying on time and remembering who did not deliver.' },
+  { id: 'DEMO-marge', category: 'WASTELANDERS', name: 'OLD MARGE', title: 'Trader, east road', affiliation: 'Independent', status: 'Active',
+    description: 'Trades anything for anything. Buys scrap at fair prices and sells information at unfair ones. Will not deal with anyone who has robbed her.' },
+  { id: 'DEMO-scrappers', category: 'FACTIONS', name: 'THE SCRAPPERS UNION', title: 'Salvage crews', affiliation: 'Scrappers Union', status: 'Neutral', icon: 'gear',
+    description: 'Salvage crews who strip anything left standing. They sell to whoever pays and hold grudges against whoever does not.' },
+  { id: 'DEMO-kilo', category: 'LOCATIONS', name: 'RELAY STATION KILO', title: 'Abandoned signal relay', affiliation: 'Contested', status: 'Unsecured', icon: 'crosshair',
+    description: 'A burned-out relay on the high ground. Good sight lines, one way in. Whoever holds it sees the whole valley.' },
+  { id: 'DEMO-canister', category: 'ITEMS & TECHNOLOGY', name: 'SAMPLE CANISTER', title: 'CDC specimen container', affiliation: 'Enclave CDC', status: 'Several in circulation', icon: 'syringe',
+    description: 'A marked steel canister for carrying specimens. The CDC pays for every one returned, full or empty.' },
+  { id: 'DEMO-graycough', category: 'CREATURES & CONTAGIONS', name: 'THE GRAY COUGH', title: 'Respiratory contagion', affiliation: 'N/A', status: 'Spreading', icon: 'biohazard',
+    description: 'Starts as a dry cough and gray skin around the eyes. The CDC wants samples from anyone showing signs, and wants the sick kept apart.' },
+  { id: 'DEMO-tower', category: 'HISTORY & LORE', name: 'THE NIGHT THE TOWER FELL', title: 'Local legend', affiliation: 'N/A', status: 'Disputed', icon: 'bolt',
+    description: 'Every faction tells it differently: a raid, a fire, an accident. All agree the relay tower came down in one night and nobody claimed it.' },
+];
+
+/** Fills the (already selected) sample Codex. save/clear come from codex.js; picture(icon) returns a data URL or null. */
+export async function seedDemoCodex({ save, clear, picture = async () => null }) {
+  await clear();
+  for (const { icon, ...e } of DEMO_CODEX) await save({ ...e, pic: icon ? await picture(icon) : null, inMissions: true });
+}
+
+/**
+ * Erases this database and fills it with the demonstration records. The store must be the DEMO one.
+ * Fixed seeds, so every demonstration starts the same (given the same sample Codex).
+ */
 export async function seedDemo(store) {
   if (store.env !== 'demo') throw new Error('DEMO DATA GOES ONLY IN DEMO MODE');
   await store.wipeAll();
@@ -54,7 +82,7 @@ export async function seedDemo(store) {
   for (let i = 0; i < 3; i++) await store.cashIn((await publish(true)).id, who.MAGPIE);
   await job('NIGHTJAR', 'approve', { by: 'RUST', note: 'Recovered from another crew.' });
   await job('COPPERHEAD', 'fail', { note: 'Deliverable lost in the field.' });
-  const chain = await store.createMission(chainStepMission(CHAINS[0].id, 0, undefined, await store.generatorOptions().catch(() => ({}))));
+  const chain = await store.createMission(chainStepMission(CHAINS[0].id, 0, 8800, await store.generatorOptions().catch(() => ({}))));
   const part1 = await store.assign(chain.id, who.COPPERHEAD, { override: true });
   await store.review(part1.id, 'approve', 'Chain part 1 done.'); // part 2 is now reserved for COPPERHEAD
 
