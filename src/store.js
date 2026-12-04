@@ -479,7 +479,9 @@ export class Store {
       }
       const ch = a.snapshot.chain;
       if (ch && ch.step + 1 < ch.total) {
-        const next = chainStepMission(ch.id, ch.step + 1, undefined, genOptions);
+        // Seed from the assignment ID: varied across assignments, but the same for the same records (DEMO MODE).
+        const seed = [...a.id].reduce((h, ch2) => (Math.imul(h, 31) + ch2.charCodeAt(0)) >>> 0, 7 + ch.step);
+        const next = chainStepMission(ch.id, ch.step + 1, seed, genOptions);
         if (next) {
           next.id = await this._nextId(tx, 'OP');
           next.status = 'available';
