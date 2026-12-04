@@ -6,10 +6,22 @@ import {
 } from './economy.js';
 import { chainStepMission, validateMission, missingMissionFields, coreKeyOf } from './generator.js';
 import { POOLS, renameCategory } from './content.js';
+import { isIcon } from './insignia.js';
+import { cleanCommendation } from './commendations.js';
+
+// A contractor's picture: one of the 12 icons, or an uploaded picture (gray JPEG, like the Codex).
+const PIC_PATTERN = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+function pictureFields({ icon, pic } = {}) {
+  if (pic) {
+    if (typeof pic !== 'string' || !PIC_PATTERN.test(pic) || pic.length > 400000) throw new Error('PICTURE NOT ACCEPTED');
+    return { pic, icon: null };
+  }
+  return { pic: null, icon: isIcon(icon) ? icon : null };
+}
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-24';
+export const APP_VERSION = '1.0.0-dev-25';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -119,12 +131,15 @@ export class Store {
   }
 
   // ---------- contractors ----------
-  async registerContractor({ callsign, affiliation = '', notes = '' }) {
+  async registerContractor({ callsign, affiliation = '', notes = '', icon = null, pic = null }) {
     const name = String(callsign || '').trim();
     if (!name) throw new Error('CALLSIGN REQUIRED');
+    const look = pictureFields({ icon, pic });
     const tx = this.db.transaction(['meta', 'contractors', 'assignments', 'ledger', 'log'], 'readwrite');
     const id = await this._nextId(tx, 'CTR', (x) => this._contractorIdTaken(tx, x));
     const c = { id, callsign: name.toUpperCase(), affiliation: affiliation.trim(), notes: notes.trim(), status: 'active', registeredAt: new Date().toISOString() };
+    if (look.icon) c.icon = look.icon;
+    if (look.pic) c.pic = look.pic;
     tx.objectStore('contractors').add(c);
     this._log(tx, 'register', { id });
     await done(tx);
@@ -149,7 +164,7 @@ export class Store {
    * Callsigns may repeat; IDs may not (history of deleted contractors counts too).
    * A new ID is carried over to every assignment, reward and reserved mission at once.
    */
-  async editContractor(id, { callsign, affiliation, rankAdjust, newId } = {}) {
+  async editContractor(id, { callsign, affiliation, rankAdjust, newId, icon, pic } = {}) {
     const stores = ['contractors', 'assignments', 'ledger', 'missions', 'log'];
     const tx = this.db.transaction(stores, 'readwrite');
     const fail = (msg) => { tx.abort(); throw new Error(msg); };
@@ -161,6 +176,13 @@ export class Store {
       c.callsign = name;
     }
     if (affiliation !== undefined) c.affiliation = String(affiliation).trim().slice(0, 60);
+    if (icon !== undefined || pic !== undefined) {
+      let look;
+      try { look = pictureFields({ icon, pic }); } catch (e) { fail(e.message); }
+      delete c.icon; delete c.pic;
+      if (look.icon) c.icon = look.icon;
+      if (look.pic) c.pic = look.pic;
+    }
     if (rankAdjust !== undefined) {
       const n = Math.round(Number(rankAdjust));
       if (Number.isFinite(n) && n) c.rankAdjust = n; else delete c.rankAdjust;
@@ -184,6 +206,29 @@ export class Store {
     this._log(tx, 'contractor-profile', to === id ? { id } : { id: to, was: id });
     await done(tx);
     return c;
+  }
+
+  /** A commendation written by the director. Kept on the contractor, so it follows ID changes. */
+  async commend(id, raw) {
+    const entry = cleanCommendation(raw);
+    const tx = this.db.transaction(['contractors', 'log'], 'readwrite');
+    const c = await req(tx.objectStore('contractors').get(id));
+    if (!c) { tx.abort(); throw new Error('CONTRACTOR NOT FOUND'); }
+    const h = { id: `H-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, ...entry, at: new Date().toISOString() };
+    c.commendations = [...(c.commendations ?? []), h];
+    tx.objectStore('contractors').put(c);
+    this._log(tx, 'commend', { id, name: h.name });
+    await done(tx);
+    return h;
+  }
+  async revokeCommendation(id, commendationId) {
+    const tx = this.db.transaction(['contractors', 'log'], 'readwrite');
+    const c = await req(tx.objectStore('contractors').get(id));
+    if (!c || !(c.commendations ?? []).some((h) => h.id === commendationId)) { tx.abort(); throw new Error('COMMENDATION NOT FOUND'); }
+    c.commendations = c.commendations.filter((h) => h.id !== commendationId);
+    tx.objectStore('contractors').put(c);
+    this._log(tx, 'revoke-commendation', { id, commendationId });
+    await done(tx);
   }
 
   /**

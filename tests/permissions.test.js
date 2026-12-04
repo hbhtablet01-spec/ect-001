@@ -39,3 +39,13 @@ test('permissions: the agenda, the War Plan and app-breaking controls are never 
   const all = PERMS.flatMap((p) => [...(p.actions ?? []), ...(p.forms ?? [])]);
   for (const a of ['to-director', 'to-developer', 'set-code', 'do-restore', 'new-event', 'wipe-training', 'bench', 'arrange', 'defaults-save', 'perms-reset', 'warplan', 'backup', 'to-base']) assert.ok(!all.includes(a), a);
 });
+
+test('permissions: icons, commendations and service record souvenirs', () => {
+  assert.equal(needForAction('contractor-icon'), 'icon');
+  assert.equal(needForAction('commend'), 'commend');
+  assert.equal(needForAction('revoke-commendation'), 'commend');
+  assert.equal(needForAction('record-gif'), 'souvenir');
+  assert.equal(allowed({}, 'base', 'icon'), true);
+  assert.equal(allowed({}, 'base', 'commend'), false);
+  assert.equal(allowed({}, 'director', 'commend'), true);
+});

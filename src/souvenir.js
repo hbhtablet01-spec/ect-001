@@ -119,5 +119,5 @@ export async function souvenirGif(entry, footer) {
     prev = cur;
     if (n % 10 === 0) await new Promise((r) => setTimeout(r, 0)); // keep the screen responsive
   }
-  return { name: `CODEX_${entry.name.replace(/\W+/g, '_')}.gif`, bytes: encodeGif({ width: W, height: H, palette, frames, transparent: CLEAR }) };
+  return { name: `${entry.file ?? `CODEX_${entry.name.replace(/\W+/g, '_')}`}.gif`, bytes: encodeGif({ width: W, height: H, palette, frames, transparent: CLEAR }) };
 }

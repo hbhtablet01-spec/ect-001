@@ -374,3 +374,20 @@ nav.main svg.lock { margin-left: 8px; }
 .plan-row label { flex: 1 1 130px; margin: 0; font-size: .8rem; }
 .plan-row label.wide { flex: 3 1 220px; }
 .plan-row button { margin: 0; }
+
+/* ---------- contractor icons and commendations ---------- */
+canvas.portrait.mid { width: 160px; height: 160px; display: block; }
+canvas.portrait.mini { width: 44px; height: 44px; display: block; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.icon-pick { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; padding: 8px 4px 6px; border: 1px solid var(--dim); cursor: pointer; text-align: center; font-size: .7rem; letter-spacing: .04em; }
+.icon-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.icon-pick svg.icon, .icon-pick canvas.up { width: 52px; height: 52px; image-rendering: pixelated; }
+.icon-pick canvas.up { border: 1px dashed var(--green); }
+.icon-pick:has(input:checked) { border-color: var(--phosphor); outline: 2px solid var(--phosphor); background: var(--panel); }
+.icon-pick:has(input:focus-visible) { outline: 3px dashed var(--phosphor); }
+:root[data-theme="dark"] .icon-pick svg, :root[data-theme="dark"] .medal svg { filter: drop-shadow(0 0 2px var(--glow)); }
+.medals { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px 16px; margin: 8px 0 12px; }
+.medal { display: flex; gap: 10px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.medal svg.badge { width: 56px; height: 56px; flex: none; }
+.medals.locked .medal { opacity: .38; }
+.medals.locked svg.badge { width: 40px; height: 40px; }

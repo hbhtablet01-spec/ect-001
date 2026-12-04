@@ -236,7 +236,8 @@ const safe = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 /**
  * One entry as a single stand-alone web page: basic green, light scanlines.
  * No scripts and no internet, so it opens on any phone or computer.
- * `portrait` is a picture already drawn in SOUVENIR_COLORS.
+ * `portrait` is a picture already drawn in SOUVENIR_COLORS. entry.badgesHtml (service records)
+ * is trusted markup made by the app; entry.file names the file.
  */
 export function buildSouvenir(entry, portrait, footer) {
   const row = (label, v) => `<p><span>${label}:</span> ${safe(v || 'N/A')}</p>`;
@@ -261,11 +262,13 @@ main::after{content:"";position:absolute;left:0;right:0;top:0;height:140px;point
 h1{font-size:1.5rem;letter-spacing:.06em;margin:.1em 0 .4em}
 .who p{margin:.4em 0}
 .text{white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px dashed #0C5A2E;margin:18px 0 0;padding-top:14px}
+.medals{display:flex;flex-wrap:wrap;gap:12px 18px;border-top:1px dashed #0C5A2E;margin:18px 0 0;padding-top:14px}.medal{display:flex;gap:10px;align-items:center;flex:1 1 260px;min-width:0}.medal svg{width:56px;height:56px;flex:none;filter:drop-shadow(0 0 3px #1AFF8066)}
 footer{border-top:1px dashed #0C5A2E;margin-top:20px;padding-top:10px;font-size:.8rem}
 </style></head><body><main>
 <p class="bar">ENCLAVE ARCHIVE // ${safe(entry.category)}</p>
 <div class="top"><div class="pic"><img src="${safe(portrait)}" alt="${safe(entry.name)}"></div>
 <div class="who"><h1>${safe(entry.name)}</h1>${entry.title ? `<p>${safe(roleLine(entry))}</p>` : ''}${row('AFFILIATION', entry.affiliation)}${row('STATUS', entry.status)}</div></div>
+${entry.badgesHtml ? `<div class="medals">${entry.badgesHtml}</div>` : ''}
 <div class="text">${safe(entry.description) || 'NO FURTHER INFORMATION ON FILE.'}</div>
 <footer>${safe(footer)}</footer>
 </main></body></html>
@@ -275,5 +278,5 @@ footer{border-top:1px dashed #0C5A2E;margin-top:20px;padding-top:10px;font-size:
 export async function souvenirFile(entry, footer) {
   const canvas = document.createElement('canvas');
   await drawPortrait(canvas, entry.pic ?? placeholderPortrait(entry.category), SOUVENIR_COLORS);
-  return { name: `CODEX_${entry.name.replace(/\W+/g, '_')}.html`, html: buildSouvenir(entry, canvas.toDataURL('image/png'), footer) };
+  return { name: `${entry.file ?? `CODEX_${entry.name.replace(/\W+/g, '_')}`}.html`, html: buildSouvenir(entry, canvas.toDataURL('image/png'), footer) };
 }

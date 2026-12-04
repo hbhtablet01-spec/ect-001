@@ -47,7 +47,11 @@ Under SETTINGS → SOUNDS:
 
 ### Startup and event summary
 - **Startup:** the app opens on a "PLEASE STAND BY" test card, then types out the startup text. Tap to skip.
-- **Event summary:** COMMAND → EVENT SUMMARY shows registrations, completions, success rate, average time, rewards and the most active contractors. It can be copied or saved as a text file.
+- **Event summary:** COMMAND → EVENT SUMMARY shows registrations, completions, success rate, average time, rewards, the most active and the most commended contractors. It can be copied or saved as a text file.
+
+### Contractor icons and commendations
+- **Icon:** each contractor picks one of 12 icons when registering, or uploads a picture (cropped like a Codex picture). CHANGE ICON on the service record.
+- **Commendations:** badges on the service record, earned from what is on file (first contract, 5 and 10 contracts, delivering someone else's contract, 3 bounties, a full chain, intel, rank, every kind of mission) or awarded by hand. The officer is told at APPROVE or CASH IN. The service record can be saved as a souvenir GIF or web page (no officer notes).
 
 ### Access modes: Base, [CLASSIFIED] and Developer
 - **Base:** everything needed to run the CDC, including generator filters, hand-written missions, withdraw, mark inactive, cancel, and deleting a contractor made by mistake. No code.

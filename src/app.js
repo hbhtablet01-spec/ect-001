@@ -9,6 +9,8 @@ import { applyOrder, currentOrder, startArranging, stopArranging, arranging } fr
 import { Annex, BASIS, EXTRAS, cleanItem, itemStatus, newId } from './annex.js';
 import { cleanPlan, planFromForm, planText, planOptions, planProgress, PLAN_FIELDS, COLUMNS, ROW_DEFAULTS, FOCUS } from './warplan.js';
 import { applyWear, watchWear } from './wear.js';
+import { ICONS, iconSvg, badgeSvg, iconPicture } from './insignia.js';
+import { COMMENDATIONS, commendationsFor, newCommendations, HAND_LIMITS } from './commendations.js';
 import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput, needForPage } from './permissions.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
@@ -364,8 +366,10 @@ const INFO = {
   registry: ['CONTRACTOR REGISTRY', 'Every player signed up to take CDC missions. Each gets a permanent ID (CTR-0001…) to write on their card.'],
   register: ['REGISTER NEW CONTRACTOR', 'Signs up a new player. Callsign only: never enter real names, phone numbers or emails.'],
   onfile: ['CONTRACTORS ON FILE', 'All registered players. Search by callsign or ID, then press OPEN to see their service record.'],
-  record: ['SERVICE RECORD', "One player's file: rank, rewards earned and owed, officer notes and mission history."],
+  record: ['SERVICE RECORD', "One player's file: icon, rank, rewards earned and owed, commendations, officer notes and mission history."],
   profile: ['EDIT PROFILE', 'Change the callsign, ID, affiliation or rank. Callsigns may repeat; IDs may not, and a new ID moves their missions and rewards with them. RANK set here moves them to that rank now; later rewards still promote them from there. FROM REWARDS ONLY undoes a rank set by hand.'],
+  icon: ['ICON', 'The picture on the service record and in the registry. Pick one of the 12 icons, or UPLOAD PICTURE to use a patch, drawing or photo; it is shown in the same terminal style as Codex pictures. Change it later with CHANGE ICON on the service record.'],
+  commendations: ['COMMENDATIONS', 'Awards on the service record. Most are earned by themselves from what is on file: missions completed, bounties cashed in, chains finished, intel brought in, rank reached, every kind of mission done. When one is earned at APPROVE or CASH IN, a box tells you, so you can tell the contractor. AWARD A COMMENDATION writes one by hand. SAVE SERVICE RECORD makes a souvenir (GIF or web page) with rank, missions and commendations, never officer notes.'],
   history: ['ASSIGNMENT HISTORY', 'Every mission this player has been given and how it ended.'],
   control: ['MISSION CONTROL', 'Where missions are made: generate one automatically, start a story chain, or write your own.'],
   generator: ['PROCEDURAL GENERATOR', 'Builds a new mission from the terminal\'s mission library. Nothing goes on the board until you press PUBLISH. Don\'t like it? Press REGENERATE. Missions that depend on caps, items or trading always come with an IF NOT POSSIBLE task the player can do instead. Tick ALWAYS FINISHABLE ONLY to skip them. The same core mission is never made twice in an event unless ALLOW REPEATS is ticked. New names, diseases and serial numbers do not count as new.'],
@@ -520,7 +524,7 @@ async function pickContractor(title, text, { allowNew = false } = {}) {
       if (!who === !callsign.trim()) { toast(who ? 'CHOOSE ONE: CONTRACTOR OR NEW CALLSIGN.' : 'SELECT WHO DELIVERED IT.', true); return; }
       busy = true;
       let id = who;
-      if (!who) await guard(async () => { id = (await store.registerContractor({ callsign })).id; });
+      if (!who) await guard(async () => { id = (await store.registerContractor({ callsign, icon: randomIcon() })).id; });
       closeModal();
       resolve(id || null);
     });
@@ -726,6 +730,158 @@ function dataBackupPanel(s) {
     `, stale ? 'warn' : '');
 }
 
+// ---------------- contractor icons and commendations ----------------
+const randomIcon = () => ICONS[Math.floor(Math.random() * ICONS.length)].id;
+const NO_ICON = 'ENCLAVE PERSONNEL'; // the Codex silhouette, for contractors without an icon
+const contractorPicture = async (c) => c?.pic ?? (c?.icon ? iconPicture(c.icon) : placeholderPortrait(NO_ICON));
+async function drawContractor(canvas, c) {
+  if (!canvas) return;
+  await drawPortrait(canvas, await contractorPicture(c)).catch(() => drawPortrait(canvas, placeholderPortrait(NO_ICON)));
+}
+
+// The 12 icons plus UPLOAD PICTURE (cropped like a Codex picture). Used when registering and in CHANGE ICON.
+function iconPicker(current = null, hasPic = false) {
+  const slider = (k, label, min, max, step, v) => `<label>${label}</label><input type="range" data-ic="${k}" min="${min}" max="${max}" step="${step}" value="${v}">`;
+  return `<div class="icon-grid" role="radiogroup" aria-label="Icon">
+      ${ICONS.map((i) => `<label class="icon-pick" title="${i.name}"><input type="radio" name="icon" value="${i.id}" ${!hasPic && current === i.id ? 'checked' : ''}>${iconSvg(i.id)}<span>${i.name}</span></label>`).join('')}
+      <label class="icon-pick"><input type="radio" name="icon" value="upload" ${hasPic ? 'checked' : ''}><canvas class="up" aria-hidden="true"></canvas><span>UPLOAD PICTURE</span></label>
+    </div>
+    <input type="file" accept="image/*" data-iconfile hidden><input type="hidden" name="pic">
+    <div class="codex-top" data-iconcrop hidden><div class="portrait-frame"><canvas class="portrait mid"></canvas></div><div>
+      ${slider('zoom', 'ZOOM', 0.5, 4, 0.05, 1)}${slider('x', 'LEFT / RIGHT', 0, 1, 0.01, 0.5)}${slider('y', 'UP / DOWN', 0, 1, 0.01, 0.5)}${slider('bright', 'BRIGHTNESS', -100, 100, 5, 0)}
+      <label><input type="checkbox" data-ic="invert"> INVERT (FOR DARK DRAWINGS ON WHITE)</label></div></div>`;
+}
+function bindIconPicker(root, existingPic = null) {
+  const file = $('[data-iconfile]', root);
+  const crop = $('[data-iconcrop]', root);
+  const keep = $('[name=pic]', root);
+  const tile = $('canvas.up', root);
+  let img = null;
+  keep.value = existingPic ?? '';
+  const show = async () => {
+    if (img) {
+      const opts = Object.fromEntries([...root.querySelectorAll('[data-ic]')].map((i) => [i.dataset.ic, i.type === 'checkbox' ? i.checked : Number(i.value)]));
+      const cut = cropPortrait(img, opts);
+      keep.value = cut.toDataURL('image/jpeg', 0.85);
+      await drawPortrait($('canvas', crop), cut);
+    }
+    if (keep.value) await drawPortrait(tile, keep.value);
+    else { tile.width = 1; tile.height = 1; }
+  };
+  show().catch(console.error);
+  root.addEventListener('input', (ev) => { if (ev.target.dataset.ic) show(); });
+  // Tapping UPLOAD PICTURE always opens the file picker (also to replace a picture).
+  root.addEventListener('click', (ev) => { if (ev.target.matches?.('input[name=icon][value=upload]')) file.click(); });
+  root.addEventListener('change', async (ev) => {
+    if (ev.target.name === 'icon') { crop.hidden = ev.target.value !== 'upload' || !img; return; }
+    if (!('iconfile' in ev.target.dataset) || !ev.target.files[0]) return;
+    await guard(async () => {
+      img = await imageFromFile(ev.target.files[0]);
+      $('input[name=icon][value=upload]', root).checked = true;
+      crop.hidden = false;
+      await show();
+    });
+  });
+}
+// From the form: { icon } or { pic }. Null if UPLOAD was chosen without a picture.
+function chosenLook(fd) {
+  if (fd.icon !== 'upload') return { icon: fd.icon || null, pic: null };
+  if (!fd.pic) { toast('CHOOSE A PICTURE FILE, OR PICK ONE OF THE ICONS.', true); return null; }
+  return { icon: null, pic: fd.pic };
+}
+
+async function changeIcon(id) {
+  const c = await store.get('contractors', id);
+  if (!c) return;
+  const m = openModal(`<h2>ICON: ${esc(c.callsign)}</h2>
+    <p class="muted">Pick one of the 12 icons, or upload a picture (a patch, a drawing or a photo).</p>
+    <form data-modal-form>${iconPicker(c.icon, !!c.pic)}
+      <div><button class="primary" type="submit">✓ SAVE ICON</button><button type="button" data-close>CANCEL</button></div></form>`, 'wide');
+  bindIconPicker($('form', m), c.pic);
+  m.addEventListener('click', (ev) => { if (ev.target.closest('[data-close]')) closeModal(); });
+  m.addEventListener('submit', async (ev) => {
+    ev.preventDefault(); ev.stopPropagation();
+    if (!can('icon')) return;
+    const look = chosenLook(Object.fromEntries(new FormData(ev.target)));
+    if (!look) return;
+    await guard(async () => { await store.editContractor(id, look); closeModal(); toast('ICON SAVED.'); await render(); });
+  });
+}
+
+// One commendation: badge, name, citation.
+function medalHtml(h, { withdraw = null } = {}) {
+  const line = [h.text, h.at ? fmtTime(h.at) : '', h.hand ? 'AWARDED BY HAND' : ''].filter(Boolean).map(esc).join(' · ');
+  return `<div class="medal">${badgeSvg(h.badge, h.name)}<div><b>${esc(h.name)}</b>${line ? `<div class="muted">${line}</div>` : ''}
+    ${withdraw && h.hand ? `<button class="txt" data-action="revoke-commendation" data-id="${esc(withdraw)}" data-cid="${esc(h.id)}">WITHDRAW</button>` : ''}</div></div>`;
+}
+
+// After APPROVE or CASH IN: tell the officer what the contractor just earned.
+async function announceCommendations(assignment) {
+  const s = await store.settings();
+  const c = await store.get('contractors', assignment.completedBy ?? assignment.contractorId);
+  if (!c) return;
+  const [as, ls] = await Promise.all([store.all('assignments'), store.all('ledger')]);
+  const fresh = newCommendations(c, as, ls, s.economy, assignment.id);
+  if (!fresh.length) return;
+  showMessage(fresh.length > 1 ? 'COMMENDATIONS EARNED' : 'COMMENDATION EARNED', `
+    <p>Tell <b>${esc(c.callsign)}</b> (${esc(c.id)}):</p><div class="medals">${fresh.map((h) => medalHtml(h)).join('')}</div>
+    <p class="muted">It is on their service record now.</p>`);
+}
+
+function awardCommendation(id) {
+  const m = openModal(`<h2>AWARD A COMMENDATION</h2>
+    <p class="muted">Written by hand, shown on the service record with its own seal.</p>
+    <form data-modal-form>
+      <label>NAME OF THE COMMENDATION</label><input name="name" required maxlength="${HAND_LIMITS.name}" autocomplete="off" autocapitalize="characters" placeholder="e.g. CONDUCT ABOVE REPROACH">
+      <label>CITATION (OPTIONAL)</label><input name="text" maxlength="${HAND_LIMITS.text}" autocomplete="off" placeholder="e.g. Held the checkpoint alone until relieved.">
+      <button class="primary" type="submit">✓ AWARD</button><button type="button" data-close>CANCEL</button></form>`);
+  m.addEventListener('click', (ev) => { if (ev.target.closest('[data-close]')) closeModal(); });
+  m.addEventListener('submit', async (ev) => {
+    ev.preventDefault(); ev.stopPropagation();
+    if (!can('commend')) return;
+    await guard(async () => {
+      const h = await store.commend(id, Object.fromEntries(new FormData(ev.target)));
+      closeModal(); toast(`COMMENDATION AWARDED: ${h.name}.`); await render();
+    });
+  });
+}
+
+// The service record as a souvenir: rank, missions and commendations. Never officer notes.
+async function saveServiceRecord(id, gif) {
+  const s = await store.settings();
+  const c = await store.get('contractors', id);
+  if (!c) return;
+  const [as, ls] = await Promise.all([store.all('assignments'), store.all('ledger')]);
+  const held = commendationsFor(c, as, ls, s.economy);
+  const rank = rankFor(s.economy, balances(ls)[id], c.rankAdjust);
+  const done = as.filter((a) => a.status === 'approved' && (a.completedBy ?? a.contractorId) === id)
+    .sort((a, b) => String(a.reviewedAt).localeCompare(String(b.reviewedAt)));
+  const bounties = done.filter((a) => a.bounty).length;
+  const lines = [
+    `CONTRACTOR ID: ${c.id}`,
+    `CONTRACTS COMPLETED: ${done.length}${bounties ? ` (${bounties} OPEN ${bounties > 1 ? 'BOUNTIES' : 'BOUNTY'})` : ''}`,
+    '', `COMMENDATIONS (${held.length}):`, ...(held.length ? held.map((h) => `* ${h.name}${h.text ? `: ${h.text}` : ''}`) : ['NONE ON RECORD.']),
+    ...(done.length ? ['', 'CONTRACTS ON RECORD:', ...done.slice(-12).map((a) => `- ${a.snapshot.title}`), ...(done.length > 12 ? [`- AND ${done.length - 12} EARLIER`] : [])] : []),
+  ];
+  const entry = {
+    name: c.callsign, category: 'SERVICE RECORD', title: rank ? `RANK: ${rank.name}` : 'CONTRACTOR',
+    affiliation: c.affiliation, status: c.status === 'active' ? 'ACTIVE' : 'INACTIVE', description: lines.join('\n'),
+    pic: await contractorPicture(c), file: `SERVICE_RECORD_${c.callsign.replace(/\W+/g, '_')}`,
+    badgesHtml: held.map((h) => `<div class="medal">${badgeSvg(h.badge)}<div><b>${esc(h.name)}</b>${h.text ? `<br>${esc(h.text)}` : ''}</div></div>`).join(''),
+  };
+  const footer = `ENCLAVE COMMAND TERMINAL // ${s.eventName}`;
+  if (gif) {
+    toast('MAKING THE GIF. THIS TAKES A FEW SECONDS…');
+    const f = await souvenirGif(entry, footer);
+    downloadFile(f.name, f.bytes, 'image/gif');
+    toast(`SAVED TO DOWNLOADS: ${f.name} (${(f.bytes.length / 1048576).toFixed(1)} MB)`);
+  } else {
+    const f = await souvenirFile(entry, footer);
+    downloadFile(f.name, f.html, 'text/html');
+    toast(`SAVED TO DOWNLOADS: ${f.name}`);
+  }
+}
+
 async function contractors(view) {
   const [list, ledgerList, assignments] = await Promise.all([store.all('contractors'), store.all('ledger'), store.all('assignments')]);
   const s = await store.settings();
@@ -741,22 +897,27 @@ async function contractors(view) {
       <input id="callsign" name="callsign" required maxlength="40" autocomplete="off" autocapitalize="characters">
       <label for="affiliation">AFFILIATION (OPTIONAL)</label>
       <input id="affiliation" name="affiliation" maxlength="60" autocomplete="off">
+      <label>ICON${q('icon')}</label>
+      ${iconPicker(randomIcon())}
       <button class="primary" type="submit">REGISTER</button>
     </form>
     <div class="panel">
       <h2>ON FILE (${list.length})${q('onfile')}</h2>
       <div class="row"><input class="grow" data-input="csearch" placeholder="SEARCH CALLSIGN OR ID" value="${esc(qs)}"></div>
       <div class="table-wrap"><table>
-        <tr><th>ID</th><th>CALLSIGN</th><th>RANK</th><th>ACTIVE</th><th></th></tr>
+        <tr><th></th><th>ID</th><th>CALLSIGN</th><th>RANK</th><th>ACTIVE</th><th></th></tr>
         ${shown.map((c) => {
           const rank = rankFor(s.economy, bal[c.id], c.rankAdjust);
           const act = assignments.filter((a) => a.contractorId === c.id && a.status === 'assigned').length;
-          return `<tr><td>${esc(c.id)}</td><td><b>${esc(c.callsign)}</b>${c.status !== 'active' ? ' <span class="caution">(INACTIVE)</span>' : ''}</td>
+          return `<tr><td><canvas class="portrait mini" data-cicon="${esc(c.id)}" aria-hidden="true"></canvas></td><td>${esc(c.id)}</td><td><b>${esc(c.callsign)}</b>${c.status !== 'active' ? ' <span class="caution">(INACTIVE)</span>' : ''}</td>
             <td>${rank ? esc(rank.name) : '—'}</td><td>${act}</td>
             <td><a class="btn" href="#/contractor/${encodeURIComponent(c.id)}">OPEN</a></td></tr>`;
-        }).join('') || '<tr><td colspan="5" class="muted">NO CONTRACTORS ON FILE.</td></tr>'}
+        }).join('') || '<tr><td colspan="6" class="muted">NO CONTRACTORS ON FILE.</td></tr>'}
       </table></div>
     </div>`;
+  bindIconPicker($('[data-form="register"]', view));
+  const byId = Object.fromEntries(list.map((c) => [c.id, c]));
+  for (const cv of view.querySelectorAll('canvas[data-cicon]')) drawContractor(cv, byId[cv.dataset.cicon]).catch(console.error);
 }
 
 async function contractor(view, s, id) {
@@ -766,12 +927,18 @@ async function contractor(view, s, id) {
   const mine = balances(ledgerList)[id] || {};
   const rank = rankFor(s.economy, mine, c.rankAdjust);
   const theirs = assignments.filter((a) => a.contractorId === id || a.completedBy === id).reverse();
+  const held = commendationsFor(c, assignments, ledgerList, s.economy);
+  const heldIds = new Set(held.map((h) => h.id));
+  const toEarn = COMMENDATIONS.filter((x) => !heldIds.has(x.id) && (ranksActive(s.economy) || !['advance', 'apex'].includes(x.id)));
   view.innerHTML = `
     <h1>&gt; SERVICE RECORD: ${esc(c.callsign)}${q('record')}</h1>
     <div class="panel">
+      <div class="codex-top"><div class="portrait-frame"><canvas class="portrait mid" data-me role="img" aria-label="Icon of ${esc(c.callsign)}"></canvas></div><div>
       <p>ID: <b>${esc(c.id)}</b> · REGISTERED ${fmtTime(c.registeredAt)} · STATUS ${esc(c.status.toUpperCase())}</p>
       ${c.affiliation ? `<p>AFFILIATION: ${esc(c.affiliation)}</p>` : ''}
       ${rank ? `<p>RANK: <b>${esc(rank.name)}</b> (${rank.total} ${esc(currencyName(s.economy, s.economy.ranks.currencyId))}${c.rankAdjust ? ', SET BY HAND' : ''})${rank.next ? ` · ${rank.next.need} MORE FOR ${esc(rank.next.name)}` : ''}</p>` : ''}
+      <p>COMMENDATIONS: <b>${held.length}</b></p>
+      <button data-action="contractor-icon" data-id="${esc(c.id)}">CHANGE ICON…</button></div></div>
       <h3>REWARDS</h3>
       ${Object.keys(mine).length ? `<ul>${Object.entries(mine).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="caution">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
       <a class="btn primary" href="#/assign/${encodeURIComponent(c.id)}">▸ ASSIGN MISSION</a>
@@ -791,6 +958,12 @@ async function contractor(view, s, id) {
         ${s.economy.ranks.levels.map((l, i) => `<option value="${i}">SET TO ${esc(l.name)}</option>`).join('')}</select>` : ''}
       <button class="primary" type="submit">✓ SAVE PROFILE</button>
     </form>`)}
+    <div class="panel" data-panel="commendations"><h2>COMMENDATIONS (${held.length})${q('commendations')}</h2>
+      ${held.length ? `<div class="medals">${held.map((h) => medalHtml(h, { withdraw: c.id })).join('')}</div>` : '<p class="muted">NONE YET.</p>'}
+      ${toEarn.length ? `<h3>STILL TO EARN</h3><div class="medals locked">${toEarn.map((x) => `<div class="medal">${badgeSvg(x.badge)}<div><b>${esc(x.name)}</b><div class="muted">${esc(x.text)}</div></div></div>`).join('')}</div>` : ''}
+      <button data-action="commend" data-id="${esc(c.id)}">+ AWARD A COMMENDATION…</button>
+      <button data-action="record-gif" data-id="${esc(c.id)}">⬇ SAVE SERVICE RECORD GIF</button><button data-action="record-page" data-id="${esc(c.id)}">⬇ SAVE AS WEB PAGE</button>
+    </div>
     <form class="panel" data-form="contractor-notes" data-id="${esc(c.id)}">
       <label for="notes">OFFICER NOTES</label>
       <textarea id="notes" name="notes">${esc(c.notes)}</textarea>
@@ -804,6 +977,7 @@ async function contractor(view, s, id) {
         <div class="muted">${esc(a.id)} · ${fmtTime(a.assignedAt)} · ${esc(formatReward(s.economy, a.reward))}${tag}</div></div>`;
       }).join('') || '<p class="muted">NO ASSIGNMENTS.</p>'}
     </div>`;
+  drawContractor($('canvas[data-me]', view), c).catch(console.error);
 }
 
 // Codex pictures for whatever a mission names. Tap one to read its file.
@@ -1934,6 +2108,14 @@ async function eventStats(s) {
     byCategory: tally(approved, (a) => a.snapshot.category),
     byDay: tally(approved.filter((a) => a.reviewedAt), (a) => new Date(a.reviewedAt).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })),
     top: tally(approved, (a) => a.completedBy ?? a.contractorId).slice(0, 5).map(([id, n]) => [callsign[id] ?? id, n]),
+    ...(() => {
+      const held = cs.map((c) => [c, commendationsFor(c, as, ls, s.economy)]).filter(([, h]) => h.length);
+      return {
+        commendations: held.reduce((n, [, h]) => n + h.length, 0),
+        commended: held.sort((a, b) => b[1].length - a[1].length).slice(0, 5).map(([c, h]) => [c.callsign, h.length]),
+        commonest: tally(held.flatMap(([, h]) => h), (h) => h.name).slice(0, 5),
+      };
+    })(),
   };
 }
 
@@ -1953,6 +2135,8 @@ function summaryText(st) {
     `Completed by category: ${st.byCategory.map(([k, n]) => `${k} ${n}`).join(', ') || '—'}`,
     `Completed by day: ${st.byDay.map(([k, n]) => `${k} ${n}`).join(', ') || '—'}`,
     `Most active contractors: ${st.top.map(([k, n]) => `${k} (${n})`).join(', ') || '—'}`,
+    `Commendations: ${st.commendations}. Most commended: ${st.commended.map(([k, n]) => `${k} (${n})`).join(', ') || '—'}`,
+    `Most common commendations: ${st.commonest.map(([k, n]) => `${k} ${n}`).join(', ') || '—'}`,
   ].join('\n');
 }
 
@@ -1979,6 +2163,10 @@ async function summary(view, s) {
       <div class="panel"><h2>COMPLETED BY CATEGORY</h2>${list(st.byCategory, 'NONE YET.')}</div>
       <div class="panel"><h2>COMPLETED BY DAY</h2>${list(st.byDay, 'NONE YET.')}</div>
       <div class="panel"><h2>MOST ACTIVE</h2>${list(st.top, 'NONE YET.')}</div>
+    </div>
+    <div class="grid">
+      <div class="panel"><h2>MOST COMMENDED</h2>${list(st.commended, 'NONE YET.')}</div>
+      <div class="panel"><h2>COMMENDATIONS AWARDED (${st.commendations})</h2>${list(st.commonest, 'NONE YET.')}</div>
     </div>
     <button class="primary" data-action="copy-summary">COPY SUMMARY</button>
     <button data-action="save-summary">SAVE SUMMARY FILE</button>`;
@@ -2103,7 +2291,9 @@ async function onSubmit(ev) {
   if (refused(needForForm(kind))) { toast('ACCESS DENIED.', true); return; }
   await guard(async () => {
     if (kind === 'register') {
-      const c = await store.registerContractor(fd);
+      const look = chosenLook(fd);
+      if (!look) return;
+      const c = await store.registerContractor({ ...fd, ...look });
       toast(`CONTRACTOR ${c.id} REGISTERED: ${c.callsign}`);
       location.hash = `#/contractor/${encodeURIComponent(c.id)}`;
       return;
@@ -2341,7 +2531,7 @@ async function onClick(ev) {
             failed: 'ASSIGNMENT MARKED FAILED.', cancelled: 'ASSIGNMENT CANCELED.',
           }[r.assignment.status];
           toast(r.unlocked ? `${msg} NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : msg);
-          if (b.dataset.decision === 'approve') await fileIntel(r.assignment);
+          if (b.dataset.decision === 'approve') { await fileIntel(r.assignment); await announceCommendations(r.assignment); }
           return render();
         }
         case 'cash-in': {
@@ -2351,8 +2541,17 @@ async function onClick(ev) {
           const r = await store.cashIn(id, who);
           toast(`BOUNTY CLOSED. ${formatReward(s.economy, r.assignment.reward).toUpperCase()} AUTHORIZED FOR ${who}.`);
           await fileIntel(r.assignment);
+          await announceCommendations(r.assignment);
           return render();
         }
+        case 'contractor-icon': return changeIcon(id);
+        case 'commend': return awardCommendation(id);
+        case 'revoke-commendation': {
+          const ok = await confirmBox('WITHDRAW COMMENDATION?', '<p>This hand-awarded commendation is removed from the service record.</p>', 'WITHDRAW');
+          if (!ok) return undefined;
+          await store.revokeCommendation(id, b.dataset.cid); toast('COMMENDATION WITHDRAWN.'); return render();
+        }
+        case 'record-gif': case 'record-page': return saveServiceRecord(id, action === 'record-gif');
         case 'paid': await store.markPaid(id); toast('PAYMENT RECORDED.'); return render();
         case 'reverse': {
           const reason = await ask('REVERSE REWARD', 'Reason for reversing this reward. It is kept on record.');

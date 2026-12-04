@@ -4,6 +4,17 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-25 (2026-12-04)
+
+**New**
+- **Contractor icons.** When registering, pick one of 12 icons (wings, skull, gas mask, biohazard, radiation, crosshair, paw print, gear, lightning, bottle cap, syringe, atom) or **UPLOAD PICTURE** and crop it like a Codex picture. The icon shows on the service record and in the registry, in the same terminal-pixel style as Codex pictures. **CHANGE ICON** on the service record. Walk-ups registered at CASH IN get a random icon. New PERMISSIONS line (on for Base and [CLASSIFIED]).
+- **Commendations** on the service record, each with its own badge. Earned by themselves from what is on file: Initial Compliance (first contract), Proven Asset (5), Distinguished Asset (10), Acquired Elsewhere (delivered someone else's contract), Bounty Collector (3 bounties), Chain of Custody (a full chain), Intelligence Asset (intel), Advancement on Record and Apex Clearance (rank), Full-Spectrum Operative (every kind of mission). A box at APPROVE or CASH IN tells the officer what was just earned. STILL TO EARN lists the rest, dimmed.
+- **AWARD A COMMENDATION** writes one by hand, with its own seal; WITHDRAW removes it. New PERMISSIONS line (off for Base, on for [CLASSIFIED]).
+- **Service record souvenir:** SAVE SERVICE RECORD GIF or SAVE AS WEB PAGE (rank, contracts, commendations; the web page shows the badges). Officer notes are never included. Uses the SOUVENIR permission.
+- **Event Summary:** MOST COMMENDED and COMMENDATIONS AWARDED, also in the copied/saved text.
+
+---
+
 ## 1.0.0-dev-24 (2026-12-04)
 
 **New**
