@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateMission, buildFromTemplate, validateMission, chainStepMission, chainBlocked, countCores, coreKeyOf, CHAINS } from '../src/generator.js';
-import { contractorKarma, karmaLevel, missionKarma } from '../src/karma.js';
+import { contractorKarma, karmaLevel, missionKarma, cleanKarma, storedKarma, levelScore, earnedKarma } from '../src/karma.js';
+import { GRAPHICS_PRESETS, PRESET_ORDER, presetOf, presetPrefs, recommendPreset } from '../src/graphics.js';
 import { TEMPLATES, CATEGORIES, NEEDS, POOLS } from '../src/content.js';
 import { cleanPlan, planFromForm, planOptions, planProgress } from '../src/warplan.js';
 import { scoreMission } from '../src/economy.js';
@@ -145,7 +146,7 @@ test('karma: missions carry it, contractors add it up, five levels', () => {
   assert.equal(missionKarma({ templateId: 'rival-raid', karma: 1 }), 1);
   assert.equal(missionKarma({ templateId: 'courier' }), 0);
   assert.equal(missionKarma({}), 0);
-  assert.equal(generateMission({ ...FULL, seed: 1, templates: TEMPLATES.filter((t) => t.id === 'aid-parcel') }).mission.karma, 2);
+  assert.equal(missionKarma(generateMission({ ...FULL, seed: 1, templates: TEMPLATES.filter((t) => t.id === 'aid-parcel') }).mission), 2);
   assert.deepEqual([-9, -8, -7, -3, -2, 2, 3, 7, 8].map((n) => karmaLevel(n).id), ['very-evil', 'very-evil', 'evil', 'evil', 'neutral', 'neutral', 'good', 'good', 'very-good']);
   const as = [
     { status: 'approved', contractorId: 'A', snapshot: { karma: 2 } },
@@ -403,4 +404,38 @@ test('war plan form rows become a plan; older plans still load', () => {
   assert.deepEqual(cleanPlan(p), p);
   const old = cleanPlan({ victory: [{ name: 'Rod', need: 2, per: 'group' }], places: ['Mill', 'Shed'], itemKinds: ['vials'], headcount: 1, groups: 2 });
   assert.deepEqual([old.victory, old.places, old.itemKinds], [[{ name: 'Rod', need: 2, per: 'group' }], [{ name: 'Mill' }, { name: 'Shed' }], [{ name: 'vials' }]]);
+});
+
+test('karma settings: levels, points per mission and theft can be changed; bad input is fixed', () => {
+  const k = cleanKarma({ levels: [{ title: ' villain <b>', max: -10 }, { max: -20 }, { max: '' }, { max: 5 }, { max: 3 }], values: { 'rival-raid': -5, courier: '9', exchange: 1, nope: 3 }, theft: 3 });
+  assert.equal(k.levels[0].title, 'VILLAIN B');
+  assert.deepEqual(k.levels.map((l) => l.max), [-10, -9, 2, 5, Infinity]); // each starts above the last
+  assert.deepEqual(k.values, { 'rival-raid': -5, courier: 5 }); // exchange is its default (+1): not stored
+  assert.equal(k.theft, 3);
+  assert.deepEqual(cleanKarma(JSON.parse(JSON.stringify(storedKarma(k)))), k);
+  assert.equal(missionKarma({ templateId: 'rival-raid' }, k), -5);
+  assert.equal(missionKarma({ templateId: 'rival-raid', karma: 1 }, k), 1); // set by hand on the mission
+  assert.equal(earnedKarma({ contractorId: 'B', completedBy: 'A', snapshot: { templateId: 'courier' } }, k), 2);
+  assert.deepEqual(['very-evil', 'evil', 'neutral', 'good', 'very-good'].map((id) => levelScore(id)), [-8, -5, 0, 5, 8]);
+  assert.equal(karmaLevel(levelScore('good', k), k).id, 'good');
+  const as = [{ status: 'approved', contractorId: 'A', snapshot: { karma: 2 } }];
+  const r = contractorKarma('A', as, { adjust: -9 });
+  assert.deepEqual([r.earned, r.adjust, r.score, r.level.id], [2, -9, -7, 'evil']);
+});
+
+test('graphics presets: one matches the factory look, each is recognised, and the test recommends the best smooth one', () => {
+  assert.equal(presetOf({ scan: 'light', glow: 'light', roll: 'on', curve: 'on', damage: 'off', dust: 'off', distortion: 0, wave: 35 }), 'high');
+  for (const id of PRESET_ORDER) assert.equal(presetOf(GRAPHICS_PRESETS[id]), id);
+  assert.equal(presetOf({ ...GRAPHICS_PRESETS.low, curve: 'on' }), 'custom');
+  assert.deepEqual(Object.keys(presetPrefs('low')).sort(), ['curve', 'damage', 'distortion', 'dust', 'glow', 'roll', 'scanlines', 'wave']);
+  const g = (low, medium, high, ultra) => ({ low, medium, high, ultra });
+  const f = (fps, slowPct = 0) => ({ fps, slowPct });
+  assert.equal(recommendPreset(g(f(60), f(60), f(58, 4), f(31, 40))), 'high');
+  assert.equal(recommendPreset(g(f(60), f(59), f(60), f(60))), 'ultra');
+  assert.equal(recommendPreset(g(f(55), f(44, 30), f(35), f(20))), 'low'); // only LOW is smooth
+  assert.equal(recommendPreset(g(f(45, 20), f(42, 25), f(30), f(20))), 'medium'); // none smooth: the highest at 40+
+  assert.equal(recommendPreset(g(f(25), f(20), f(15), f(10))), 'low');
+  assert.equal(recommendPreset(g(f(31, 74), f(30.9, 75), f(31, 73), f(30.8, 76))), 'ultra'); // a 30 Hz screen: all as smooth as it gets
+  assert.equal(recommendPreset(g(f(60), { paused: true }, f(60), f(60))), null);
+  assert.equal(recommendPreset({}), null);
 });

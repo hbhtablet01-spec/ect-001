@@ -1,6 +1,6 @@
 # Enclave Command Terminal (ECT-001)
 
-An offline mission hub for the Enclave CDC at REV (Dec 14–15, 2026).
+An offline mission hub for the Enclave CDC at REV (Dec 12–13, 2026).
 
 **What's new:** see [CHANGELOG.md](CHANGELOG.md).
 It runs in a web browser, installs like an app, and then works with **no internet**.
@@ -35,7 +35,8 @@ Every section heading has a **?** button that pops up a one-line explanation.
 ### Display
 Under SETTINGS → DISPLAY. These choices are saved on that one tablet and are not included in backups.
 - **Text color:** Green, Orange, Blue or White, after the Pip-Boy options in Fallout 3/New Vegas. Warnings and sensitive details use the **contrast color** (pink, yellow, red or purple).
-- **Scanlines:** Off / Light / Heavy (Heavy is the default).
+- **Graphics quality:** LOW / MEDIUM / HIGH / ULTRA set every screen effect at once. LOW is smoothest on a slow tablet, and DIAGNOSTICS can recommend one.
+- **Scanlines:** Off / Light / Heavy (Light is the default).
 - **Curved screen:** rounded CRT glass with darkened edges. It's only a visual effect, so buttons stay exactly where they appear.
 - **Daylight mode:** for bright sun.
 

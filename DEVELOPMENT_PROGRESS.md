@@ -1,6 +1,6 @@
 # Development progress
 
-**Version:** 1.0.0-dev-5 · **Updated:** 2026-11-27 · **Release target:** 2026-12-09 · **Event:** 2026-12-14/15
+**Version:** 1.0.0-dev-5 · **Updated:** 2026-11-27 · **Release target:** 2026-12-09 · **Event:** 2026-12-12/13
 
 ## Done
 - Offline installable app shell, RobCo green look, daylight mode, skippable startup text

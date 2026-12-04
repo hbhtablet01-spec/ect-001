@@ -22,12 +22,14 @@ h1 { font-size: 1.3rem; } h2 { font-size: 1.15rem; } h3 { font-size: 1rem; }
 
 /* ---------- CRT look ---------- */
 /* Phosphor glow on text whenever scanlines are on (dark mode only: glow on a light background looks blurry). */
-:root[data-theme="dark"][data-scan="light"] body { text-shadow: 0 0 3px var(--glow); }
-:root[data-theme="dark"][data-scan="heavy"] body { text-shadow: 0 0 2px var(--phosphor), 0 0 8px var(--glow); }
+/* Glow is its own setting (TEXT GLOW). Blurred text shadows are costly to draw, so LOW turns them off. */
+:root[data-theme="dark"][data-glow="light"] body { text-shadow: 0 0 3px var(--glow); }
+:root[data-theme="dark"][data-glow="heavy"] body { text-shadow: 0 0 2px var(--phosphor), 0 0 8px var(--glow); }
 
-#crt { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; }
+/* One composited layer for the whole overlay, so scrolling never repaints it. */
+#crt { position: fixed; inset: 0; pointer-events: none; z-index: 30; overflow: hidden; contain: strict; transform: translateZ(0); }
 #crt > div { position: absolute; inset: 0; }
-:root[data-scan="off"] #crt .lines, :root[data-scan="off"] #crt .roll { display: none; }
+:root[data-scan="off"] #crt .lines, :root[data-scan="off"] #crt .roll, :root[data-roll="off"] #crt .roll { display: none; }
 #crt .lines { background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0,0,0,.25) 2px 4px); }
 /* HEAVY: thick, obvious atompunk scanlines. */
 :root[data-scan="heavy"] #crt .lines {
@@ -313,8 +315,9 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 :root[data-distort="on"] #app { text-shadow: calc(var(--distort) * 4px) 0 rgba(255,0,70,.55), calc(var(--distort) * -4px) 0 rgba(0,190,255,.5); }
 #crt .corrupt { display: none; overflow: hidden; }
 :root[data-distort="on"] #crt .corrupt { display: block; }
-#crt .corrupt i { position: absolute; inset: -160px; opacity: calc(var(--distort) * .2); mix-blend-mode: screen; animation: corrupt-static .9s steps(6) infinite; }
-#crt .corrupt b { position: absolute; left: 0; right: 0; height: calc(4px + var(--distort) * 46px); opacity: calc(var(--distort) * .5); background: linear-gradient(to bottom, transparent, var(--glow) 45%, rgba(0,0,0,.6) 55%, transparent); animation: corrupt-bar 7s linear infinite; }
+/* Only transform and opacity move, so the graphics chip runs them without redrawing the page. */
+#crt .corrupt i { position: absolute; inset: -160px; opacity: calc(var(--distort) * .14); animation: corrupt-static .9s steps(6) infinite; will-change: transform; }
+#crt .corrupt b { position: absolute; left: 0; right: 0; top: 0; height: calc(4px + var(--distort) * 46px); opacity: calc(var(--distort) * .5); background: linear-gradient(to bottom, transparent, var(--glow) 45%, rgba(0,0,0,.6) 55%, transparent); animation: corrupt-bar 7s linear infinite; will-change: transform; }
 #crt .corrupt b:nth-of-type(2) { animation-duration: 11s; animation-delay: -4s; }
 #crt .corrupt b:nth-of-type(3) { animation-duration: 17s; animation-delay: -9s; animation-direction: reverse; }
 /* Page change: the wave never makes the page scroll sideways. */
@@ -327,7 +330,7 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 #crt .page-fx s { background: repeating-linear-gradient(to bottom, transparent 0 37px, var(--glow) 37px 40px, transparent 40px 91px, rgba(0,0,0,.75) 91px 97px, transparent 97px 170px, var(--glow) 170px 171px, transparent 171px 240px); }
 table.perms td:not(:first-child), table.perms th:not(:first-child) { text-align: center; }
 @keyframes corrupt-static { from { transform: translate(0, 0); } to { transform: translate(120px, 90px); } }
-@keyframes corrupt-bar { from { top: -60px; } to { top: 105%; } }
+@keyframes corrupt-bar { from { transform: translateY(-60px); } to { transform: translateY(105vh); } }
 
 /* [CLASSIFIED] */
 a.btn.on { background: var(--phosphor); color: var(--bg); text-shadow: none; }

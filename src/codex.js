@@ -196,13 +196,23 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
  * Draws a portrait as chunky, dithered terminal pixels in the current text
  * color (or `colors`), with raster lines. `source` is a canvas or a stored picture.
  */
+// Finished portraits, kept so a page full of them isn't worked out again on every redraw.
+const drawn = new Map(); // string pictures, by picture and colors
+const drawnObj = new WeakMap(); // canvas pictures: object -> Map(colors -> result)
+const MAX_DRAWN = 80;
+
 export async function drawPortrait(canvas, source, colors = null) {
-  const img = typeof source === 'string' ? await loadImage(source) : source;
   const css = getComputedStyle(document.documentElement);
   let dark = rgb(colors?.bg ?? css.getPropertyValue('--bg').trim());
   let light = rgb(colors?.phosphor ?? css.getPropertyValue('--phosphor').trim());
   // Daylight mode has dark text on a light screen: swap so faces aren't negatives.
   if (dark[0] + dark[1] + dark[2] > light[0] + light[1] + light[2]) [dark, light] = [light, dark];
+  const tint = `${dark}|${light}`;
+  const byObj = typeof source === 'string' ? null : (drawnObj.get(source) ?? drawnObj.set(source, new Map()).get(source));
+  const hit = byObj ? byObj.get(tint) : drawn.get(`${tint}|${source}`);
+  canvas.width = SCREEN; canvas.height = SCREEN;
+  if (hit) { canvas.getContext('2d').drawImage(hit, 0, 0); return; }
+  const img = typeof source === 'string' ? await loadImage(source) : source;
   canvas.width = SCREEN; canvas.height = SCREEN;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.imageSmoothingQuality = 'high';
@@ -220,10 +230,23 @@ export async function drawPortrait(canvas, source, colors = null) {
     }
   }
   ctx.putImageData(d, 0, 0);
+  const keep = document.createElement('canvas');
+  keep.width = SCREEN; keep.height = SCREEN;
+  keep.getContext('2d').drawImage(canvas, 0, 0);
+  if (byObj) byObj.set(tint, keep);
+  else {
+    if (drawn.size >= MAX_DRAWN) drawn.delete(drawn.keys().next().value);
+    drawn.set(`${tint}|${source}`, keep);
+  }
 }
 
-/** "NO IMAGE ON FILE" figure for entries without a picture. */
+/** "NO IMAGE ON FILE" figure for entries without a picture (made once per kind). */
+const placeholders = {};
 export function placeholderPortrait(category) {
+  const kind = CODEX_CATEGORIES.indexOf(category) < 2 ? 'person' : 'other';
+  return (placeholders[kind] ??= drawPlaceholder(category));
+}
+function drawPlaceholder(category) {
   const c = document.createElement('canvas');
   c.width = STORED; c.height = STORED;
   const ctx = c.getContext('2d');

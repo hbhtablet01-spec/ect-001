@@ -4,6 +4,37 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-29 (2026-12-04)
+
+**New**
+- **GRAPHICS QUALITY presets** (SETTINGS → DISPLAY): LOW, MEDIUM, HIGH and ULTRA set every screen effect at once.
+  - LOW turns all effects off for the smoothest running.
+  - HIGH is the standard look.
+  - Changing any single effect afterwards shows CUSTOM.
+- **TEXT GLOW** and **ROLLING BAND** are now their own settings. They used to follow the scanlines.
+- **DIAGNOSTICS recommends a preset:**
+  - The graphics test now measures each preset in turn.
+  - It recommends the best one that ran smoothly, with a USE button.
+  - The recommendation is marked ★ in DISPLAY.
+- **KARMA settings** (SETTINGS, [CLASSIFIED] and Developer):
+  - Rename the five levels and set where each one starts.
+  - Set the points every kind of mission is worth (−5 to +5) and the cost of delivering someone else's contract.
+  - These are saved with the event settings and included in backups.
+  - New values also count for missions already approved. Hand-written missions keep the points they were given.
+- **SET KARMA BY HAND** on a service record ([CLASSIFIED] and Developer): pick a level or type the points. Later missions still add or take away karma on top. FROM MISSIONS ONLY undoes it.
+- Two new PERMISSIONS lines cover these: hand-set karma, and karma settings.
+
+**Faster**
+- The screen overlay is kept as one layer, so scrolling doesn't redraw it.
+- The distortion bars and static now move without making the page redraw. The full-screen blend they used is gone.
+- Codex pictures and contractor icons are worked out once and reused, instead of on every page draw.
+
+**Changed**
+- Hand-written missions can be worth −5 to +5 karma.
+- README: the event dates are December 12–13, 2026.
+
+---
+
 ## 1.0.0-dev-28 (2026-12-04)
 
 **New**

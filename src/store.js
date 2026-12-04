@@ -21,7 +21,7 @@ function pictureFields({ icon, pic } = {}) {
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-28';
+export const APP_VERSION = '1.0.0-dev-29';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -164,7 +164,7 @@ export class Store {
    * Callsigns may repeat; IDs may not (history of deleted contractors counts too).
    * A new ID is carried over to every assignment, reward and reserved mission at once.
    */
-  async editContractor(id, { callsign, affiliation, rankAdjust, newId, icon, pic } = {}) {
+  async editContractor(id, { callsign, affiliation, rankAdjust, karmaAdjust, newId, icon, pic } = {}) {
     const stores = ['contractors', 'assignments', 'ledger', 'missions', 'log'];
     const tx = this.db.transaction(stores, 'readwrite');
     const fail = (msg) => { tx.abort(); throw new Error(msg); };
@@ -186,6 +186,10 @@ export class Store {
     if (rankAdjust !== undefined) {
       const n = Math.round(Number(rankAdjust));
       if (Number.isFinite(n) && n) c.rankAdjust = n; else delete c.rankAdjust;
+    }
+    if (karmaAdjust !== undefined) { // karma set by hand, on top of what missions earned
+      const n = Math.max(-999, Math.min(999, Math.round(Number(karmaAdjust))));
+      if (Number.isFinite(n) && n) c.karmaAdjust = n; else delete c.karmaAdjust;
     }
     const to = newId === undefined ? id : String(newId).trim().toUpperCase();
     if (to !== id) {

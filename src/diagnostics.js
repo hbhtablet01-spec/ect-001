@@ -1,6 +1,7 @@
 // Built-in diagnostics. Measures this device automatically and produces a plain-text
 // report the owner can copy and send to the developer. Nothing is sent anywhere by the app.
 import { generateMission } from './generator.js';
+import { GRAPHICS_PRESETS, PRESET_ORDER, recommendPreset } from './graphics.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const round = (n, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
@@ -101,7 +102,7 @@ async function deviceInfo() {
 }
 
 /**
- * Runs everything (~20 s). hooks: { setEffects(scan, curve), restoreEffects(), timeScreens(), counts(), lookSummary(), version, progress(msg) }
+ * Runs everything (~25 s). hooks: { setEffects(presetValues), restoreEffects(), timeScreens(), counts(), lookSummary(), version, progress(msg) }
  */
 export async function runBenchmark(hooks) {
   const p = hooks.progress;
@@ -111,12 +112,14 @@ export async function runBenchmark(hooks) {
   report.records = await hooks.counts();
   try {
     report.graphics = {};
-    for (const [label, scan, curve, damage, dust, distortion] of [['EFFECTS OFF', 'off', 'off'], ['LIGHT + CURVE', 'light', 'on'], ['HEAVY + CURVE', 'heavy', 'on'], ['EVERYTHING HEAVY', 'heavy', 'on', 'heavy', 'heavy'], ['ALL + DISTORTION 100', 'heavy', 'on', 'heavy', 'heavy', 100]]) {
-      p(`GRAPHICS TEST: ${label}… DO NOT TOUCH THE SCREEN`);
-      hooks.setEffects(scan, curve, damage, dust, distortion);
-      await sleep(400);
-      report.graphics[label] = await measureFrames(4000);
+    // Each GRAPHICS QUALITY preset in turn, lightest first.
+    for (const id of PRESET_ORDER) {
+      p(`GRAPHICS TEST: ${GRAPHICS_PRESETS[id].label}… DO NOT TOUCH THE SCREEN`);
+      hooks.setEffects(GRAPHICS_PRESETS[id]);
+      await sleep(500);
+      report.graphics[id] = await measureFrames(4000);
     }
+    report.recommended = recommendPreset(report.graphics);
   } finally {
     hooks.restoreEffects();
   }
@@ -133,20 +136,19 @@ export async function runBenchmark(hooks) {
 
 function verdict(r) {
   const notes = [];
-  const heavy = r.graphics['HEAVY + CURVE'];
-  const off = r.graphics['EFFECTS OFF'];
-  if (Object.values(r.graphics).some((g) => g.paused)) {
+  const off = r.graphics.low;
+  if (!r.recommended) {
     notes.push('Graphics: test was interrupted (app hidden or screen turned off). Run it again and keep the terminal on screen.');
-  } else if (heavy.fps >= 50) notes.push('Graphics: smooth with HEAVY scanlines. Keep any setting.');
-  else if (heavy.fps >= 30) notes.push('Graphics: HEAVY is usable but not perfectly smooth. LIGHT may feel snappier.');
-  else notes.push('Graphics: HEAVY is sluggish on this device. Use LIGHT or OFF.');
-  if (!off.paused && off.fps < 30) notes.push('Graphics: slow even with effects off. Device may be busy or in battery saver.');
+  } else {
+    notes.push(`Graphics: RECOMMENDED PRESET ${GRAPHICS_PRESETS[r.recommended].label}${r.recommended === 'ultra' ? ' (every effect runs smoothly)' : ''}.`);
+    if (off.fps < 30) notes.push('Graphics: slow even on LOW. The tablet may be busy, hot or in battery saver.');
+  }
   if (r.generator.msEach > 20) notes.push('Generator: slower than expected.');
   if (r.generator.failures) notes.push(`Generator: ${r.generator.failures} failed attempts (send this report).`);
   const slowScreens = Object.entries(r.screens).filter(([, ms]) => ms > 300).map(([k]) => k);
   if (slowScreens.length) notes.push(`Slow screens (>0.3 s): ${slowScreens.join(', ')}.`);
   if (r.database.writeMs > 2000) notes.push('Database: slow writes.');
-  if (notes.length === 1 && !heavy.paused && heavy.fps >= 50) notes.push('No problems found.');
+  if (notes.length === 1 && r.recommended) notes.push('No other problems found.');
   return notes;
 }
 
@@ -163,8 +165,8 @@ export function formatReport(r) {
     `  records (${r.records.env}): ${r.records.text}`,
     '',
     'GRAPHICS (frames per second; 60 is perfect, 30+ is fine)',
-    ...Object.entries(r.graphics).map(([k, g]) => (g.paused ? `  ${k}: INTERRUPTED (app was hidden)`
-      : `  ${k}: ${g.fps} fps, slowest 5% of frames ${g.p95ms} ms, choppy frames ${g.slowPct}%`)),
+    ...Object.entries(r.graphics).map(([k, g]) => (g.paused ? `  ${GRAPHICS_PRESETS[k]?.label ?? k}: INTERRUPTED (app was hidden)`
+      : `  ${GRAPHICS_PRESETS[k]?.label ?? k}: ${g.fps} fps, slowest 5% of frames ${g.p95ms} ms, choppy frames ${g.slowPct}%`)),
     '',
     `GENERATOR: ${r.generator.n} missions, ${r.generator.msEach} ms each, ${r.generator.failures} failures`,
     `DATABASE: ${r.database.count} records written in ${r.database.writeMs} ms, read in ${r.database.readMs} ms`,

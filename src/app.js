@@ -2,7 +2,8 @@
 import { Store, APP_VERSION } from './store.js';
 import { generateMission, chainStepMission, chainBlocked, countCores, coreKeyOf, itemOrder, CHAINS } from './generator.js';
 import { CATEGORIES, renameCategory, DIFFICULTIES, NEEDS, TEMPLATES, POOLS, SCARCITY, DIRECTIVES } from './content.js';
-import { contractorKarma, karmaById, KARMA_LEVELS, KARMA_RANGE, missionKarma, signed } from './karma.js';
+import { GRAPHICS_PRESETS, PRESET_ORDER, presetOf, presetPrefs } from './graphics.js';
+import { contractorKarma, karmaById, karmaConfig, KARMA_RANGE, KARMA_MAX, missionKarma, earnedKarma, signed, setKarmaConfig, cleanKarma, storedKarma, templateKarma, levelScore } from './karma.js';
 import { souvenirGif } from './souvenir.js';
 import { applyDistortion, pageWave } from './distort.js';
 import { bootLines, loadingLine } from './startup.js';
@@ -110,6 +111,9 @@ function look() {
     day: prefs.get('theme', 'dark') === 'day',
     scan: scanPref === 'on' ? 'heavy' : (SCAN_LEVELS.includes(scanPref) ? scanPref : 'light'),
     curve: prefs.get('curve', 'on') === 'off' ? 'off' : 'on',
+    // Text glow: its own setting since dev-29; before that it followed the scanlines.
+    glow: SCAN_LEVELS.includes(prefs.get('glow', '')) ? prefs.get('glow', '') : (scanPref === 'on' ? 'heavy' : (SCAN_LEVELS.includes(scanPref) ? scanPref : 'light')),
+    roll: prefs.get('roll', 'on') === 'off' ? 'off' : 'on',
     damage: SCAN_LEVELS.includes(prefs.get('damage', 'off')) ? prefs.get('damage', 'off') : 'off',
     dust: SCAN_LEVELS.includes(prefs.get('dust', 'off')) ? prefs.get('dust', 'off') : 'off',
     distortion: Math.max(0, Math.min(100, Number(prefs.get('distortion', 0)) || 0)),
@@ -117,10 +121,10 @@ function look() {
     text: TEXT_SIZES.includes(Number(prefs.get('textsize', 100))) ? Number(prefs.get('textsize', 100)) : 100,
   };
 }
-const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${CONTRASTS[l.contrast].label} contrast, ${l.day ? 'daylight' : 'night'} mode, scanlines ${l.scan.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, distortion ${l.distortion}%, page wave ${l.wave}%, text ${l.text}%`; };
+const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${CONTRASTS[l.contrast].label} contrast, ${l.day ? 'daylight' : 'night'} mode, graphics ${GRAPHICS_PRESETS[presetOf(l)]?.label ?? 'CUSTOM'}, scanlines ${l.scan.toUpperCase()}, glow ${l.glow.toUpperCase()}, rolling band ${l.roll.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, distortion ${l.distortion}%, page wave ${l.wave}%, text ${l.text}%`; };
 
 // ---------------- defaults (set by the director in DEVELOPER mode) ----------------
-const FACTORY_LOOK = { color: 'green', contrast: 'pink', theme: 'dark', scanlines: 'light', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', distortion: 0, wave: 35, helpmarks: 'on' };
+const FACTORY_LOOK = { color: 'green', contrast: 'pink', theme: 'dark', scanlines: 'light', glow: 'light', roll: 'on', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', distortion: 0, wave: 35, helpmarks: 'on' };
 function savedDefaults() {
   try {
     const d = JSON.parse(prefs.get('defaults', 'null'));
@@ -134,11 +138,11 @@ const saveOrders = (o) => prefs.set('order', JSON.stringify(o));
 
 function currentLookPrefs() {
   const l = look();
-  return { color: l.color, contrast: l.contrast, theme: l.day ? 'day' : 'dark', scanlines: l.scan, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off'), damage: l.damage, dust: l.dust, distortion: l.distortion, wave: l.wave, helpmarks: helpMarks() ? 'on' : 'off' };
+  return { color: l.color, contrast: l.contrast, theme: l.day ? 'day' : 'dark', scanlines: l.scan, glow: l.glow, roll: l.roll, curve: l.curve, boot: prefs.get('boot', 'on'), textsize: l.text, immersion: prefs.get('immersion', 'off'), damage: l.damage, dust: l.dust, distortion: l.distortion, wave: l.wave, helpmarks: helpMarks() ? 'on' : 'off' };
 }
 function describeDefaults(d) {
   const s = d.sound;
-  return `${PALETTES[d.look.color]?.label ?? d.look.color} text · ${CONTRASTS[d.look.contrast]?.label ?? 'PINK'} contrast · page layout ${Object.keys(d.order ?? {}).length ? 'REARRANGED' : 'ORIGINAL'} · ${d.look.theme === 'day' ? 'daylight' : 'night'} mode · scanlines ${String(d.look.scanlines).toUpperCase()} · curve ${String(d.look.curve).toUpperCase()} · startup text ${String(d.look.boot).toUpperCase()} · text ${d.look.textsize}% · immersion ${String(d.look.immersion).toUpperCase()} · damage ${String(d.look.damage).toUpperCase()} · dust ${String(d.look.dust).toUpperCase()} · distortion ${d.look.distortion}% · help markers ${String(d.look.helpmarks).toUpperCase()} · sounds ${s.on ? `ON ${s.volume}%, crunch ${s.crunch}%` : 'OFF'}${s.hum ? `, hum ${s.humVolume}%` : ''}`;
+  return `${PALETTES[d.look.color]?.label ?? d.look.color} text · ${CONTRASTS[d.look.contrast]?.label ?? 'PINK'} contrast · page layout ${Object.keys(d.order ?? {}).length ? 'REARRANGED' : 'ORIGINAL'} · ${d.look.theme === 'day' ? 'daylight' : 'night'} mode · scanlines ${String(d.look.scanlines).toUpperCase()} · glow ${String(d.look.glow ?? d.look.scanlines).toUpperCase()} · rolling band ${String(d.look.roll ?? 'on').toUpperCase()} · curve ${String(d.look.curve).toUpperCase()} · startup text ${String(d.look.boot).toUpperCase()} · text ${d.look.textsize}% · immersion ${String(d.look.immersion).toUpperCase()} · damage ${String(d.look.damage).toUpperCase()} · dust ${String(d.look.dust).toUpperCase()} · distortion ${d.look.distortion}% · help markers ${String(d.look.helpmarks).toUpperCase()} · sounds ${s.on ? `ON ${s.volume}%, crunch ${s.crunch}%` : 'OFF'}${s.hum ? `, hum ${s.humVolume}%` : ''}`;
 }
 function applyDefaults(d = savedDefaults()) {
   for (const [k, v] of Object.entries(d.look)) prefs.set(k, v);
@@ -158,6 +162,8 @@ function applyLook(override = {}) {
   root.style.setProperty('--glow', `${pal.phosphor}66`);
   root.dataset.theme = mode;
   root.dataset.scan = l.scan;
+  root.dataset.glow = l.glow;
+  root.dataset.roll = l.roll;
   root.dataset.curve = l.curve;
   root.dataset.damage = l.damage;
   applyWear(l.damage, l.dust, l.day);
@@ -432,6 +438,9 @@ const INFO = {
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
   ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
+  karmasetup: ['KARMA', 'Kind missions raise a contractor\'s karma and cruel ones lower it. Here you rename the five levels, set where each one starts, and set the points every kind of mission is worth (−5 to +5), plus what it costs to deliver someone else\'s contract. Saved with this event\'s settings and in backups.'],
+  karmahand: ['SET KARMA BY HAND', 'Pick a level or type the points the contractor should have now. Missions approved later still add or take away karma on top. FROM MISSIONS ONLY removes the hand setting.'],
+  graphics: ['GRAPHICS QUALITY', 'One tap sets every screen effect. LOW has none and runs smoothest; MEDIUM adds light scanlines, glow and the curved screen; HIGH is the standard look with the rolling band; ULTRA adds heavy scanlines, wear and tear and distortion. If the tablet feels slow, pick a lower one. Run the DIAGNOSTICS test (Developer Mode) to have one recommended (marked ★). Changing any single effect afterwards shows CUSTOM.'],
   display: ['DISPLAY', 'Text color, contrast color (warnings and sensitive details), text size, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
   newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties, the War Plan and [CLASSIFIED] records for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
@@ -678,6 +687,7 @@ async function render() {
   const { name: asked, arg } = route();
   const name = refused(needForPage(asked)) ? 'home' : asked;
   const s = await store.settings();
+  setKarmaConfig(s.karma);
   const training = store.env !== 'live';
   const banners = [
     dev() ? '<div class="dev-bar">◆ DEVELOPER MODE — ALL CONTROLS UNLOCKED ◆</div>' : '',
@@ -913,7 +923,7 @@ async function saveServiceRecord(id, gif) {
   const done = as.filter((a) => a.status === 'approved' && (a.completedBy ?? a.contractorId) === id)
     .sort((a, b) => String(a.reviewedAt).localeCompare(String(b.reviewedAt)));
   const bounties = done.filter((a) => a.bounty).length;
-  const karma = contractorKarma(id, as);
+  const karma = contractorKarma(id, as, { adjust: c.karmaAdjust });
   const lines = [
     `CONTRACTOR ID: ${c.id}`,
     `CONTRACTS COMPLETED: ${done.length}${bounties ? ` (${bounties} OPEN ${bounties > 1 ? 'BOUNTIES' : 'BOUNTY'})` : ''}`,
@@ -968,7 +978,7 @@ async function contractors(view) {
           const rank = rankFor(s.economy, bal[c.id], c.rankAdjust);
           const act = assignments.filter((a) => a.contractorId === c.id && a.status === 'assigned').length;
           return `<tr><td><canvas class="portrait mini" data-cicon="${esc(c.id)}" aria-hidden="true"></canvas></td><td>${esc(c.id)}</td><td><b>${esc(c.callsign)}</b>${c.status !== 'active' ? ' <span class="caution">(INACTIVE)</span>' : ''}</td>
-            <td>${rank ? esc(rank.name) : '—'}</td><td>${esc(contractorKarma(c.id, assignments).level.title)}</td><td>${act}</td>
+            <td>${rank ? esc(rank.name) : '—'}</td><td>${esc(contractorKarma(c.id, assignments, { adjust: c.karmaAdjust }).level.title)}</td><td>${act}</td>
             <td><a class="btn" href="#/contractor/${encodeURIComponent(c.id)}">OPEN</a></td></tr>`;
         }).join('') || '<tr><td colspan="7" class="muted">NO CONTRACTORS ON FILE.</td></tr>'}
       </table></div>
@@ -986,7 +996,7 @@ async function contractor(view, s, id) {
   const rank = rankFor(s.economy, mine, c.rankAdjust);
   const theirs = assignments.filter((a) => a.contractorId === id || a.completedBy === id).reverse();
   const held = commendationsFor(c, assignments, ledgerList, s.economy);
-  const karma = contractorKarma(id, assignments);
+  const karma = contractorKarma(id, assignments, { adjust: c.karmaAdjust });
   const heldIds = new Set(held.map((h) => h.id));
   const toEarn = COMMENDATIONS.filter((x) => !heldIds.has(x.id) && (ranksActive(s.economy) || !['advance', 'apex'].includes(x.id)));
   view.innerHTML = `
@@ -996,7 +1006,7 @@ async function contractor(view, s, id) {
       <p>ID: <b>${esc(c.id)}</b> · REGISTERED ${fmtTime(c.registeredAt)} · STATUS ${esc(c.status.toUpperCase())}</p>
       ${c.affiliation ? `<p>AFFILIATION: ${esc(c.affiliation)}</p>` : ''}
       ${rank ? `<p>RANK: <b>${esc(rank.name)}</b> (${rank.total} ${esc(currencyName(s.economy, s.economy.ranks.currencyId))}${c.rankAdjust ? ', SET BY HAND' : ''})${rank.next ? ` · ${rank.next.need} MORE FOR ${esc(rank.next.name)}` : ''}</p>` : ''}
-      <p>KARMA: <b>${esc(karma.level.title)}</b> (${esc(karma.level.label)}, ${signed(karma.score)})</p>
+      <p>KARMA: <b>${esc(karma.level.title)}</b> (${esc(karma.level.label)}, ${signed(karma.score)}${karma.adjust ? ', SET BY HAND' : ''})</p>
       <p>COMMENDATIONS: <b>${held.length}</b></p>
       <button data-action="contractor-icon" data-id="${esc(c.id)}">CHANGE ICON…</button></div></div>
       <h3>REWARDS</h3>
@@ -1018,6 +1028,15 @@ async function contractor(view, s, id) {
         ${c.rankAdjust ? '<option value="auto">FROM REWARDS ONLY (UNDO RANK SET BY HAND)</option>' : ''}
         ${s.economy.ranks.levels.map((l, i) => `<option value="${i}">SET TO ${esc(l.name)}</option>`).join('')}</select>` : ''}
       <button class="primary" type="submit">✓ SAVE PROFILE</button>
+    </form>`)}
+    ${fold('contractor-karma', false, `SET KARMA BY HAND${q('karmahand')}`, `<form data-form="contractor-karma" data-id="${esc(c.id)}">
+      <p>FROM MISSIONS: <b>${signed(karma.earned)}</b>${karma.adjust ? ` · SET BY HAND: <b>${signed(karma.adjust)}</b>` : ''} · NOW: <b>${signed(karma.score)}</b> (${esc(karma.level.title)})</p>
+      <label for="k-level">SET KARMA LEVEL</label><select id="k-level" name="level"><option value="">— USE THE POINTS BELOW —</option>
+        ${karmaConfig().levels.map((l) => `<option value="${l.id}">${esc(l.title)} (${esc(l.label)})</option>`).join('')}</select>
+      <label for="k-points">OR SET KARMA POINTS TO</label><input id="k-points" class="num" type="number" min="-99" max="99" name="points" value="${karma.score}">
+      <p class="muted">Later missions still add or take away karma on top of this.</p>
+      <button class="primary" type="submit">✓ SET KARMA</button>
+      ${karma.adjust ? `<button type="button" data-action="karma-undo" data-id="${esc(c.id)}">FROM MISSIONS ONLY (UNDO HAND SETTING)</button>` : ''}
     </form>`)}
     <div class="panel" data-panel="commendations"><h2>COMMENDATIONS (${held.length})${q('commendations')}</h2>
       ${held.length ? `<div class="medals">${held.map((h) => medalHtml(h, { withdraw: c.id })).join('')}</div>` : '<p class="muted">NONE YET.</p>'}
@@ -1900,7 +1919,7 @@ function editCodexEntry(e = {}, report = null) {
       ${hidden.length ? '<p class="muted">Classified fields can be read, changed or unmarked only in [CLASSIFIED] mode.</p>' : ''}
       <label><input type="checkbox" name="inMissions" ${e.inMissions === false ? '' : 'checked'}> MISSIONS MAY USE THIS ENTRY</label>
       <div data-karma-row><label>KARMA (PEOPLE AND FACTIONS)</label><select name="karma"><option value="">UNKNOWN</option>
-        ${KARMA_LEVELS.map((l) => `<option value="${l.id}" ${e.karma === l.id ? 'selected' : ''}>${esc(l.title)} (${esc(l.label)})</option>`).join('')}</select></div>
+        ${karmaConfig().levels.map((l) => `<option value="${l.id}" ${e.karma === l.id ? 'selected' : ''}>${esc(l.title)} (${esc(l.label)})</option>`).join('')}</select></div>
       ${director ? `<div data-directive-row><label>DIRECTIVE ([CLASSIFIED])</label><select name="directive"></select>
         <p class="muted">Generated missions and chains go after entries with a directive first. Only seen in [CLASSIFIED] mode.</p></div>` : ''}
       <label>PICTURE</label>${tick('pic')}<input type="file" accept="image/*" data-pic ${isHidden('pic') ? 'disabled' : ''}>
@@ -1983,9 +2002,14 @@ function displayPanel() {
       <button data-action="textsize" data-id="-1" ${l.text === TEXT_SIZES[0] ? 'disabled' : ''}>A− SMALLER</button>
       <button data-action="textsize" data-id="0">NORMAL</button>
       <button data-action="textsize" data-id="1" ${l.text === TEXT_SIZES.at(-1) ? 'disabled' : ''}>A+ LARGER</button>
+      <label>GRAPHICS QUALITY${q('graphics')}</label>
+      <div>${PRESET_ORDER.map((id) => `<button data-action="gfx-preset" data-id="${id}" class="${presetOf(l) === id ? 'selected' : ''}">${GRAPHICS_PRESETS[id].label}${lastBench()?.recommended === id ? ' ★' : ''}</button>`).join('')}</div>
+      <p class="muted">${presetOf(l) === 'custom' ? 'NOW: CUSTOM (your own mix of the settings below).' : `NOW: ${GRAPHICS_PRESETS[presetOf(l)].label}. ${GRAPHICS_PRESETS[presetOf(l)].note}`}${lastBench()?.recommended ? ` ★ = RECOMMENDED BY THE LAST DIAGNOSTICS TEST.` : ' Lower is smoother on the tablet. DIAGNOSTICS can recommend one.'}</p>
       <label>SCREEN</label>
       <button data-action="theme">${l.day ? 'NIGHT MODE' : 'DAYLIGHT MODE (BRIGHT SUN)'}</button>
       <button data-action="scanlines">SCANLINES: ${l.scan.toUpperCase()}</button>
+      <button data-action="glow">TEXT GLOW: ${l.glow.toUpperCase()}</button>
+      <button data-action="roll">ROLLING BAND: ${l.roll.toUpperCase()}</button>
       <button data-action="curve">CURVED SCREEN: ${l.curve.toUpperCase()}</button>
       <button data-action="bootpref">STARTUP TEXT: ${prefs.get('boot', 'on').toUpperCase()}</button>
       <label>WEAR AND TEAR${q('wear')}</label>
@@ -2002,6 +2026,28 @@ function displayPanel() {
       <label>RESET</label>
       <button class="warn" data-action="defaults-apply">↺ RESET DISPLAY, SOUNDS &amp; LAYOUT TO DEFAULT</button>
     `);
+}
+
+// SETTINGS → KARMA: level names, where each starts, and what each kind of mission is worth.
+function karmaPanel(s) {
+  const k = cleanKarma(s.karma);
+  const shown = TEMPLATES.filter((t) => director || !t.directive); // directive missions are listed only in [CLASSIFIED] mode
+  const name = (t) => t.title.replace(/\s*\{codeword\}/, '');
+  return fold('set-karma', false, `KARMA${q('karmasetup')}`, `<form data-form="karma-setup">
+      <h3>LEVELS</h3>
+      <p class="muted">Each level runs up to the number shown. The last one has no top.</p>
+      <div class="table-wrap"><table><tr><th>LEVEL</th><th>TITLE</th><th>UP TO</th></tr>
+        ${k.levels.map((l, i) => `<tr><td>${esc(l.label)}</td><td><input name="title-${i}" maxlength="40" value="${esc(l.title)}" autocomplete="off"></td>
+          <td>${l.max === Infinity ? '(NO TOP)' : `<input class="num" type="number" min="-99" max="99" name="max-${i}" value="${l.max}">`}</td></tr>`).join('')}</table></div>
+      <h3>POINTS PER MISSION</h3>
+      <p class="muted">From −${KARMA_MAX} (cruel) to +${KARMA_MAX} (kind). New values count for missions already approved too. Hand-written missions keep the points they were given.</p>
+      <label>DELIVERING SOMEONE ELSE'S CONTRACT COSTS (POINTS)</label><input class="num" type="number" min="0" max="${KARMA_MAX}" name="theft" value="${k.theft}">
+      ${CATEGORIES.map((cat) => [cat, shown.filter((t) => t.category === cat)]).filter(([, ts]) => ts.length).map(([cat, ts]) => `<h4>${esc(cat.toUpperCase())}</h4>
+        <div class="table-wrap"><table>${ts.map((t) => `<tr><td>${esc(name(t))}${director && t.directive ? ` <span class="tag caution">DIRECTIVE: ${esc(t.directive)}</span>` : ''}</td>
+          <td><input class="num" type="number" min="-${KARMA_MAX}" max="${KARMA_MAX}" name="v-${esc(t.id)}" value="${templateKarma(t.id, k)}" aria-label="Karma for ${esc(name(t))}"></td></tr>`).join('')}</table></div>`).join('')}
+      <button class="primary" type="submit">✓ SAVE KARMA SETTINGS</button>
+      <button type="button" class="warn" data-action="karma-reset">↺ ORIGINAL KARMA SETTINGS</button>
+    </form>`);
 }
 
 function permissionsPanel() {
@@ -2103,14 +2149,18 @@ function dataLocationsPanel() {
   </details>`;
 }
 
+const lastBench = () => { try { return JSON.parse(prefs.get('lastbench', 'null')); } catch { return null; } };
 function diagnosticsPanel() {
-  const last = (() => { try { return JSON.parse(prefs.get('lastbench', 'null')); } catch { return null; } })();
+  const last = lastBench();
+  const rec = GRAPHICS_PRESETS[last?.recommended];
   const log = batteryLog();
   const sum = batterySummary(log);
   return fold('set-diagnostics', false, `DIAGNOSTICS${q('diagnostics')}`, `
       <h3>SPEED AND GRAPHICS TEST (ABOUT 20 SECONDS)</h3>
       <p class="muted">Don't touch the screen while it runs. Your display settings are put back afterwards.</p>
       <button class="primary" data-action="bench">▶ RUN TEST</button>
+      ${rec ? `<p>RECOMMENDED GRAPHICS QUALITY: <b>${rec.label}</b>${presetOf(look()) === last.recommended ? ' (IN USE)' : ''}</p>
+        ${presetOf(look()) === last.recommended ? '' : `<button class="primary" data-action="gfx-preset" data-id="${last.recommended}">USE ${rec.label}</button>`}` : ''}
       ${last ? `<pre class="report">${esc(formatReport(last))}</pre>
         <button data-action="copy-report" data-id="bench">COPY REPORT</button>
         <button data-action="save-report" data-id="bench">SAVE REPORT FILE</button>` : ''}
@@ -2184,6 +2234,7 @@ async function settings(view, s) {
       <label>EVENT NAME</label><input name="eventName" value="${esc(s.eventName)}">
       <button class="primary" type="submit">SAVE SETTINGS</button>
     </form>`)}
+    ${karmaPanel(s)}
     ${!dev() ? '' : `${permissionsPanel()}${defaultsPanel()}
     ${fold('set-restore', false, `RESTORE FROM BACKUP${q('backup')}`, `
       <button data-action="tablet-move">ⓘ MOVING DATA BETWEEN TABLETS</button>
@@ -2376,11 +2427,11 @@ async function doBenchmark() {
       progress,
       counts: recordCounts,
       timeScreens,
-      setEffects: (scan, curve, damage = 'off', dust = 'off', distortion = 0) => applyLook({ scan, curve, damage, dust, distortion }),
+      setEffects: (v) => applyLook({ scan: v.scan, glow: v.glow, roll: v.roll, curve: v.curve, damage: v.damage, dust: v.dust, distortion: v.distortion, wave: v.wave }),
       restoreEffects: () => applyLook(),
     });
     prefs.set('lastbench', JSON.stringify(report));
-    toast('DIAGNOSTICS COMPLETE. PRESS COPY REPORT AND SEND IT TO THE DEVELOPER.');
+    toast(report.recommended ? `DIAGNOSTICS COMPLETE. RECOMMENDED GRAPHICS: ${GRAPHICS_PRESETS[report.recommended].label}.` : 'DIAGNOSTICS COMPLETE. THE GRAPHICS TEST WAS INTERRUPTED: RUN IT AGAIN.');
   } finally {
     closeModal();
     await render();
@@ -2430,6 +2481,27 @@ async function onSubmit(ev) {
       toast(`CONTRACTOR ${c.id} REGISTERED: ${c.callsign}`);
       location.hash = `#/contractor/${encodeURIComponent(c.id)}`;
       return;
+    }
+    if (kind === 'contractor-karma') {
+      const id = form.dataset.id;
+      const c = await store.get('contractors', id);
+      const now = contractorKarma(id, await store.all('assignments'), { adjust: c?.karmaAdjust });
+      const target = fd.level ? levelScore(fd.level) : Math.round(Number(fd.points));
+      if (!Number.isFinite(target)) throw new Error('ENTER A NUMBER OF KARMA POINTS.');
+      await store.editContractor(id, { karmaAdjust: target - now.earned });
+      toast(`KARMA SET TO ${signed(target)}.`);
+      return render();
+    }
+    if (kind === 'karma-setup') {
+      const s = await store.settings();
+      const old = cleanKarma(s.karma);
+      const values = { ...old.values };
+      for (const [k, v] of Object.entries(fd)) if (k.startsWith('v-')) values[k.slice(2)] = v;
+      const next = cleanKarma({ levels: old.levels.map((l, i) => ({ title: fd[`title-${i}`] ?? l.title, max: fd[`max-${i}`] ?? l.max })), theft: fd.theft, values });
+      s.karma = storedKarma(next);
+      await store.saveSettings(s);
+      toast('KARMA SETTINGS SAVED.');
+      return render();
     }
     if (kind === 'contractor-edit') {
       const s = await store.settings();
@@ -2680,8 +2752,7 @@ async function onClick(ev) {
             assigned: 'SUBMITTED MATERIALS FAIL TO SATISFY REQUIREMENTS. REVIEW DIRECTIVE AND RESUBMIT.',
             failed: 'ASSIGNMENT MARKED FAILED.', cancelled: 'ASSIGNMENT CANCELED.',
           }[r.assignment.status];
-          const took = r.assignment.completedBy && r.assignment.completedBy !== r.assignment.contractorId;
-          const k = r.assignment.status === 'approved' ? missionKarma(r.assignment.snapshot) - (took ? 1 : 0) : 0;
+          const k = r.assignment.status === 'approved' ? earnedKarma(r.assignment) : 0;
           toast([msg, k ? `KARMA ${signed(k)}.` : '', r.unlocked ? `NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : ''].filter(Boolean).join(' '));
           if (b.dataset.decision === 'approve') { await fileIntel(r.assignment); await announceCommendations(r.assignment); }
           return render();
@@ -2749,6 +2820,21 @@ async function onClick(ev) {
           return undefined;
         }
         case 'curve': prefs.set('curve', look().curve === 'on' ? 'off' : 'on'); applyLook(); return render();
+        case 'karma-undo': await store.editContractor(id, { karmaAdjust: 0 }); toast('KARMA NOW COMES FROM MISSIONS ONLY.'); return render();
+        case 'karma-reset': {
+          const ok = await confirmBox('ORIGINAL KARMA SETTINGS?', '<p>Level names, where each level starts and the points for every kind of mission go back to the originals. Karma set by hand on service records is kept.</p>', 'RESET KARMA SETTINGS');
+          if (!ok) return undefined;
+          delete s.karma; await store.saveSettings(s); toast('ORIGINAL KARMA SETTINGS RESTORED.'); return render();
+        }
+        case 'glow': prefs.set('glow', SCAN_LEVELS[(SCAN_LEVELS.indexOf(look().glow) + 1) % SCAN_LEVELS.length]); applyLook(); return render();
+        case 'roll': prefs.set('roll', look().roll === 'on' ? 'off' : 'on'); applyLook(); return render();
+        case 'gfx-preset': {
+          if (!GRAPHICS_PRESETS[id]) return undefined;
+          for (const [k, v] of Object.entries(presetPrefs(id))) prefs.set(k, v);
+          applyLook();
+          toast(`GRAPHICS QUALITY: ${GRAPHICS_PRESETS[id].label}`);
+          return render();
+        }
         case 'bootpref': prefs.set('boot', prefs.get('boot', 'on') === 'on' ? 'off' : 'on'); return render();
         case 'to-base': return toBase();
         case 'to-director':

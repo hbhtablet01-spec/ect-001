@@ -150,7 +150,6 @@ export function buildFromTemplate(template, { seed, difficulty, fixed = {}, pool
     ...(template.vital ? { vital: true } : {}),
     ...(template.issued ? { issued: true } : {}),
     ...(template.single ? { single: true } : {}),
-    ...(template.karma ? { karma: template.karma } : {}),
     ...(template.directive ? { directive: template.directive } : {}),
     generation: { seed: s, generatorVersion: GENERATOR_VERSION, slots: chosen },
   };
