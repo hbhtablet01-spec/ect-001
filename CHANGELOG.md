@@ -4,6 +4,27 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-32 (2026-12-07)
+
+**New**
+- **Tests are different every time.**
+  - **The G.O.A.T.** still asks 10 questions, now drawn at random from a bank of **40**.
+  - **The health screening** still asks 8, now drawn from **32**.
+  - The answers to each question come in a random order too.
+- **The G.O.A.T. scoring is unchanged:**
+  - Every answer still gives +2 to one stat and +1 to another, so every sitting shares out the same 30 points.
+  - Every sitting is checked so that each stat can still reach 10.
+  - In the health screening, every condition (and SUSPICIOUSLY HEALTHY) stays possible in every sitting.
+- **FULL SCREEN** button (SETTINGS → DISPLAY), for running the terminal in a web browser on a computer.
+  - It hides the browser and the taskbar.
+  - Press it again, or Esc, to leave. It is not a lock.
+  - On a tablet where the app is installed, it says it is not needed.
+
+**Fixed**
+- The ◂ TESTING button on a test's results screen did nothing. It now goes back to the Testing page.
+
+---
+
 ## 1.0.0-dev-31 (2026-12-07)
 
 **New**

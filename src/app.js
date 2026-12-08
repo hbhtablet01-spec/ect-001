@@ -14,7 +14,7 @@ import { applyWear, watchWear } from './wear.js';
 import { ICONS, iconSvg, badgeSvg, iconPicture } from './insignia.js';
 import { COMMENDATIONS, commendationsFor, newCommendations, HAND_LIMITS } from './commendations.js';
 import { seedDemo, seedDemoCodex } from './demo.js';
-import { SPECIAL, GOAT_QUESTIONS, HEALTH_QUESTIONS, specialFromAnswers, cleanSpecial, specialTotal, occupationFor, diagnosisFromAnswers, diagnosisView } from './testing.js';
+import { SPECIAL, GOAT_LENGTH, HEALTH_LENGTH, drawTest, specialFromPicks, cleanSpecial, specialTotal, occupationFor, diagnosisFromPicks, diagnosisView } from './testing.js';
 import { boardsFor, leaderboard as leaderRows } from './leaderboard.js';
 import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput, needForPage } from './permissions.js';
 import {
@@ -256,6 +256,7 @@ async function start() {
   watchWear();
   const env = prefs.get('env', 'live');
   await switchEnv(env, { quiet: true });
+  document.addEventListener('fullscreenchange', () => { if (route().name === 'settings') render(); }); // button label follows Esc too
   window.addEventListener('hashchange', async () => { play('page'); stopArranging(); await render(); pageWave(); });
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
@@ -449,6 +450,7 @@ const INFO = {
   leaderboard: ['LEADERBOARD', 'The top contractors, worked out from what is on file: missions completed, rewards earned, rank, bounties, commendations and S.P.E.C.I.A.L. scores. Pick a board with the buttons. Equal scores share a place; anyone with nothing yet is left off.'],
   testing: ['TESTING', 'Two CDC questionnaires a contractor takes on the terminal. Pick their callsign first, then start a test. The result goes on their service record; taking a test again replaces the old result.'],
   tests: ['TEST RESULTS', 'Results from the TESTING page: the G.O.A.T. gives a S.P.E.C.I.A.L. score (1 to 10 in each of seven stats) and a suggested job; the health screening gives a (completely made-up) diagnosis.'],
+  fullscreen: ['FULL SCREEN', 'For running the terminal in a web browser on a computer: hides the tabs, the address bar and the taskbar so only the terminal shows. Press the button again, or the Esc key, to leave. It is not a lock: anyone at the keyboard can leave full screen.'],
   about: ['ABOUT THIS TERMINAL', 'Version, developer credit, notices and credits. Out of character: this page talks about the real world.'],
   datamap: ['WHERE DATA IS STORED', 'Exactly what the terminal saves and where it sits on Android and Apple devices, plus how to view or erase it. Developer Mode only. The section for the device you are using is marked THIS DEVICE.'],
   defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings, and the order of each page (ARRANGE), as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
@@ -1092,11 +1094,12 @@ async function leaderboard(view, s) {
 
 // ---------------- testing: G.O.A.T. and health screening ----------------
 // One test at a time, one question per screen. Nothing is saved until the last answer.
+// Each sitting draws its own questions from the bank and shuffles the answers (drawTest).
 const TESTS = {
-  special: { title: 'G.O.A.T.: GENERAL OCCUPATIONAL APTITUDE TEST', questions: GOAT_QUESTIONS },
-  health: { title: 'CDC HEALTH SCREENING', questions: HEALTH_QUESTIONS },
+  special: { title: 'G.O.A.T.: GENERAL OCCUPATIONAL APTITUDE TEST' },
+  health: { title: 'CDC HEALTH SCREENING' },
 };
-let testRun = null; // { kind, contractorId, answers: [] }
+let testRun = null; // { kind, contractorId, questions: [{ q, answers }], picks: [answer] }
 let testDone = null; // { kind, contractorId } after a finished test, to show its result
 const specialBars = (sp) => `<div class="table-wrap"><table class="special">${SPECIAL.map(([k, name]) => `<tr><td><b>${k}</b></td><td>${name}</td><td><b>${sp[k]}</b></td><td>${'█'.repeat(sp[k])}<span class="muted">${'░'.repeat(10 - sp[k])}</span></td></tr>`).join('')}</table></div>`;
 const diagnosisHtml = (d) => `<p><b>DIAGNOSIS: ${esc(d.title)}</b></p><p>${esc(d.text)}</p><p>PRESCRIPTION: ${esc(d.rx)}</p><p>STATUS: <b>${esc(d.duty)}</b></p>`;
@@ -1116,12 +1119,12 @@ async function testing(view, s, arg) {
   const nameOf = (id) => contractors.find((c) => c.id === id)?.callsign ?? id;
   if (testRun) {
     const t = TESTS[testRun.kind];
-    const i = testRun.answers.length;
-    const item = t.questions[i];
+    const i = testRun.picks.length;
+    const item = testRun.questions[i];
     view.innerHTML = `
       <h1>&gt; ${esc(t.title)}</h1>
       <div class="panel">
-        <p class="muted">CONTRACTOR: <b>${esc(nameOf(testRun.contractorId))}</b> · QUESTION ${i + 1} OF ${t.questions.length}</p>
+        <p class="muted">CONTRACTOR: <b>${esc(nameOf(testRun.contractorId))}</b> · QUESTION ${i + 1} OF ${testRun.questions.length}</p>
         <h2>${esc(item.q)}</h2>
         <div class="test-answers">${item.answers.map((ans, k) => `<button class="test-answer" data-action="test-answer" data-id="${k}">${'ABCD'[k]}. ${esc(ans.text)}</button>`).join('')}</div>
       </div>
@@ -1144,7 +1147,7 @@ async function testing(view, s, arg) {
           <p class="muted">SAVED TO THE SERVICE RECORD.</p>
         </div>
         <a class="btn primary" href="#/contractor/${encodeURIComponent(c.id)}">SERVICE RECORD ▸</a>
-        <a class="btn" href="#/testing">◂ TESTING</a>`;
+        <button data-action="test-back">◂ TESTING</button>`;
       return;
     }
   }
@@ -1161,10 +1164,10 @@ async function testing(view, s, arg) {
     <div class="panel">
       <h2>2. PICK A TEST</h2>
       <h3>G.O.A.T.: GENERAL OCCUPATIONAL APTITUDE TEST</h3>
-      <p>${GOAT_QUESTIONS.length} questions. Gives a S.P.E.C.I.A.L. score (1 to 10 in each of seven stats) and a suggested assignment.</p>
+      <p>${GOAT_LENGTH} questions, different every time. Gives a S.P.E.C.I.A.L. score (1 to 10 in each of seven stats) and a suggested assignment.</p>
       <button class="primary" data-action="test-start" data-id="special">▸ START THE G.O.A.T.</button>
       <h3>CDC HEALTH SCREENING</h3>
-      <p>${HEALTH_QUESTIONS.length} questions. Gives an official CDC diagnosis.</p>
+      <p>${HEALTH_LENGTH} questions, different every time. Gives an official CDC diagnosis.</p>
       <button class="primary" data-action="test-start" data-id="health">▸ START THE HEALTH SCREENING</button>
       <p class="muted">Taking a test again replaces that contractor's old result.</p>
     </div>`;
@@ -2122,6 +2125,10 @@ function displayPanel() {
       <button data-action="roll">ROLLING BAND: ${l.roll.toUpperCase()}</button>
       <button data-action="curve">CURVED SCREEN: ${l.curve.toUpperCase()}</button>
       <button data-action="bootpref">STARTUP TEXT: ${prefs.get('boot', 'on').toUpperCase()}</button>
+      <label>FULL SCREEN${q('fullscreen')}</label>
+      ${document.fullscreenEnabled
+        ? `<button data-action="fullscreen">${document.fullscreenElement ? '✕ EXIT FULL SCREEN' : '⛶ FULL SCREEN'}</button>`
+        : '<p class="muted">NOT AVAILABLE HERE. (An installed tablet app already fills the screen.)</p>'}
       <label>WEAR AND TEAR${q('wear')}</label>
       <button data-action="wear" data-id="damage">DAMAGE: ${l.damage.toUpperCase()}</button>
       <button data-action="wear" data-id="dust">DUST: ${l.dust.toUpperCase()}</button>
@@ -2867,6 +2874,12 @@ async function onClick(ev) {
   const { action, id } = b.dataset;
   if (action === 'info') { ev.preventDefault(); showInfo(b.dataset.key); return; }
   if (refused(needForAction(action, b.dataset))) { toast('ACCESS DENIED.', true); return; }
+  if (action === 'fullscreen') { // must run straight from the tap, before anything waits
+    const leave = !!document.fullscreenElement;
+    (leave ? document.exitFullscreen() : document.documentElement.requestFullscreen())
+      .catch(() => toast('FULL SCREEN WAS REFUSED BY THE BROWSER.', true));
+    return;
+  }
   b.disabled = true; // stops double-taps
   try {
     await guard(async () => {
@@ -3082,17 +3095,20 @@ async function onClick(ev) {
         case 'test-start': {
           const who = $('#test-who')?.value;
           if (!who) { toast('PICK THE CONTRACTOR TAKING THE TEST FIRST.', true); return undefined; }
-          testRun = { kind: id, contractorId: who, answers: [] };
+          testRun = { kind: id, contractorId: who, questions: drawTest(id), picks: [] };
           return render();
         }
+        case 'test-back': return render(); // the result screen is already #/testing, so a link would do nothing
         case 'test-quit': testRun = null; toast('TEST STOPPED. NOTHING SAVED.'); return render();
         case 'test-answer': {
           if (!testRun) return render();
-          testRun.answers.push(Number(id));
           const run = testRun;
-          if (run.answers.length < TESTS[run.kind].questions.length) return render();
+          const ans = run.questions[run.picks.length]?.answers[Number(id)];
+          if (!ans) return render();
+          run.picks.push(ans);
+          if (run.picks.length < run.questions.length) return render();
           testRun = null;
-          const result = run.kind === 'special' ? specialFromAnswers(run.answers) : diagnosisFromAnswers(run.answers);
+          const result = run.kind === 'special' ? specialFromPicks(run.picks) : diagnosisFromPicks(run.picks);
           await store.recordTest(run.contractorId, run.kind, result);
           testDone = { kind: run.kind, contractorId: run.contractorId };
           toast('TEST COMPLETE. RESULT SAVED TO THE SERVICE RECORD.');

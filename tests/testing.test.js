@@ -4,25 +4,58 @@ import { IDBFactory } from 'fake-indexeddb';
 import { Store } from '../src/store.js';
 import { defaultEconomy } from '../src/economy.js';
 import {
-  SPECIAL, GOAT_QUESTIONS, HEALTH_QUESTIONS, CONDITIONS, OCCUPATIONS,
-  specialFromAnswers, cleanSpecial, specialTotal, occupationFor, diagnosisFromAnswers, diagnosisView,
+  SPECIAL, GOAT_QUESTIONS, HEALTH_QUESTIONS, CONDITIONS, OCCUPATIONS, GOAT_LENGTH, HEALTH_LENGTH, GOAT_REACH, HEALTH_REACH,
+  drawTest, specialFromPicks, cleanSpecial, specialTotal, occupationFor, diagnosisFromPicks, diagnosisView,
 } from '../src/testing.js';
 import { boardsFor, leaderboard } from '../src/leaderboard.js';
 
 const keys = SPECIAL.map(([k]) => k);
 
-test('G.O.A.T.: every answer is valid and every combination gives 1 to 10 in each stat', () => {
+// A repeatable stand-in for Math.random.
+const seeded = (seed) => () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+
+test('G.O.A.T. bank: dozens of questions, every answer worth +2 to one stat and +1 to another', () => {
+  assert.ok(GOAT_QUESTIONS.length >= 36, `only ${GOAT_QUESTIONS.length}`);
+  const texts = new Set();
   for (const q of GOAT_QUESTIONS) {
+    assert.ok(!texts.has(q.q), `repeated: ${q.q}`); texts.add(q.q);
     assert.equal(q.answers.length, 4);
-    for (const a of q.answers) for (const k of Object.keys(a.add)) assert.ok(keys.includes(k), k);
+    const twos = q.answers.map((ans) => {
+      const entries = Object.entries(ans.add);
+      assert.equal(entries.length, 2, q.q);
+      assert.deepEqual(entries.map(([, v]) => v).sort(), [1, 2], q.q);
+      for (const [k] of entries) assert.ok(keys.includes(k), k);
+      return entries.find(([, v]) => v === 2)[0];
+    });
+    assert.equal(new Set(twos).size, 4, `+2 stats repeat in: ${q.q}`);
   }
-  for (let pick = 0; pick < 4; pick += 1) {
-    const sp = specialFromAnswers(GOAT_QUESTIONS.map(() => pick));
-    for (const k of keys) assert.ok(sp[k] >= 1 && sp[k] <= 10, `${k}=${sp[k]}`);
-    assert.ok(Object.values(OCCUPATIONS).includes(occupationFor(sp)));
+});
+
+test('G.O.A.T. sittings: right length, no repeats, every stat can still reach 10, and they differ', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 300; seed += 1) {
+    const sitting = drawTest('special', seeded(seed));
+    assert.equal(sitting.length, GOAT_LENGTH);
+    assert.equal(new Set(sitting.map((q) => q.q)).size, GOAT_LENGTH);
+    for (const k of keys) {
+      const offers = sitting.filter((q) => q.answers.some((ans) => ans.add[k] === 2)).length;
+      assert.ok(offers >= GOAT_REACH, `seed ${seed}: ${k} offered ${offers} times`);
+      // best case for this stat: always pick its +2 (or else its +1) answer
+      const best = specialFromPicks(sitting.map((q) => q.answers.reduce((x, y) => ((y.add[k] ?? 0) > (x.add[k] ?? 0) ? y : x))));
+      assert.equal(best[k], 10, `seed ${seed}: ${k} can only reach ${best[k]}`);
+    }
+    // the same 30 points are shared out whatever is picked (before the 1-to-10 limits)
+    for (let pick = 0; pick < 4; pick += 1) {
+      const sp = specialFromPicks(sitting.map((q) => q.answers[pick]));
+      for (const k of keys) assert.ok(sp[k] >= 1 && sp[k] <= 10);
+      assert.ok(Object.values(OCCUPATIONS).includes(occupationFor(sp)));
+      assert.equal(sitting.reduce((t, q) => t + Object.values(q.answers[pick].add).reduce((a, b) => a + b, 0), 0), 30);
+    }
+    seen.add(sitting.map((q) => q.q).join('|'));
   }
-  assert.throws(() => specialFromAnswers([0, 1]), /EVERY QUESTION/);
-  assert.throws(() => specialFromAnswers(GOAT_QUESTIONS.map(() => 7)), /EVERY QUESTION/);
+  assert.ok(seen.size > 290, `only ${seen.size} different sittings`);
+  assert.throws(() => specialFromPicks([]), /EVERY QUESTION/);
+  assert.throws(() => drawTest('nope'), /UNKNOWN TEST/);
 });
 
 test('G.O.A.T.: stored scores are checked', () => {
@@ -35,19 +68,33 @@ test('G.O.A.T.: stored scores are checked', () => {
   assert.equal(specialTotal(null), 0);
 });
 
-test('health screening: every answer names a condition; all-first answers are SUSPICIOUSLY HEALTHY', () => {
+test('health bank and sittings: dozens of questions, one healthy answer each, every condition reachable', () => {
+  assert.ok(HEALTH_QUESTIONS.length >= 30, `only ${HEALTH_QUESTIONS.length}`);
   const ids = CONDITIONS.map((c) => c.id);
-  for (const q of HEALTH_QUESTIONS) for (const a of q.answers) assert.ok(ids.includes(a.condition), a.condition);
-  const fine = diagnosisFromAnswers(HEALTH_QUESTIONS.map(() => 0));
-  assert.deepEqual(fine, { condition: 'healthy', severity: null });
-  assert.equal(diagnosisView(fine).title, 'SUSPICIOUSLY HEALTHY');
-  // second answers lean on several conditions; whatever wins has a severity
-  const d = diagnosisFromAnswers(HEALTH_QUESTIONS.map(() => 1));
-  assert.notEqual(d.condition, 'healthy');
-  assert.ok(['MILD', 'MODERATE', 'SEVERE'].includes(d.severity));
-  assert.ok(diagnosisView(d).title.startsWith(d.severity));
+  for (const q of HEALTH_QUESTIONS) {
+    assert.equal(q.answers.length, 4);
+    for (const ans of q.answers) assert.ok(ids.includes(ans.condition), ans.condition);
+    assert.equal(q.answers.filter((ans) => ans.condition === 'healthy').length, 1, q.q);
+  }
+  const seen = new Set();
+  for (let seed = 1; seed <= 300; seed += 1) {
+    const sitting = drawTest('health', seeded(seed));
+    assert.equal(sitting.length, HEALTH_LENGTH);
+    assert.equal(new Set(sitting.map((q) => q.q)).size, HEALTH_LENGTH);
+    for (const id of ids.filter((x) => x !== 'healthy')) {
+      assert.ok(sitting.filter((q) => q.answers.some((ans) => ans.condition === id)).length >= HEALTH_REACH, `seed ${seed}: ${id}`);
+    }
+    const fine = diagnosisFromPicks(sitting.map((q) => q.answers.find((ans) => ans.condition === 'healthy')));
+    assert.deepEqual(fine, { condition: 'healthy', severity: null });
+    seen.add(sitting.map((q) => q.q).join('|'));
+  }
+  assert.ok(seen.size > 290);
+  const glow = diagnosisFromPicks(Array.from({ length: HEALTH_LENGTH }, (_, i) => ({ condition: i < 6 ? 'glow' : 'healthy' })));
+  assert.deepEqual(glow, { condition: 'glow', severity: 'SEVERE' });
+  assert.equal(diagnosisView(glow).title, 'SEVERE ACUTE GLOW SYNDROME');
+  assert.equal(diagnosisView({ condition: 'healthy' }).title, 'SUSPICIOUSLY HEALTHY');
   assert.equal(diagnosisView({ condition: 'nope' }), null);
-  assert.throws(() => diagnosisFromAnswers([]), /EVERY QUESTION/);
+  assert.throws(() => diagnosisFromPicks([]), /EVERY QUESTION/);
 });
 
 test('leaderboard: missions, rewards, rank and S.P.E.C.I.A.L. boards, ties share a place', () => {
@@ -85,7 +132,7 @@ test('leaderboard: missions, rewards, rank and S.P.E.C.I.A.L. boards, ties share
 test('store: test results are saved on the contractor and replace the old one', async () => {
   const store = await new Store('live', new IDBFactory()).open();
   const c = await store.registerContractor({ callsign: 'Delta' });
-  const sp = specialFromAnswers(GOAT_QUESTIONS.map(() => 0));
+  const sp = specialFromPicks(drawTest('special', seeded(7)).map((q) => q.answers[0]));
   await store.recordTest(c.id, 'special', sp);
   await store.recordTest(c.id, 'health', { condition: 'glow', severity: 'MILD' });
   await store.recordTest(c.id, 'health', { condition: 'fleas', severity: 'SEVERE' });
