@@ -4,6 +4,24 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-31 (2026-12-07)
+
+**New**
+- **LEADERBOARD** (CONTRACTORS → ★ LEADERBOARD, also on COMMAND). Top 10 contractors on one board at a time: missions completed, Merit, rank, Credits, bounties cashed in, commendations and S.P.E.C.I.A.L. total.
+  - Worked out from what is on file. Nothing extra is saved, and corrections update it.
+  - Equal scores share a place. Anyone with nothing yet is left off; inactive contractors are dimmed.
+- **TESTING tab**, with two questionnaires. Pick the contractor first, then answer one question per screen. Stopping part-way saves nothing. Taking a test again replaces the old result.
+  - **G.O.A.T. (General Occupational Aptitude Test):** 10 questions. Gives a **S.P.E.C.I.A.L.** score (1 to 10 in each of the seven stats) and a suggested assignment.
+  - **CDC HEALTH SCREENING:** 8 questions. Gives a made-up diagnosis (for example SEVERE ACUTE GLOW SYNDROME, or SUSPICIOUSLY HEALTHY), a prescription and a duty status.
+  - The questions and results are written for this terminal, not copied from any game.
+- **TEST RESULTS** on every service record, with a TAKE A TEST button.
+- **PERMISSIONS:** new lines for the leaderboard and the Testing page (both on in Base mode).
+
+**Changed**
+- The map takes up to **5 waypoints** (was 3). Dead Drop missions can now name WAYPOINT 4 or 5: set that waypoint before publishing, as the CDC PREP line says.
+
+---
+
 ## 1.0.0-dev-30 (2026-12-07)
 
 **New**

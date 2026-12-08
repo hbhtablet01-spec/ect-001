@@ -232,7 +232,7 @@ test('wording and serial numbers do not make a new core', () => {
   const t = TEMPLATES.find((x) => x.id === 'dead-drop');
   const keys = new Set();
   for (let s = 0; s < 60; s++) keys.add(coreKeyOf(buildFromTemplate(t, { seed: s })));
-  assert.equal(keys.size, 3); // one per waypoint
+  assert.equal(keys.size, 5); // one per waypoint
 });
 
 test('war plan missions only appear once the plan names something', () => {

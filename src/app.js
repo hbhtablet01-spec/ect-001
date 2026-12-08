@@ -14,6 +14,8 @@ import { applyWear, watchWear } from './wear.js';
 import { ICONS, iconSvg, badgeSvg, iconPicture } from './insignia.js';
 import { COMMENDATIONS, commendationsFor, newCommendations, HAND_LIMITS } from './commendations.js';
 import { seedDemo, seedDemoCodex } from './demo.js';
+import { SPECIAL, GOAT_QUESTIONS, HEALTH_QUESTIONS, specialFromAnswers, cleanSpecial, specialTotal, occupationFor, diagnosisFromAnswers, diagnosisView } from './testing.js';
+import { boardsFor, leaderboard as leaderRows } from './leaderboard.js';
 import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput, needForPage } from './permissions.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
@@ -377,7 +379,7 @@ function route() {
 }
 const NAV = [
   ['home', 'COMMAND'], ['contractors', 'CONTRACTORS'], ['missions', 'MISSIONS'],
-  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['classified', '[CLASSIFIED]'], ['settings', 'SETTINGS'], ['help', 'HELP'],
+  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['testing', 'TESTING'], ['classified', '[CLASSIFIED]'], ['settings', 'SETTINGS'], ['help', 'HELP'],
 ];
 
 // ---------------- pop-ups ----------------
@@ -434,7 +436,7 @@ const INFO = {
   scoring: ['SCORED REWARDS', 'Each generated mission has a reward sheet. Merit is worked out from four scores of 0 to 2 (difficulty, risk, strategic value, initiative). Credits depend on how much the mission benefits the Enclave: minor 1, useful 2, major 3, critical 5. The reward is locked in when the mission is assigned.'],
   permissions: ['PERMISSIONS', 'Tick what BASE and [CLASSIFIED] mode may see and do. Whatever is off disappears from the screen. Ticks save themselves, on this tablet only (not in backups). Developer Mode can always do everything listed. A dash means never allowed in that mode.'],
   immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
-  waypoints: ['WAYPOINTS', 'Up to three numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1, 2 or 3. Removing one renumbers the rest.'],
+  waypoints: ['WAYPOINTS', 'Up to five numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1 to 5. Removing one renumbers the rest.'],
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
   ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
@@ -444,6 +446,9 @@ const INFO = {
   display: ['DISPLAY', 'Text color, contrast color (warnings and sensitive details), text size, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
   newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties, the War Plan and [CLASSIFIED] records for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
+  leaderboard: ['LEADERBOARD', 'The top contractors, worked out from what is on file: missions completed, rewards earned, rank, bounties, commendations and S.P.E.C.I.A.L. scores. Pick a board with the buttons. Equal scores share a place; anyone with nothing yet is left off.'],
+  testing: ['TESTING', 'Two CDC questionnaires a contractor takes on the terminal. Pick their callsign first, then start a test. The result goes on their service record; taking a test again replaces the old result.'],
+  tests: ['TEST RESULTS', 'Results from the TESTING page: the G.O.A.T. gives a S.P.E.C.I.A.L. score (1 to 10 in each of seven stats) and a suggested job; the health screening gives a (completely made-up) diagnosis.'],
   about: ['ABOUT THIS TERMINAL', 'Version, developer credit, notices and credits. Out of character: this page talks about the real world.'],
   datamap: ['WHERE DATA IS STORED', 'Exactly what the terminal saves and where it sits on Android and Apple devices, plus how to view or erase it. Developer Mode only. The section for the device you are using is marked THIS DEVICE.'],
   defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings, and the order of each page (ARRANGE), as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
@@ -707,10 +712,10 @@ async function render() {
         <div class="env ${training ? 'training' : ''}">${{ live: 'LIVE', training: 'SIMULATION', demo: 'DEMO' }[store.env]}</div>
       </div>
     </header>
-    <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${id !== 'classified' ? label : director ? 'WAR PLAN' : label + LOCK_ICON}</a>`).join('')}</nav>
+    <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || ((name === 'contractor' || name === 'leaderboard') && id === 'contractors') ? 'active' : ''}">${id !== 'classified' ? label : director ? 'WAR PLAN' : label + LOCK_ICON}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, about, classified: classifiedScreen };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, about, leaderboard, testing, classified: classifiedScreen };
   await (screens[name] || home)(view, s, arg);
   if (view.isConnected) {
     hideRefused($('#app'));
@@ -744,6 +749,7 @@ async function home(view, s) {
       <a class="btn" href="#/review">✓ REVIEW PROOF (${active})</a>
       <a class="btn" href="#/ledger">¤ PAY REWARDS (${owed})</a>
       <a class="btn" href="#/summary">▤ EVENT SUMMARY</a>
+      <a class="btn" href="#/leaderboard">★ LEADERBOARD</a>
     </div>`;
 }
 
@@ -959,6 +965,7 @@ async function contractors(view) {
   const shown = list.filter((c) => !qs || c.callsign.includes(qs) || c.id.includes(qs)).reverse();
   view.innerHTML = `
     <h1>&gt; CONTRACTOR REGISTRY${q('registry')}</h1>
+    <p><a class="btn" href="#/leaderboard">★ LEADERBOARD</a></p>
     <form class="panel" data-form="register">
       <h2>REGISTER NEW CONTRACTOR${q('register')}</h2>
       <p class="muted">Callsign only. Do not enter real names or contact details.</p>
@@ -1045,6 +1052,7 @@ async function contractor(view, s, id) {
       <button data-action="commend" data-id="${esc(c.id)}">+ AWARD A COMMENDATION…</button>
       <button data-action="record-gif" data-id="${esc(c.id)}">⬇ SAVE SERVICE RECORD GIF</button><button data-action="record-page" data-id="${esc(c.id)}">⬇ SAVE AS WEB PAGE</button>
     </div>
+    ${testResultsPanel(c)}
     <form class="panel" data-form="contractor-notes" data-id="${esc(c.id)}">
       <label for="notes">OFFICER NOTES</label>
       <textarea id="notes" name="notes">${esc(c.notes)}</textarea>
@@ -1059,6 +1067,107 @@ async function contractor(view, s, id) {
       }).join('') || '<p class="muted">NO ASSIGNMENTS.</p>'}
     </div>`;
   drawContractor($('canvas[data-me]', view), c).catch(console.error);
+}
+
+// ---------------- leaderboard ----------------
+async function leaderboard(view, s) {
+  const [contractors, assignments, ledger] = await Promise.all([store.all('contractors'), store.all('assignments'), store.all('ledger')]);
+  const boards = boardsFor(s.economy);
+  const board = boards.find((b) => b.id === prefs.get('lb', 'missions')) ?? boards[0];
+  const rows = leaderRows(board.id, { contractors, assignments, ledger, economy: s.economy, limit: 10 });
+  view.innerHTML = `
+    <h1>&gt; LEADERBOARD${q('leaderboard')}</h1>
+    <div class="panel">
+      <div>${boards.map((b) => `<button data-action="lb-board" data-id="${b.id}" class="${b.id === board.id ? 'selected primary' : ''}">${esc(b.label)}</button>`).join('')}</div>
+      <h2>TOP CONTRACTORS: ${esc(board.label)}</h2>
+      ${rows.length ? `<div class="table-wrap"><table>
+        <tr><th>#</th><th>CONTRACTOR</th><th>${esc(board.unit)}</th></tr>
+        ${rows.map((r) => `<tr class="${r.contractor.status === 'active' ? '' : 'muted'}"><td><b>${r.place}</b></td>
+          <td><a href="#/contractor/${encodeURIComponent(r.contractor.id)}">${esc(r.contractor.callsign)}</a> <span class="muted">${esc(r.contractor.id)}</span></td>
+          <td><b>${r.value}</b>${r.note ? ` <span class="muted">(${esc(r.note)})</span>` : ''}</td></tr>`).join('')}
+      </table></div>` : '<p class="muted">NOBODY ON THIS BOARD YET.</p>'}
+    </div>
+    <p><a class="btn" href="#/contractors">◂ CONTRACTORS</a></p>`;
+}
+
+// ---------------- testing: G.O.A.T. and health screening ----------------
+// One test at a time, one question per screen. Nothing is saved until the last answer.
+const TESTS = {
+  special: { title: 'G.O.A.T.: GENERAL OCCUPATIONAL APTITUDE TEST', questions: GOAT_QUESTIONS },
+  health: { title: 'CDC HEALTH SCREENING', questions: HEALTH_QUESTIONS },
+};
+let testRun = null; // { kind, contractorId, answers: [] }
+let testDone = null; // { kind, contractorId } after a finished test, to show its result
+const specialBars = (sp) => `<div class="table-wrap"><table class="special">${SPECIAL.map(([k, name]) => `<tr><td><b>${k}</b></td><td>${name}</td><td><b>${sp[k]}</b></td><td>${'█'.repeat(sp[k])}<span class="muted">${'░'.repeat(10 - sp[k])}</span></td></tr>`).join('')}</table></div>`;
+const diagnosisHtml = (d) => `<p><b>DIAGNOSIS: ${esc(d.title)}</b></p><p>${esc(d.text)}</p><p>PRESCRIPTION: ${esc(d.rx)}</p><p>STATUS: <b>${esc(d.duty)}</b></p>`;
+function testResultsPanel(c) {
+  const sp = cleanSpecial(c.special);
+  const d = c.health ? diagnosisView(c.health) : null;
+  return `<div class="panel" data-panel="tests"><h2>TEST RESULTS${q('tests')}</h2>
+    <h3>S.P.E.C.I.A.L.${sp ? ` (TOTAL ${specialTotal(sp)})` : ''}</h3>
+    ${sp ? `${specialBars(sp)}<p>SUGGESTED ASSIGNMENT: <b>${esc(occupationFor(sp))}</b> <span class="muted">· G.O.A.T. TAKEN ${fmtTime(c.special.at)}</span></p>` : '<p class="muted">G.O.A.T. NOT TAKEN YET.</p>'}
+    <h3>HEALTH SCREENING</h3>
+    ${d ? `${diagnosisHtml(d)}<p class="muted">SCREENED ${fmtTime(c.health.at)}</p>` : '<p class="muted">NOT SCREENED YET.</p>'}
+    <a class="btn" data-test-link href="#/testing/${encodeURIComponent(c.id)}">✎ TAKE A TEST</a>
+  </div>`;
+}
+async function testing(view, s, arg) {
+  const contractors = (await store.all('contractors')).filter((c) => c.status === 'active').sort((x, y) => x.callsign.localeCompare(y.callsign));
+  const nameOf = (id) => contractors.find((c) => c.id === id)?.callsign ?? id;
+  if (testRun) {
+    const t = TESTS[testRun.kind];
+    const i = testRun.answers.length;
+    const item = t.questions[i];
+    view.innerHTML = `
+      <h1>&gt; ${esc(t.title)}</h1>
+      <div class="panel">
+        <p class="muted">CONTRACTOR: <b>${esc(nameOf(testRun.contractorId))}</b> · QUESTION ${i + 1} OF ${t.questions.length}</p>
+        <h2>${esc(item.q)}</h2>
+        <div class="test-answers">${item.answers.map((ans, k) => `<button class="test-answer" data-action="test-answer" data-id="${k}">${'ABCD'[k]}. ${esc(ans.text)}</button>`).join('')}</div>
+      </div>
+      <button class="warn" data-action="test-quit">✕ STOP THE TEST (NOTHING IS SAVED)</button>`;
+    return;
+  }
+  if (testDone) {
+    const c = await store.get('contractors', testDone.contractorId);
+    const kind = testDone.kind;
+    testDone = null;
+    if (c) {
+      const sp = cleanSpecial(c.special);
+      const d = c.health ? diagnosisView(c.health) : null;
+      view.innerHTML = `
+        <h1>&gt; ${esc(TESTS[kind].title)}: RESULTS</h1>
+        <div class="panel">
+          <p>CONTRACTOR: <b>${esc(c.callsign)}</b> (${esc(c.id)})</p>
+          ${kind === 'special' && sp ? `<h2>S.P.E.C.I.A.L. (TOTAL ${specialTotal(sp)})</h2>${specialBars(sp)}<p>SUGGESTED ASSIGNMENT: <b>${esc(occupationFor(sp))}</b></p>` : ''}
+          ${kind === 'health' && d ? `<h2>CDC HEALTH SCREENING</h2>${diagnosisHtml(d)}` : ''}
+          <p class="muted">SAVED TO THE SERVICE RECORD.</p>
+        </div>
+        <a class="btn primary" href="#/contractor/${encodeURIComponent(c.id)}">SERVICE RECORD ▸</a>
+        <a class="btn" href="#/testing">◂ TESTING</a>`;
+      return;
+    }
+  }
+  const pick = contractors.some((c) => c.id === arg) ? arg : '';
+  view.innerHTML = `
+    <h1>&gt; TESTING${q('testing')}</h1>
+    <div class="panel">
+      <h2>1. WHO IS TAKING THE TEST?</h2>
+      ${contractors.length ? `<label for="test-who">CONTRACTOR</label><select id="test-who">
+        <option value="">— PICK A CALLSIGN —</option>
+        ${contractors.map((c) => `<option value="${esc(c.id)}" ${c.id === pick ? 'selected' : ''}>${esc(c.callsign)} (${esc(c.id)})${c.special ? ' · G.O.A.T. ✓' : ''}${c.health ? ' · HEALTH ✓' : ''}</option>`).join('')}
+      </select>` : '<p class="muted">NO ACTIVE CONTRACTORS. REGISTER ONE ON THE CONTRACTORS TAB FIRST.</p>'}
+    </div>
+    <div class="panel">
+      <h2>2. PICK A TEST</h2>
+      <h3>G.O.A.T.: GENERAL OCCUPATIONAL APTITUDE TEST</h3>
+      <p>${GOAT_QUESTIONS.length} questions. Gives a S.P.E.C.I.A.L. score (1 to 10 in each of seven stats) and a suggested assignment.</p>
+      <button class="primary" data-action="test-start" data-id="special">▸ START THE G.O.A.T.</button>
+      <h3>CDC HEALTH SCREENING</h3>
+      <p>${HEALTH_QUESTIONS.length} questions. Gives an official CDC diagnosis.</p>
+      <button class="primary" data-action="test-start" data-id="health">▸ START THE HEALTH SCREENING</button>
+      <p class="muted">Taking a test again replaces that contractor's old result.</p>
+    </div>`;
 }
 
 // Codex pictures for whatever a mission names. Tap one to read its file.
@@ -1341,7 +1450,7 @@ async function ledger(view, s) {
 let mapZoom = 1;
 let placingWaypoint = false;
 let mapScroll = null; // keeps the view in place when the page redraws
-const MAX_WAYPOINTS = 3;
+const MAX_WAYPOINTS = 5;
 const waypoints = () => { try { return JSON.parse(prefs.get('waypoints', '[]')); } catch { return []; } };
 const saveWaypoints = (list) => prefs.set('waypoints', JSON.stringify(list.slice(0, MAX_WAYPOINTS)));
 
@@ -1371,7 +1480,7 @@ async function fieldMap(view) {
       <div class="panel"><h2>WAYPOINTS (${wps.length}/${MAX_WAYPOINTS})${q('waypoints')}</h2>
         ${wps.length ? `<ul>${wps.map((w, i) => `<li><b>WAYPOINT ${i + 1}</b>${w.name ? ` · ${esc(w.name)}` : ''}${ref(w) ? ` · GRID ${ref(w)}` : ''}
           <button data-action="wp-rename" data-id="${i}">RENAME</button><button class="warn" data-action="wp-remove" data-id="${i}">REMOVE</button></li>`).join('')}</ul>`
-          : '<p class="muted">NO WAYPOINTS. Add up to three: dead drops, rally points, hazards.</p>'}
+          : '<p class="muted">NO WAYPOINTS. Add up to five: dead drops, rally points, hazards.</p>'}
         ${wps.length < MAX_WAYPOINTS && !placingWaypoint ? '<button class="primary" data-action="wp-add">+ ADD WAYPOINT</button>' : ''}
       </div>` : `<div class="panel">
         <p>NO MAP STORED ON THIS TABLET YET.</p>
@@ -2423,6 +2532,8 @@ async function help(view) {
         <li><b>Chain mission</b> — a story in parts; finishing one part unlocks the next for that player.</li>
         <li><b>Owed</b> — earned but not yet physically handed over.</li>
         <li><b>Recorded only</b> — a reward like Merit that is tracked, not handed over.</li>
+        <li><b>Leaderboard</b> — top contractors by missions, rewards, rank, bounties, commendations and S.P.E.C.I.A.L.: CONTRACTORS → ★ LEADERBOARD.</li>
+        <li><b>Testing</b> — the G.O.A.T. (gives a S.P.E.C.I.A.L. score) and the CDC health screening (gives a joke diagnosis). Pick the contractor first; results go on their service record.</li>
         <li><b>About</b> — version, credits and notices: <a href="#/about">ABOUT THIS TERMINAL</a>.</li>
         <li><b>Access mode</b> — BASE is the everyday mode, no code. [CLASSIFIED] reveals hidden information, runs the economy, the Codex and corrections, and needs its own code. DEVELOPER can also change the layout and defaults, restore, erase and test, and needs the developer code.</li>
       </ul>`)}`;
@@ -2967,6 +3078,26 @@ async function onClick(ev) {
           await removeMap();
           toast('MAP REMOVED.');
           return render();
+        case 'lb-board': prefs.set('lb', id); return render();
+        case 'test-start': {
+          const who = $('#test-who')?.value;
+          if (!who) { toast('PICK THE CONTRACTOR TAKING THE TEST FIRST.', true); return undefined; }
+          testRun = { kind: id, contractorId: who, answers: [] };
+          return render();
+        }
+        case 'test-quit': testRun = null; toast('TEST STOPPED. NOTHING SAVED.'); return render();
+        case 'test-answer': {
+          if (!testRun) return render();
+          testRun.answers.push(Number(id));
+          const run = testRun;
+          if (run.answers.length < TESTS[run.kind].questions.length) return render();
+          testRun = null;
+          const result = run.kind === 'special' ? specialFromAnswers(run.answers) : diagnosisFromAnswers(run.answers);
+          await store.recordTest(run.contractorId, run.kind, result);
+          testDone = { kind: run.kind, contractorId: run.contractorId };
+          toast('TEST COMPLETE. RESULT SAVED TO THE SERVICE RECORD.');
+          return render();
+        }
         case 'wp-add': placingWaypoint = true; return render();
         case 'wp-cancel': placingWaypoint = false; return render();
         case 'wp-remove': {

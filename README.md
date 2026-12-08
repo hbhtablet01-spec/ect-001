@@ -69,7 +69,7 @@ Under SETTINGS → SOUNDS:
 - **Scored rewards** (on by default): Merit = difficulty + risk + strategic value + initiative, each 0–2 (total 0–2 → 1, 3–4 → 2, 5–6 → 3, 7–8 → 5). Credits (Requisition Chits) by benefit: minor 1, useful 2, major 3, critical 5.
 
 ### Field map
-MAP tab: press **GET MAP** once while on Wi-Fi. It downloads Ballahack Airsoft's field map from their website, stores it on the tablet only (not in the app files or backups), and redraws it in the terminal's colors. Zoom with − / + and drag to move. Add up to **3 waypoints** (ADD WAYPOINT, then tap the map); each shows its grid square.
+MAP tab: press **GET MAP** once while on Wi-Fi. It downloads Ballahack Airsoft's field map from their website, stores it on the tablet only (not in the app files or backups), and redraws it in the terminal's colors. Zoom with − / + and drag to move. Add up to **5 waypoints** (ADD WAYPOINT, then tap the map); each shows its grid square.
 
 ### Codex
 Entries (people, factions, places, items, creatures, lore) open in a pop-up with a portrait redrawn in the display color. Add, edit and remove in [CLASSIFIED] or Developer mode. Use character names, never real names. Entries live on the device, not in this repository; they are included in SAVE BACKUP, and **SAVE / LOAD CODEX FILE** moves them between devices.
@@ -86,6 +86,10 @@ SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, a **DIS
 
 ### Immersion Filter
 SETTINGS → DISPLAY → **IMMERSION FILTER**. Swaps real-world words on screen for in-world ones (Ballahack Airsoft → the Wasteland, players → wastelanders, tablet → terminal) and hides web addresses. Display only: records and backups are unchanged.
+
+### Leaderboard and Testing
+- **LEADERBOARD** (CONTRACTORS → ★ LEADERBOARD): the top 10 contractors by missions completed, Merit, rank, Credits, bounties, commendations or S.P.E.C.I.A.L. total. It is worked out from records, so nothing extra is stored.
+- **TESTING** tab: the **G.O.A.T.** (10 questions, gives a S.P.E.C.I.A.L. score and a suggested assignment) and the **CDC HEALTH SCREENING** (8 questions, gives a joke diagnosis). Pick the contractor first. The result is saved on their service record (and so in backups). Taking a test again replaces it.
 
 ### About page
 The **ABOUT THIS TERMINAL** link at the bottom of SETTINGS (also in HELP → GLOSSARY) shows the version, the developer credit and copyright line (Houston Hart), a fan-project notice and credits. The Immersion Filter does not change this page.

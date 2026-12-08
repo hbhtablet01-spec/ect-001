@@ -21,7 +21,7 @@ function pictureFields({ icon, pic } = {}) {
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-30';
+export const APP_VERSION = '1.0.0-dev-31';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -208,6 +208,22 @@ export class Store {
     }
     tx.objectStore('contractors').put(c);
     this._log(tx, 'contractor-profile', to === id ? { id } : { id: to, was: id });
+    await done(tx);
+    return c;
+  }
+
+  /**
+   * A TESTING page result, kept on the contractor (so it follows ID changes and is in backups).
+   * kind 'special' = { S, P, E, C, I, A, L }; kind 'health' = { condition, severity }. Replaces the old one.
+   */
+  async recordTest(id, kind, result) {
+    if (!['special', 'health'].includes(kind)) throw new Error('UNKNOWN TEST');
+    const tx = this.db.transaction(['contractors', 'log'], 'readwrite');
+    const c = await req(tx.objectStore('contractors').get(id));
+    if (!c) { tx.abort(); throw new Error('CONTRACTOR NOT FOUND'); }
+    c[kind] = { ...result, at: new Date().toISOString() };
+    tx.objectStore('contractors').put(c);
+    this._log(tx, 'test', { id, kind });
     await done(tx);
     return c;
   }

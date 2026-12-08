@@ -99,7 +99,7 @@ export const POOLS = {
     'technology components', 'chems', 'paper items found in the field (notes, documents, maps)',
   ],
   serial: Array.from({ length: 90 }, (_, i) => String(i + 10)),
-  waypoint: ['WAYPOINT 1', 'WAYPOINT 2', 'WAYPOINT 3'],
+  waypoint: ['WAYPOINT 1', 'WAYPOINT 2', 'WAYPOINT 3', 'WAYPOINT 4', 'WAYPOINT 5'],
   alliesNote: [''], // filled in from the War Plan
   capNote: [''],
   capFlat: ['10'],

@@ -401,3 +401,8 @@ details.fold.kind > summary { min-height: 44px; }
 details.fold.kind > summary h2 { font-size: 1rem; }
 a.btn.who { padding: 4px 10px; min-height: 0; }
 a.tag { text-decoration: none; }
+
+/* TESTING page: one big answer button per line, easy to tap */
+.test-answers { display: flex; flex-direction: column; gap: .6rem; margin-top: .8rem; }
+.test-answers .test-answer { width: 100%; text-align: left; white-space: normal; padding: .8rem 1rem; }
+table.special td:nth-child(4) { letter-spacing: -.05em; white-space: nowrap; }
