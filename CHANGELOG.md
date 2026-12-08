@@ -4,6 +4,16 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-30 (2026-12-07)
+
+**New**
+- **ABOUT THIS TERMINAL** page. Open it from the link next to the APP VERSION at the bottom of SETTINGS, or from HELP → GLOSSARY.
+  - It shows the version, database and mission generator version.
+  - It shows a developer credit and copyright line, a fan-project notice and a credits list (fonts, sounds, icons, field map, testing tool).
+- **DEVELOPER CREDIT** (SETTINGS, Developer Mode). Type the name the ABOUT page shows. It is saved only on that tablet: it is not in the app files and not in backups. Until a name is typed, it reads "THE TERMINAL'S DEVELOPER".
+
+---
+
 ## 1.0.0-dev-29 (2026-12-04)
 
 **New**

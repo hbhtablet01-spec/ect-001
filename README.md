@@ -87,6 +87,9 @@ SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, a **DIS
 ### Immersion Filter
 SETTINGS → DISPLAY → **IMMERSION FILTER**. Swaps real-world words on screen for in-world ones (Ballahack Airsoft → the Wasteland, players → wastelanders, tablet → terminal) and hides web addresses. Display only: records and backups are unchanged.
 
+### About page
+The **ABOUT THIS TERMINAL** link at the bottom of SETTINGS (also in HELP → GLOSSARY) shows the version, a developer credit and copyright line, a fan-project notice and credits. The credit is typed in Developer Mode (SETTINGS → ABOUT PAGE: DEVELOPER CREDIT) and saved only on that tablet. It is never in the app files or backups. The Immersion Filter does not change this page.
+
 ### Diagnostics
 SETTINGS → DIAGNOSTICS (Developer only):
 - **Run test:** about 20 seconds. Measures graphics frame rate at each scanline level, generator, database and screen-drawing speed, plus device info. **COPY REPORT** puts the results on the clipboard to send to the developer.

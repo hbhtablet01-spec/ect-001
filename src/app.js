@@ -1,6 +1,6 @@
 // Screens and buttons. Everything that saves data goes through store.js.
 import { Store, APP_VERSION } from './store.js';
-import { generateMission, chainStepMission, chainBlocked, countCores, coreKeyOf, itemOrder, CHAINS } from './generator.js';
+import { generateMission, chainStepMission, chainBlocked, countCores, coreKeyOf, itemOrder, CHAINS, GENERATOR_VERSION } from './generator.js';
 import { CATEGORIES, renameCategory, DIFFICULTIES, NEEDS, TEMPLATES, POOLS, SCARCITY, DIRECTIVES } from './content.js';
 import { GRAPHICS_PRESETS, PRESET_ORDER, presetOf, presetPrefs } from './graphics.js';
 import { contractorKarma, karmaById, karmaConfig, KARMA_RANGE, KARMA_MAX, missionKarma, earnedKarma, signed, setKarmaConfig, cleanKarma, storedKarma, templateKarma, levelScore } from './karma.js';
@@ -444,6 +444,8 @@ const INFO = {
   display: ['DISPLAY', 'Text color, contrast color (warnings and sensitive details), text size, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
   newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties, the War Plan and [CLASSIFIED] records for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
+  about: ['ABOUT THIS TERMINAL', 'Version, developer credit, notices and credits. Out of character: this page talks about the real world.'],
+  credit: ['DEVELOPER CREDIT', 'The name shown on the ABOUT page. It is saved only on this tablet: it is not in the app files, not in backups, and does not move to another tablet.'],
   datamap: ['WHERE DATA IS STORED', 'Exactly what the terminal saves and where it sits on Android and Apple devices, plus how to view or erase it. Developer Mode only. The section for the device you are using is marked THIS DEVICE.'],
   defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings, and the order of each page (ARRANGE), as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
   sounds: ['SOUNDS', 'Terminal sound effects. Turn everything on or off, set the volume, and switch each kind of sound on or off. TEST plays a sample. Saved on this tablet only.'],
@@ -709,7 +711,7 @@ async function render() {
     <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || (name === 'contractor' && id === 'contractors') ? 'active' : ''}">${id !== 'classified' ? label : director ? 'WAR PLAN' : label + LOCK_ICON}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, classified: classifiedScreen };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, about, classified: classifiedScreen };
   await (screens[name] || home)(view, s, arg);
   if (view.isConnected) {
     hideRefused($('#app'));
@@ -2118,7 +2120,7 @@ function dataLocationsPanel() {
       <tr><td>Codex entries and their pictures (also inside backups)</td><td>Browser database <b>ect-codex</b> (IndexedDB)</td></tr>
       <tr><td>[CLASSIFIED] records (also inside backups, readable there)</td><td>Browser key-value store (localStorage), keys starting <b>ect:annex</b></td></tr>
       <tr><td>Field map image (not in backups)</td><td>Browser database <b>ect-map</b> (IndexedDB)</td></tr>
-      <tr><td>Map waypoints, display, sounds, layout, saved defaults, open panels, developer-code and [CLASSIFIED]-code fingerprints, last diagnostics, battery log</td><td>Browser key-value store (localStorage), keys starting <b>ect:</b></td></tr>
+      <tr><td>Map waypoints, display, sounds, layout, saved defaults, open panels, developer-code and [CLASSIFIED]-code fingerprints, ABOUT page credit, last diagnostics, battery log</td><td>Browser key-value store (localStorage), keys starting <b>ect:</b></td></tr>
       <tr><td>Offline copy of the app itself (no player data)</td><td>Browser cache <b>ect-v${esc(APP_VERSION)}</b></td></tr>
       <tr><td>Backups, diagnostics reports, event summaries</td><td>Ordinary files: <b>.json</b> (backups) and <b>.txt</b></td></tr>
     </table></div>
@@ -2197,7 +2199,7 @@ async function settings(view, s) {
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
       ${common}
-      <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
+      <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
     return;
   }
   view.innerHTML = `
@@ -2248,9 +2250,10 @@ async function settings(view, s) {
         Look at the <a href="#/summary">EVENT SUMMARY</a> first. It's cleared too.</p>
       <button class="warn" data-action="new-event">START NEW EVENT…</button>
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}`, 'warn')}
+    ${creditPanel()}
     <div id="diagnostics">${diagnosticsPanel()}</div>
     ${dataLocationsPanel()}`}
-    <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()}</p>`;
+    <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
 }
 
 // ---------------- end-of-event summary ----------------
@@ -2356,6 +2359,47 @@ async function summary(view, s) {
     <button data-action="save-summary">SAVE SUMMARY FILE</button>`;
 }
 
+// ---------------- about (out of character: version, credit, notices) ----------------
+// The developer's name is typed in Developer Mode and kept only on this tablet
+// (localStorage ect:credit), so it is never in the public app files or in backups.
+const CREDIT_MAX = 60;
+const developerCredit = () => prefs.get('credit', '').trim().slice(0, CREDIT_MAX);
+function creditPanel() {
+  return fold('set-credit', false, `ABOUT PAGE: DEVELOPER CREDIT${q('credit')}`, `<form data-form="credit">
+      <label>NAME SHOWN ON THE ABOUT PAGE (LEAVE EMPTY FOR "THE TERMINAL'S DEVELOPER")</label>
+      <input name="credit" maxlength="${CREDIT_MAX}" value="${esc(developerCredit())}" autocomplete="off">
+      <p class="muted">Saved only on this tablet. Not in the app files, not in backups.</p>
+      <button class="primary" type="submit">SAVE CREDIT</button> <a href="#/about">VIEW ABOUT PAGE</a>
+    </form>`);
+}
+async function about(view) {
+  const who = developerCredit() || "THE TERMINAL'S DEVELOPER";
+  // .no-immerse: the Immersion Filter must not reword the notices (they name real companies on purpose).
+  view.innerHTML = `<div class="no-immerse">
+    <h1>&gt; ABOUT THIS TERMINAL${q('about')}</h1>
+    <div class="panel">
+      <h2>ENCLAVE COMMAND TERMINAL (ECT)</h2>
+      <p>APP VERSION ${esc(APP_VERSION)} · DATABASE ${esc(store.env.toUpperCase())} · MISSION GENERATOR ${GENERATOR_VERSION}</p>
+      <p>DEVELOPED BY ${esc(who.toUpperCase())}</p>
+      <p>© 2026 ${esc(who.toUpperCase())}. ALL RIGHTS RESERVED.</p>
+    </div>
+    <div class="panel">
+      <h2>FAN PROJECT NOTICE</h2>
+      <p>Fan-made for an airsoft role-play event. Fallout and related names belong to their owners. This terminal is not affiliated with or endorsed by Bethesda, Ballahack Airsoft or the REV organizers.</p>
+    </div>
+    <div class="panel">
+      <h2>CREDITS</h2>
+      <ul>
+        <li><b>Text:</b> the tablet's own built-in fonts.</li>
+        <li><b>Sounds:</b> made in code by the terminal. No recordings are used.</li>
+        <li><b>Icons and insignia:</b> drawn for this terminal.</li>
+        <li><b>Field map:</b> the image belongs to Ballahack Airsoft. It is downloaded from their website only when GET MAP is pressed on the MAP tab, and kept only on this tablet.</li>
+        <li><b>Testing:</b> fake-indexeddb (Apache-2.0 license), used only to test the terminal on a computer. It is not part of the app.</li>
+      </ul>
+    </div>
+    <p><a class="btn" href="#/settings">◂ SETTINGS</a> <a class="btn" href="#/help">HELP</a></p></div>`;
+}
+
 async function help(view) {
   view.innerHTML = `
     <h1>&gt; HELP AND INSTRUCTIONS</h1>
@@ -2392,6 +2436,7 @@ async function help(view) {
         <li><b>Chain mission</b> — a story in parts; finishing one part unlocks the next for that player.</li>
         <li><b>Owed</b> — earned but not yet physically handed over.</li>
         <li><b>Recorded only</b> — a reward like Merit that is tracked, not handed over.</li>
+        <li><b>About</b> — version, credits and notices: <a href="#/about">ABOUT THIS TERMINAL</a>.</li>
         <li><b>Access mode</b> — BASE is the everyday mode, no code. [CLASSIFIED] reveals hidden information, runs the economy, the Codex and corrections, and needs its own code. DEVELOPER can also change the layout and defaults, restore, erase and test, and needs the developer code.</li>
       </ul>`)}`;
 }
@@ -2474,6 +2519,13 @@ async function onSubmit(ev) {
   const kind = form.dataset.form;
   if (refused(needForForm(kind))) { toast('ACCESS DENIED.', true); return; }
   await guard(async () => {
+    if (kind === 'credit') {
+      if (!dev()) { toast('ACCESS DENIED.', true); return; }
+      const v = String(fd.credit ?? '').trim().slice(0, CREDIT_MAX);
+      if (v) prefs.set('credit', v); else prefs.del('credit');
+      toast(v ? 'CREDIT SAVED.' : 'CREDIT CLEARED.');
+      return render();
+    }
     if (kind === 'register') {
       const look = chosenLook(fd);
       if (!look) return;
