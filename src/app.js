@@ -491,7 +491,7 @@ const INFO = {
   settingsfile: ['TERMINAL SETTINGS FILE', 'Developer Mode only. SAVE SETTINGS FILE puts the defaults of this terminal in one file: permissions, pages and chain missions; the default look, sound and layout; the economy, ranks, limits, karma and event name; and the developer code (scrambled). LOAD it on another tablet in Developer Mode and tick the parts to use. It never holds records, the War Plan, the operator or a DIRECTOR code. Keep it private.'],
   immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
   waypoints: ['WAYPOINTS', 'Up to five numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1 to 5. Removing one renumbers the rest.'],
-  map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
+  map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online, or load a map picture saved on this tablet (for example the event map given to players). After that it is stored on this tablet and works offline. Light maps (dark lines on white) are turned around so they glow like the rest of the screen. Use + and - to zoom, and drag to move around."],
   ranks: ['RANKS', 'Ranks are earned automatically. BASED ON MISSIONS COMPLETED (the default): every mission or bounty a contractor is paid for counts one, and the default list gives a new title for each of the first 30. Or base them on a reward total such as Merit. One per line: amount needed, rank name; the first must be 0. USE DEFAULT RANKS puts back the 30 titles, one per mission.'],
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
   karmasetup: ['KARMA', 'Kind missions raise a contractor\'s karma and cruel ones lower it. Here you rename the five levels, set where each one starts, and set the points every kind of mission is worth (−5 to +5), plus what it costs to deliver someone else\'s contract. Saved with this event\'s settings and in backups.'],
@@ -1849,7 +1849,7 @@ async function fieldMap(view) {
       </div>`}
     <div class="panel"><h2>MAP FILE</h2>
       <button class="primary" data-action="map-download">⬇ ${saved ? 'RE-DOWNLOAD' : 'GET'} MAP<span class="real-only"> FROM BALLAHACK</span> (NEEDS WI-FI)</button>
-      <label>OR LOAD A MAP IMAGE FROM THIS TABLET</label>
+      <label>OR LOAD A MAP PICTURE FROM THIS TABLET (FOR EXAMPLE THE EVENT MAP GIVEN TO PLAYERS)</label>
       <input type="file" accept="image/*" data-input="mapfile">
       ${saved ? '<button class="warn" data-action="map-remove">REMOVE MAP FROM THIS TABLET</button>' : ''}
       <p class="muted"><span class="real-only">Source: ${esc(BALLAHACK_MAP_PAGE)}. </span>The map and waypoints are stored only on this tablet and are not part of backups.</p>
@@ -3377,6 +3377,8 @@ async function onChange(ev) {
       const f = t.files[0];
       if (!f.type.startsWith('image/')) throw new Error('THAT FILE IS NOT AN IMAGE.');
       await saveMap(f, `file: ${f.name}`);
+      // Waypoints are spots on the old picture: they would land in the wrong places on a new one.
+      if (waypoints().length && await confirmBox('CLEAR THE WAYPOINTS?', '<p>The waypoints were placed on the old map, so on the new one they would point to the wrong places.</p>', 'CLEAR WAYPOINTS')) saveWaypoints([]);
       toast('MAP SAVED ON THIS TABLET.');
       await render();
     });

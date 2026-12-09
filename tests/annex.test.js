@@ -66,3 +66,10 @@ test('startup text changes and always ends ready', () => {
   }
   assert.ok(seen.size > 10);
 });
+
+test('field map: light pictures are recognized so they can be turned around', async () => {
+  const { isLightImage } = await import('../src/fieldmap.js');
+  const px = (v) => new Uint8ClampedArray(Array.from({ length: 400 }, (_, i) => (i % 4 === 3 ? 255 : v)));
+  assert.equal(isLightImage(px(240)), true);
+  assert.equal(isLightImage(px(20)), false);
+});

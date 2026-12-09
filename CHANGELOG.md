@@ -4,6 +4,14 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-44 (2026-12-09)
+
+**Changed**
+- **Light map pictures glow like the rest of the screen.** A map picture with dark lines on white (like the event map handed to players) is turned around when drawn, so the paper becomes the dark screen and the lines take the text color. Dark maps are drawn as before.
+- MAP → MAP FILE: loading a picture says it can be the event map, and offers to clear waypoints placed on the old map.
+
+---
+
 ## 1.0.0-dev-43 (2026-12-09)
 
 **Changed**

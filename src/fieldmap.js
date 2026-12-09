@@ -67,6 +67,15 @@ export function gridRef(fx, fy, g = BALLAHACK_GRID) {
   return `${g.cols[Math.floor(cx * g.cols.length)]}-${Math.floor(cy * g.rows) + 1}`;
 }
 
+/** Is the picture mostly light? (average brightness of a sample of pixels above the middle) */
+export function isLightImage(px) {
+  let sum = 0;
+  let n = 0;
+  const step = Math.max(4, Math.floor(px.length / 4 / 20000) * 4);
+  for (let i = 0; i < px.length; i += step) { sum += (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8; n += 1; }
+  return n > 0 && sum / n > 128;
+}
+
 // The last recolored map, so redrawing the page (zoom, waypoints) is instant.
 let cache = null;
 
@@ -94,6 +103,9 @@ export async function drawThemedMap(canvas, blob, version = '') {
   img.close?.();
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const px = data.data;
+  // A light map (dark lines on white paper, like an event map handed to players) is turned
+  // around, so the paper becomes the dark screen and the lines glow in the text color.
+  const flip = isLightImage(px);
   // Lookup table: brightness 0-255 -> output color (with a little contrast boost).
   const lut = new Uint8ClampedArray(256 * 3);
   for (let l = 0; l < 256; l++) {
@@ -101,7 +113,8 @@ export async function drawThemedMap(canvas, blob, version = '') {
     for (let k = 0; k < 3; k++) lut[l * 3 + k] = bg[k] + (fg[k] - bg[k]) * t;
   }
   for (let i = 0; i < px.length; i += 4) {
-    const l = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
+    const l0 = (px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8;
+    const l = flip ? 255 - l0 : l0;
     px[i] = lut[l * 3]; px[i + 1] = lut[l * 3 + 1]; px[i + 2] = lut[l * 3 + 2];
   }
   ctx.putImageData(data, 0, 0);
