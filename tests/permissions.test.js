@@ -55,3 +55,10 @@ test('permissions: demo mode', () => {
   assert.equal(needForAction('reset-demo'), 'demo');
   assert.equal(allowed({}, 'base', 'demo'), true);
 });
+
+test('permissions: ARRANGE is on the list, off for BASE and [CLASSIFIED] until ticked', async () => {
+  const { allowed: ok, withTick: tick } = await import('../src/permissions.js');
+  assert.equal(ok({}, 'base', 'arrange'), false);
+  assert.equal(ok({}, 'director', 'arrange'), false);
+  assert.equal(ok(tick({}, 'base', 'arrange', true), 'base', 'arrange'), true);
+});

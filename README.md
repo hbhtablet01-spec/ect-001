@@ -30,6 +30,7 @@ features for files opened that way, so always use the start script.
 | SETTINGS | Access mode (Base/[CLASSIFIED]/Developer), training mode, data backup, display, sounds; in [CLASSIFIED] and Developer: economy, ranks, limits; in Developer: defaults, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 | TUTORIAL | Two guided tours, each switched on and off on HELP or under SETTINGS → TUTORIAL: PARTIAL (the five everyday jobs, 9 steps) and FULL (every page, 28 steps) |
+| PERMISSIONS | Developer Mode only: what BASE and [CLASSIFIED] mode may see and do (including ARRANGE). HOLD UPDATES is under SETTINGS → UPDATES in Developer Mode |
 
 Every section heading has a **?** button that pops up a one-line explanation.
 

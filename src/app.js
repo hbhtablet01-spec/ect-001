@@ -380,7 +380,7 @@ function route() {
 }
 const NAV = [
   ['home', 'COMMAND'], ['contractors', 'CONTRACTORS'], ['missions', 'MISSIONS'],
-  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['testing', 'TESTING'], ['classified', '[CLASSIFIED]'], ['settings', 'SETTINGS'], ['help', 'HELP'],
+  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['testing', 'TESTING'], ['classified', '[CLASSIFIED]'], ['settings', 'SETTINGS'], ['permissions', 'PERMISSIONS'], ['help', 'HELP'],
 ];
 
 // ---------------- pop-ups ----------------
@@ -405,7 +405,7 @@ const INFO = {
   warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Seen and changed only in [CLASSIFIED] mode. Cleared by START NEW EVENT, after a backup. SCARCITY limits how many of an item one mission asks for (common 2/4/6, uncommon 1/2/3, rare 1/1/2 for easy/standard/hard; unique always 1, one mission at a time) and rarer items pay more. Missions never ask for more than is still needed or exists. PRIORITY sets how often an item or place comes up. Rows left blank are ignored."],
   objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
   examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
-  arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. The new order is used in every access mode on this tablet. The WAR PLAN page is arranged in [CLASSIFIED] mode, with the same button. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND (Developer Mode) to keep it as the default.'],
+  arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. BASE and [CLASSIFIED] mode may arrange sections and tiles (not the tabs) when it is ticked on the PERMISSIONS page. The new order is used in every access mode on this tablet. The WAR PLAN page is arranged in [CLASSIFIED] mode, with the same button. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND (Developer Mode) to keep it as the default.'],
   inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
   agenda: ['DIRECTOR\'S AGENDA', 'The CDC\'s own goals, seen only in [CLASSIFIED] mode: item quotas, orders that look like ordinary missions, the real purpose behind them and where items are hidden. All of it is in backup files, so keep those private.'],
   quotas: ['ITEM QUOTAS', 'How many of each item to keep. KEEP = how many are needed for each person or group, times how many, plus spares. Approved orders count by themselves; +1 BY HAND and -1 fix anything that came in or was lost another way. ISSUE AN ORDER writes an ordinary-looking mission for that item at normal pay.'],
@@ -435,7 +435,7 @@ const INFO = {
   environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. DEMO MODE is a third separate copy, with its own sample Codex, filled with made-up contractors, missions, rewards and commendations for showing what the terminal can do. It starts from the same sample every time it is entered, so changes made during a demonstration never carry over; RESET DEMO DATA starts it over at once. A bright bar shows whenever you are not in LIVE.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   scoring: ['SCORED REWARDS', 'Each generated mission has a reward sheet. Merit is worked out from four scores of 0 to 2 (difficulty, risk, strategic value, initiative). Credits depend on how much the mission benefits the Enclave: minor 1, useful 2, major 3, critical 5. The reward is locked in when the mission is assigned.'],
-  permissions: ['PERMISSIONS', 'Tick what BASE and [CLASSIFIED] mode may see and do. Whatever is off disappears from the screen. Ticks save themselves, on this tablet only (not in backups). Developer Mode can always do everything listed. A dash means never allowed in that mode.'],
+  permissions: ['PERMISSIONS', 'Its own page, with a tab that only shows in Developer Mode. Tick what BASE and [CLASSIFIED] mode may see and do. Whatever is off disappears from the screen. Ticks save themselves, on this tablet only (not in backups). Developer Mode can always do everything listed. A dash means never allowed in that mode.'],
   immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
   waypoints: ['WAYPOINTS', 'Up to five numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1 to 5. Removing one renumbers the rest.'],
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
@@ -456,6 +456,7 @@ const INFO = {
   defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings, and the order of each page (ARRANGE), as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
   sounds: ['SOUNDS', 'Terminal sound effects. Turn everything on or off, set the volume, and switch each kind of sound on or off. TEST plays a sample. Saved on this tablet only.'],
   summary: ['EVENT SUMMARY', 'Totals for the current event: who took part, how many missions were finished, rewards handed out, and the most active contractors. COPY SUMMARY gives you plain text to share.'],
+  updates: ['UPDATES', 'Developer Mode only. HOLD UPDATES keeps the version this tablet has, even if it goes online: a newer version is refused, and the installed one keeps working offline. It does not stop the tablet asking the website whether a newer version exists. Turn it off and go online to update. Saved on this tablet only.'],
   tutorial: ['TUTORIAL', 'Two guided tours. PARTIAL covers the five everyday jobs; FULL visits every page. Turn one on and a box at the bottom of the screen explains one thing at a time, with a dashed outline around it. NEXT and BACK move through the steps, GO TO jumps to the right page, END TOUR stops. Only one tour runs at a time, and turning one on starts it from the beginning. Progress is kept on this tablet, so closing the app picks up where it left off. Steps for anything turned off in this mode are skipped.'],
   diagnostics: ['DIAGNOSTICS', 'Tests this tablet\'s speed and graphics automatically and builds a report you can copy and send to the developer. The battery log measures drain while the terminal sits open, so you don\'t have to watch it.'],
 };
@@ -688,13 +689,13 @@ async function recoverCode() {
 // ---------------- render ----------------
 // The agenda and the War Plan are two pages under one tab, so each keeps its own order.
 // Only [CLASSIFIED] mode can arrange them: nobody else sees them.
-const canArrange = (name) => (director ? name === 'classified' : dev());
+const canArrange = (name) => dev() || (director && name === 'classified') || (name !== 'classified' && can('arrange'));
 const pageKey = (name, arg) => (director && name === 'classified' ? `classified-${arg === 'warplan' ? 'warplan' : 'agenda'}` : name);
 let originalOrder = {}; // the order the screen was drawn in, before any saved order
 async function render() {
   stopArranging();
   const { name: asked, arg } = route();
-  const name = refused(needForPage(asked)) ? 'home' : asked;
+  const name = refused(needForPage(asked)) || (asked === 'permissions' && !dev()) ? 'home' : asked;
   const s = await store.settings();
   setKarmaConfig(s.karma);
   const training = store.env !== 'live';
@@ -715,10 +716,10 @@ async function render() {
         <div class="env ${training ? 'training' : ''}">${{ live: 'LIVE', training: 'SIMULATION', demo: 'DEMO' }[store.env]}</div>
       </div>
     </header>
-    <nav class="main">${NAV.map(([id, label]) => `<a href="#/${id}" class="${name === id || ((name === 'contractor' || name === 'leaderboard') && id === 'contractors') ? 'active' : ''}">${id !== 'classified' ? label : director ? 'WAR PLAN' : label + LOCK_ICON}</a>`).join('')}</nav>
+    <nav class="main">${NAV.filter(([id]) => id !== 'permissions' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || ((name === 'contractor' || name === 'leaderboard') && id === 'contractors') ? 'active' : ''}">${id !== 'classified' ? label : director ? 'WAR PLAN' : label + LOCK_ICON}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, about, leaderboard, testing, classified: classifiedScreen };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, about, leaderboard, testing, permissions: permissionsScreen, classified: classifiedScreen };
   shownPage = screens[name] ? name : 'home';
   await (screens[name] || home)(view, s, arg);
   if (view.isConnected) {
@@ -2170,15 +2171,52 @@ function karmaPanel(s) {
     </form>`);
 }
 
-function permissionsPanel() {
+// HOLD UPDATES (Developer Mode): while on, this tablet keeps the version it has, even online.
+// The mark is an empty cache named ect-hold, the one thing the service worker can see: a new
+// version's install finds it and stops, so the installed version stays in use.
+const HOLD_CACHE = 'ect-hold';
+const updatesHeld = async () => { try { return 'caches' in window && await caches.has(HOLD_CACHE); } catch { return false; } };
+async function setUpdatesHeld(on) {
+  if (on) { await caches.open(HOLD_CACHE); return; }
+  await caches.delete(HOLD_CACHE);
+  navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {}); // look for a newer version now, if online
+}
+function updatesPanel(held) {
+  return fold('set-updates', false, `UPDATES: ${held ? '<span class="caution">HELD</span>' : 'ALLOWED'}${q('updates')}`, `
+      <p>THIS TABLET IS ON VERSION <b>${APP_VERSION}</b>.</p>
+      <p class="muted">HOLD UPDATES keeps this version even if the tablet goes online: a newer version is refused and the one installed keeps working. The tablet still asks the website whether there is a newer version; it just won't install it. Turn this off and go online to update. Saved on this tablet only, not in backups.</p>
+      <button data-action="hold-updates" class="${held ? 'selected primary' : ''}">HOLD UPDATES: ${held ? 'ON' : 'OFF'}</button>`, held ? 'warn' : '');
+}
+
+// PERMISSIONS page (Developer Mode only): one table of what BASE and [CLASSIFIED]
+// mode may see and do, plus what is never on the list and why.
+async function permissionsScreen(view) {
   const p = perms();
   const box = (x, mode) => (x[mode] == null ? '—' : `<input type="checkbox" data-input="perm" data-id="${mode}|${x.id}" aria-label="${esc(x.label)}: ${TIERS[mode]}" ${allowed(p, mode, x.id) ? 'checked' : ''}>`);
-  return `<div id="perms">${fold('set-perms', false, `PERMISSIONS${q('permissions')}`, `
-      <p class="muted">Tick what each mode may see and do. Saves by itself. Developer Mode always has all of it.</p>
+  view.innerHTML = `<div id="perms">
+    <h1>&gt; PERMISSIONS${q('permissions')}</h1>
+    <div class="panel">
+      <p>Tick what each mode may see and do. Each tick saves by itself, on this tablet only (not in backups). Whatever is off disappears from that mode's screens. DEVELOPER can always do all of it. A dash means never allowed in that mode.</p>
       <div class="table-wrap"><table class="perms"><tr><th></th>${PERM_MODES.map((m) => `<th>${TIERS[m]}</th>`).join('')}</tr>
         ${PERMS.map((x) => (x.group ? `<tr><th colspan="3">${x.group}</th></tr>` : `<tr><td>${x.label}</td>${PERM_MODES.map((m) => `<td>${box(x, m)}</td>`).join('')}</tr>`)).join('')}</table></div>
       <button class="warn" data-action="perms-reset">↺ ORIGINAL PERMISSIONS</button>
-    `)}</div>`;
+    </div>
+    <div class="panel">
+      <h2>NOT ON THE LIST</h2>
+      <h3>ALWAYS ON, IN EVERY MODE</h3>
+      <ul><li>Register contractors and open service records</li>
+        <li>Assign missions, review deliveries, cash in bounties, pay rewards</li>
+        <li>SAVE BACKUP, text size, HELP and the TUTORIAL</li></ul>
+      <h3>[CLASSIFIED] MODE ONLY</h3>
+      <ul><li>The [CLASSIFIED] page and arranging it</li>
+        <li>Codex fields marked [CLASSIFIED]</li></ul>
+      <h3>DEVELOPER ONLY</h3>
+      <ul><li>This page, and moving the tabs with ARRANGE</li>
+        <li>Default look, sound and layout</li>
+        <li>Restore from backup, start new event, erase training data</li>
+        <li>Diagnostics, where data is stored, holding updates</li>
+        <li>The developer code, and resetting a lost [CLASSIFIED] code</li></ul>
+    </div></div>`;
 }
 
 function defaultsPanel() {
@@ -2298,6 +2336,7 @@ function diagnosticsPanel() {
 
 async function settings(view, s) {
   const e = s.economy;
+  const held = dev() && await updatesHeld();
   const training = store.env === 'training';
   const t = tier();
   const envBtn = (env, label) => (store.env === env ? '' : `<button class="${env === 'live' ? 'primary' : 'warn'}" data-action="env" data-env="${env}">${label}</button>`);
@@ -2355,7 +2394,7 @@ async function settings(view, s) {
       <button class="primary" type="submit">SAVE SETTINGS</button>
     </form>`)}
     ${karmaPanel(s)}
-    ${!dev() ? '' : `${permissionsPanel()}${defaultsPanel()}
+    ${!dev() ? '' : `<div class="panel"><h2>PERMISSIONS${q('permissions')}</h2><p class="muted">What BASE and [CLASSIFIED] mode may see and do now has its own page.</p><a class="btn" href="#/permissions">⚿ OPEN PERMISSIONS ▸</a></div>${updatesPanel(held)}${defaultsPanel()}
     ${fold('set-restore', false, `RESTORE FROM BACKUP${q('backup')}`, `
       <button data-action="tablet-move">ⓘ MOVING DATA BETWEEN TABLETS</button>
       <label>RESTORE FROM A BACKUP FILE (REPLACES ${{ live: 'LIVE', training: 'TRAINING', demo: 'DEMO' }[store.env]} RECORDS)</label>
@@ -3097,6 +3136,13 @@ async function onClick(ev) {
         }
         case 'tour-go': return tourGo();
         case 'tour-end': tourOff(); toast('TOUR ENDED. TURN IT ON AGAIN ANY TIME ON HELP OR UNDER SETTINGS → TUTORIAL.'); return render();
+        case 'hold-updates': {
+          if (!dev()) return undefined;
+          const on = !(await updatesHeld());
+          await setUpdatesHeld(on);
+          toast(on ? 'UPDATES HELD. THIS TABLET KEEPS VERSION ' + APP_VERSION + '.' : 'UPDATES ALLOWED. GO ONLINE TO GET THE NEWEST VERSION.');
+          return rerenderKeep('[data-action="hold-updates"]');
+        }
         case 'helpmarks':
           prefs.set('helpmarks', helpMarks() ? 'off' : 'on');
           toast(`HELP MARKERS ${helpMarks() ? 'ON' : 'OFF'}.`);

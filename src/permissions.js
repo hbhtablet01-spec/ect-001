@@ -49,6 +49,8 @@ export const PERMS = [
     actions: ['map-download', 'map-remove', 'wp-add', 'wp-cancel', 'wp-rename', 'wp-remove'], inputs: ['mapfile'],
     hide: '[data-action^="wp-"], .panel:has(> [data-action="map-download"])' },
   { group: 'TERMINAL' },
+  // No actions listed: canArrange() in app.js decides, so the [CLASSIFIED] page stays arrangeable in [CLASSIFIED] mode.
+  { id: 'arrange', label: 'ARRANGE PAGES: ORDER OF SECTIONS AND TILES (NOT THE TABS)', base: false, director: false },
   { id: 'training', label: 'ENTER TRAINING SIMULATION', base: true, director: true, actions: ['env:training'], hide: '[data-env="training"]' },
   { id: 'demo', label: 'ENTER DEMO MODE AND RESET ITS SAMPLE DATA', base: true, director: true, actions: ['env:demo', 'reset-demo'], hide: '[data-env="demo"], [data-action="reset-demo"]' },
   { id: 'display', label: 'DISPLAY SETTINGS', base: true, director: true,

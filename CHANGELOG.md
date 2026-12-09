@@ -4,6 +4,22 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-37 (2026-12-08)
+
+**New**
+- **PERMISSIONS page.** It has its own tab, shown only in Developer Mode, next to SETTINGS. (The list used to be a drop-down in Developer settings; that spot now links to the page.)
+  - One table of what BASE and [CLASSIFIED] mode may see and do. Ticks save themselves.
+  - Below it: what is never on the list (always on in every mode, [CLASSIFIED] only, Developer only).
+  - Outside Developer Mode the tab is hidden, and the page's address opens COMMAND instead.
+- **ARRANGE is on the PERMISSIONS list** (off for BASE and [CLASSIFIED] to start). When ticked, that mode can reorder sections and tiles on any page except [CLASSIFIED]. Moving the tabs stays Developer-only, and [CLASSIFIED] mode can still always arrange its own page.
+- **HOLD UPDATES** (Developer Mode → SETTINGS → UPDATES).
+  - While on, the tablet keeps the version it has, even if it goes online: a newer version is refused, and the installed one keeps working.
+  - The tablet still asks the website whether a newer version exists; it just won't install it.
+  - Turn it off and go online to update. Saved on this tablet only, not in backups.
+  - It works from this version on: every later version checks for the hold before installing.
+
+---
+
 ## 1.0.0-dev-36 (2026-12-08)
 
 **New**
