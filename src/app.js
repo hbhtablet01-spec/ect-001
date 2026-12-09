@@ -321,24 +321,17 @@ async function bootSequence() {
   el.remove();
 }
 
-// "Please stand by" test card: rings, crosshair and calibration bars, with the faction emblem
-// (icons/emblem.png, supplied by the owner) in the middle. Colors follow the chosen text color:
+// "Please stand by" test card: the faction emblem (icons/emblem.png, supplied by the owner)
+// as the centerpiece inside one bold ring, with calibration bars at the sides. Colors follow the chosen text color:
 // the emblem picture is only used as a shape (mask), filled with the text color.
 const STANDBY_SVG = `<svg class="card" viewBox="0 0 400 300" role="img" aria-label="Please stand by">
   <defs><mask id="emblem-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="300">
-    <image href="./icons/emblem.png" x="146" y="70" width="108" height="108"/></mask></defs>
-  <g fill="none" stroke="currentColor">
-    <circle cx="200" cy="140" r="118" stroke-width="5"/>
-    <circle cx="200" cy="140" r="92" stroke-width="2" opacity=".7"/>
-    <circle cx="200" cy="140" r="64" stroke-width="2" opacity=".5"/>
-    <path d="M200 22v236M82 140h236" stroke-width="2" opacity=".6"/>
-    <path d="M200 40l14 26h-28zM200 240l14-26h-28z" fill="currentColor" stroke="none" opacity=".8"/>
-  </g>
+    <image href="./icons/emblem.png" x="131" y="40" width="138" height="138"/></mask></defs>
+  <circle cx="200" cy="140" r="118" fill="none" stroke="currentColor" stroke-width="5"/>
   <g fill="currentColor">
     ${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${28 + i * 0}" y="${46 + i * 32}" width="34" height="24" opacity="${1 - i * 0.15}"/><rect x="338" y="${46 + i * 32}" width="34" height="24" opacity="${0.25 + i * 0.15}"/>`).join('')}
   </g>
-  <circle cx="200" cy="124" r="60" style="fill:var(--bg)"/>
-  <rect x="146" y="70" width="108" height="108" fill="currentColor" mask="url(#emblem-mask)"/>
+  <rect x="131" y="40" width="138" height="138" fill="currentColor" mask="url(#emblem-mask)"/>
   <rect x="66" y="188" width="268" height="44" style="fill:var(--bg)" stroke="currentColor" stroke-width="3"/>
   <text x="200" y="218" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="23" fill="currentColor" letter-spacing="1">PLEASE STAND BY</text>
   <text x="200" y="286" text-anchor="middle" font-family="Courier New, monospace" font-size="12" fill="currentColor" letter-spacing="3">ENCLAVE COMMAND TERMINAL · ECT-001</text>
