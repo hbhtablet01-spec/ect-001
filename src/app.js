@@ -16,6 +16,7 @@ import { COMMENDATIONS, commendationsFor, newCommendations, HAND_LIMITS } from '
 import { seedDemo, seedDemoCodex } from './demo.js';
 import { SPECIAL, GOAT_LENGTH, HEALTH_LENGTH, drawTest, specialFromPicks, cleanSpecial, specialTotal, occupationFor, diagnosisFromPicks, diagnosisView } from './testing.js';
 import { boardsFor, leaderboard as leaderRows } from './leaderboard.js';
+import { TOURS, TOUR_KINDS, tourSteps, clampStep } from './tutorial.js';
 import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput, needForPage } from './permissions.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
@@ -455,6 +456,7 @@ const INFO = {
   defaults: ['DEFAULT LOOK & SOUND', 'Saves the current display and sound settings, and the order of each page (ARRANGE), as this terminal\'s default. RESET (here, or the reset button under DISPLAY in either layout) puts everything back to that default. RESTORE FACTORY DEFAULT forgets your saved default and uses the original one.'],
   sounds: ['SOUNDS', 'Terminal sound effects. Turn everything on or off, set the volume, and switch each kind of sound on or off. TEST plays a sample. Saved on this tablet only.'],
   summary: ['EVENT SUMMARY', 'Totals for the current event: who took part, how many missions were finished, rewards handed out, and the most active contractors. COPY SUMMARY gives you plain text to share.'],
+  tutorial: ['TUTORIAL', 'Two guided tours. PARTIAL covers the five everyday jobs; FULL visits every page. Turn one on and a box at the bottom of the screen explains one thing at a time, with a dashed outline around it. NEXT and BACK move through the steps, GO TO jumps to the right page, END TOUR stops. Only one tour runs at a time, and turning one on starts it from the beginning. Progress is kept on this tablet, so closing the app picks up where it left off. Steps for anything turned off in this mode are skipped.'],
   diagnostics: ['DIAGNOSTICS', 'Tests this tablet\'s speed and graphics automatically and builds a report you can copy and send to the developer. The battery log measures drain while the terminal sits open, so you don\'t have to watch it.'],
 };
 // What each mode may do right now, for the ACCESS MODE help.
@@ -717,6 +719,7 @@ async function render() {
     <main id="view"></main>`;
   const view = $('#view');
   const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, about, leaderboard, testing, classified: classifiedScreen };
+  shownPage = screens[name] ? name : 'home';
   await (screens[name] || home)(view, s, arg);
   if (view.isConnected) {
     hideRefused($('#app'));
@@ -725,6 +728,7 @@ async function render() {
     applyOrder(page, orders());
   }
   drawRefs(view).catch(console.error);
+  drawTour();
 }
 
 // ---------------- screens ----------------
@@ -2308,7 +2312,7 @@ async function settings(view, s) {
       ${t === 'developer'
         ? `<button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER CODE' : 'SET DEVELOPER CODE'}</button>`
         : (codeRecord() ? '<button data-action="recover-code">FORGOT CODE? USE RECOVERY KEY</button>' : '')}`);
-  const common = `${layoutPanel}${environmentPanel}${dataBackupPanel(s)}${displayPanel()}${soundsPanel()}`;
+  const common = `${layoutPanel}${environmentPanel}${dataBackupPanel(s)}${tutorialPanel()}${displayPanel()}${soundsPanel()}`;
   if (!can('economy')) { // Developer always can, so it never stops here
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
@@ -2505,6 +2509,7 @@ async function about(view) {
 async function help(view) {
   view.innerHTML = `
     <h1>&gt; HELP AND INSTRUCTIONS</h1>
+    <div class="panel" data-tour-panel><h2>TUTORIAL${q('tutorial')}</h2>${tourChoices()}</div>
     ${fold('help-five', true, 'THE FIVE THINGS YOU DO', `
       <ol>
         <li><b>REGISTER</b> — CONTRACTORS tab. Type a callsign, press REGISTER. Write their ID (CTR-0001…) on their card.</li>
@@ -2613,6 +2618,73 @@ async function rerenderKeep(sel) {
   const el = $(sel);
   if (el && before != null) window.scrollBy(0, el.getBoundingClientRect().top - before);
 }
+
+// ---------------- tutorial ----------------
+// Two guided tours (src/tutorial.js), one at a time. Saved on this tablet as
+// prefs 'tour' (which one) and 'tour-step'. The box sits outside #app, so page
+// redraws keep it; it scrolls to a step only once, so using the page while the
+// tour is open never jumps back.
+let shownPage = 'home'; // the page render() actually drew (a refused page draws COMMAND)
+let tourShown = '';
+const tourKind = () => (TOURS[prefs.get('tour', '')] ? prefs.get('tour', '') : '');
+const PAGE_LABELS = { leaderboard: 'LEADERBOARD', summary: 'EVENT SUMMARY' };
+function tourState() {
+  const kind = tourKind();
+  const steps = kind ? tourSteps(kind, can) : [];
+  if (!steps.length) return null;
+  const i = clampStep(Number(prefs.get('tour-step', 0)), steps.length);
+  return { kind, steps, i, step: steps[i] };
+}
+function tourOff() {
+  prefs.del('tour');
+  prefs.del('tour-step');
+  drawTour();
+}
+// Go to the current step's page (the page change draws the tour), or redraw the box here.
+function tourGo() {
+  const t = tourState();
+  tourShown = '';
+  if (t && shownPage !== t.step.page) { location.hash = `#/${t.step.page}`; return undefined; }
+  return drawTour();
+}
+function drawTour() {
+  document.querySelectorAll('.tour-target').forEach((el) => el.classList.remove('tour-target'));
+  const t = tourState();
+  document.documentElement.classList.toggle('touring', !!t);
+  if (!t) { $('#tour')?.remove(); tourShown = ''; return; }
+  const { kind, steps, i, step } = t;
+  const here = shownPage === step.page;
+  const label = PAGE_LABELS[step.page] ?? NAV.find(([id]) => id === step.page)?.[1] ?? step.page.toUpperCase();
+  let box = $('#tour');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'tour';
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'Tutorial');
+    document.body.appendChild(box);
+  }
+  box.innerHTML = `<div class="tour-head"><span>${esc(TOURS[kind].label)} · STEP ${i + 1} OF ${steps.length}</span><button class="txt" data-action="tour-end">END TOUR ✕</button></div>
+    <h2>${esc(step.title)}</h2><p>${esc(step.text)}</p>
+    <div class="row">${i ? '<button data-action="tour-back">◂ BACK</button>' : ''}${here ? '' : `<button data-action="tour-go">GO TO ${esc(label)} ▸</button>`}<button class="primary" data-action="tour-next">${i === steps.length - 1 ? 'FINISH ✓' : 'NEXT ▸'}</button></div>`;
+  if (!here) return;
+  const el = (step.target ?? []).map((sel) => { try { return $(sel); } catch { return null; } }).find((e) => e && e.getClientRects().length);
+  if (!el) return;
+  el.classList.add('tour-target');
+  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details')) { // closed drop-downs around it, and itself
+    if (d.open) continue;
+    d.dataset.was = ''; // opened for the tour only: not remembered
+    d.addEventListener('toggle', () => delete d.dataset.was, { once: true });
+    d.open = true;
+  }
+  const key = `${kind}:${i}`;
+  if (tourShown !== key) { tourShown = key; el.scrollIntoView({ block: 'start' }); }
+}
+// The two switches and what each tour covers (HELP and SETTINGS).
+function tourChoices() {
+  return `<ul>${TOUR_KINDS.map((k) => `<li><b>${TOURS[k].label}</b> (${tourSteps(k, can).length} STEPS): ${esc(TOURS[k].note)}</li>`).join('')}</ul>
+    ${TOUR_KINDS.map((k) => `<button data-action="tour" data-id="${k}" class="${tourKind() === k ? 'selected primary' : ''}">${TOURS[k].label}: ${tourKind() === k ? 'ON' : 'OFF'}</button>`).join('')}`;
+}
+const tutorialPanel = () => fold('set-tutorial', false, `TUTORIAL${q('tutorial')}`, `<div data-tour-panel>${tourChoices()}</div>`);
 
 // ---------------- events ----------------
 async function onSubmit(ev) {
@@ -3008,6 +3080,23 @@ async function onClick(ev) {
           prefs.set(id, next); applyLook();
           return rerenderKeep(`[data-action="wear"][data-id="${id}"]`);
         }
+        case 'tour': { // one tour at a time: turning one on starts it from the beginning
+          if (!TOURS[id]) return undefined;
+          if (tourKind() === id) { tourOff(); toast(`${TOURS[id].label} OFF.`); return rerenderKeep(`[data-action="tour"][data-id="${id}"]`); }
+          prefs.set('tour', id); prefs.set('tour-step', 0);
+          toast(`${TOURS[id].label} ON.`);
+          return tourGo();
+        }
+        case 'tour-next': case 'tour-back': {
+          const t = tourState();
+          if (!t) return drawTour();
+          const next = t.i + (action === 'tour-next' ? 1 : -1);
+          if (next >= t.steps.length) { tourOff(); toast('TOUR COMPLETE. TURN IT ON AGAIN ANY TIME ON HELP OR UNDER SETTINGS → TUTORIAL.'); return render(); }
+          prefs.set('tour-step', Math.max(0, next));
+          return tourGo();
+        }
+        case 'tour-go': return tourGo();
+        case 'tour-end': tourOff(); toast('TOUR ENDED. TURN IT ON AGAIN ANY TIME ON HELP OR UNDER SETTINGS → TUTORIAL.'); return render();
         case 'helpmarks':
           prefs.set('helpmarks', helpMarks() ? 'off' : 'on');
           toast(`HELP MARKERS ${helpMarks() ? 'ON' : 'OFF'}.`);

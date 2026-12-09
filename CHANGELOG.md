@@ -4,6 +4,21 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-36 (2026-12-08)
+
+**New**
+- **Tutorial: two guided tours.** Switch either one on or off on the HELP page or under SETTINGS → TUTORIAL.
+  - **PARTIAL TOUR** (9 steps): the five everyday jobs. Register, make a mission, assign, review, pay, plus saving a backup.
+  - **FULL TOUR** (28 steps): every page of the terminal, one thing at a time.
+  - A box at the bottom of the screen explains one thing and puts a dashed outline around it, opening its drop-down if needed. NEXT and BACK move through the steps, GO TO jumps to the right page, and END TOUR stops.
+  - The terminal stays usable while the box is open.
+  - Only one tour runs at a time. Turning one on starts it from the beginning, and it switches itself off at the end.
+  - Progress is kept on this tablet, so closing the app picks up where it left off.
+  - Steps for anything turned off in the current mode are skipped. The tour never says what [CLASSIFIED] holds.
+  - Like HELP, the tutorial is open to every mode (it is not on the PERMISSIONS list).
+
+---
+
 ## 1.0.0-dev-35 (2026-12-08)
 
 **Fixed**
