@@ -72,7 +72,12 @@ header.top {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 16px; border-bottom: 2px solid var(--green);
 }
-header.top .brand { font-weight: bold; letter-spacing: .1em; }
+header.top .brand { font-weight: bold; letter-spacing: .1em; display: flex; align-items: center; gap: .55em; }
+/* The faction emblem (icons/emblem.png) used as a shape, filled with the chosen text color. */
+header.top .brand .emblem {
+  flex: none; width: 2.1em; height: 2.1em; background: var(--phosphor);
+  -webkit-mask: url(../icons/emblem.png) center / contain no-repeat; mask: url(../icons/emblem.png) center / contain no-repeat;
+}
 .env { padding: 4px 10px; border: 2px solid var(--phosphor); font-weight: bold; }
 .env.training { background: var(--caution); color: var(--on-caution, #000); border-color: var(--caution); text-shadow: none; }
 .sim-bar { background: var(--caution); color: var(--on-caution, #000); text-align: center; font-weight: bold; padding: 6px; letter-spacing: .15em; text-shadow: none; }

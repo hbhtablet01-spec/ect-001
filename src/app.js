@@ -321,8 +321,12 @@ async function bootSequence() {
   el.remove();
 }
 
-// Original "please stand by" test card: rings, crosshair and calibration bars. Colors follow the chosen text color.
+// "Please stand by" test card: rings, crosshair and calibration bars, with the faction emblem
+// (icons/emblem.png, supplied by the owner) in the middle. Colors follow the chosen text color:
+// the emblem picture is only used as a shape (mask), filled with the text color.
 const STANDBY_SVG = `<svg class="card" viewBox="0 0 400 300" role="img" aria-label="Please stand by">
+  <defs><mask id="emblem-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="300">
+    <image href="./icons/emblem.png" x="146" y="70" width="108" height="108"/></mask></defs>
   <g fill="none" stroke="currentColor">
     <circle cx="200" cy="140" r="118" stroke-width="5"/>
     <circle cx="200" cy="140" r="92" stroke-width="2" opacity=".7"/>
@@ -333,8 +337,10 @@ const STANDBY_SVG = `<svg class="card" viewBox="0 0 400 300" role="img" aria-lab
   <g fill="currentColor">
     ${[0, 1, 2, 3, 4, 5].map((i) => `<rect x="${28 + i * 0}" y="${46 + i * 32}" width="34" height="24" opacity="${1 - i * 0.15}"/><rect x="338" y="${46 + i * 32}" width="34" height="24" opacity="${0.25 + i * 0.15}"/>`).join('')}
   </g>
-  <rect x="66" y="116" width="268" height="48" style="fill:var(--bg)" stroke="currentColor" stroke-width="3"/>
-  <text x="200" y="148" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="23" fill="currentColor" letter-spacing="1">PLEASE STAND BY</text>
+  <circle cx="200" cy="124" r="60" style="fill:var(--bg)"/>
+  <rect x="146" y="70" width="108" height="108" fill="currentColor" mask="url(#emblem-mask)"/>
+  <rect x="66" y="188" width="268" height="44" style="fill:var(--bg)" stroke="currentColor" stroke-width="3"/>
+  <text x="200" y="218" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="23" fill="currentColor" letter-spacing="1">PLEASE STAND BY</text>
   <text x="200" y="286" text-anchor="middle" font-family="Courier New, monospace" font-size="12" fill="currentColor" letter-spacing="3">ENCLAVE COMMAND TERMINAL · ECT-001</text>
 </svg>`;
 
@@ -706,7 +712,7 @@ async function render() {
     ${director ? '<button class="director-bar" data-action="to-base" title="Return to Base Mode">Director Access Enabled</button>' : ''}
     ${banners ? `<div class="banners">${banners}</div>` : ''}
     <header class="top">
-      <div class="brand">ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}</div>
+      <div class="brand"><span class="emblem" aria-hidden="true"></span>ENCLAVE COMMAND TERMINAL · ${esc(s.eventName)}</div>
       <div class="head-right">
         ${canArrange(name) ? '<button class="txt" data-action="arrange">⇅ ARRANGE</button>' : ''}
         <button class="txt" data-action="textsize" data-id="-1" aria-label="Smaller text">A−</button>

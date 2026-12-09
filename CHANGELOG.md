@@ -4,6 +4,15 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-33 (2026-12-08)
+
+**New**
+- **Faction emblem** on the PLEASE STAND BY screen (in the middle of the test card) and to the left of the terminal's name above the page buttons.
+  - It takes on the chosen text color, so it matches green, amber, white or blue.
+  - The picture is `icons/emblem.png`. Replace that file to change the emblem; keep the shape light on a dark or see-through background.
+
+---
+
 ## 1.0.0-dev-32 (2026-12-07)
 
 **New**
