@@ -282,6 +282,14 @@ function applyImmersion() {
 }
 
 // ---------------- boot ----------------
+// NO LONG-PRESS MENUS (dev-50). Pressing and holding text, a link or a picture opens the
+// browser's own menu (copy, share, search, open in a new tab), a way out of kiosk mode.
+// Text can't be selected (styles/terminal.css) and that menu never opens, except in typing boxes.
+const typingBox = (el) => !!el?.closest?.('input, textarea, select, [contenteditable="true"]');
+function noLongPress() {
+  document.addEventListener('contextmenu', (e) => { if (!typingBox(e.target)) e.preventDefault(); });
+  document.addEventListener('dragstart', (e) => { if (!typingBox(e.target)) e.preventDefault(); });
+}
 // BACK BUTTON GUARD. In the installed app, Android's Back steps back through the pages and,
 // past the first one, closes the terminal; while app pinning (kiosk) is on, that leaves the
 // screen stuck on the app's launch icon. So a marker entry sits under the first page: landing
@@ -326,6 +334,7 @@ async function start() {
     const key = e.target.dataset?.fold;
     if (key && !arranging() && !('was' in e.target.dataset)) prefs.set(`fold:${key}`, e.target.open ? 'open' : 'closed');
   }, true);
+  noLongPress();
   // Sounds: button clicks and key clacks.
   unlockAudioOnFirstGesture();
   document.addEventListener('pointerdown', (e) => {

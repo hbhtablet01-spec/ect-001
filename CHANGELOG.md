@@ -4,6 +4,13 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-50 (2026-12-09)
+
+**Changed**
+- **No long-press menus.** Pressing and holding text, a link or a picture no longer selects text or opens the browser's menu (copy, share, search, open in a new tab), so it can't lead out of kiosk mode. Typing boxes work as before: select, copy and paste still work there.
+
+---
+
 ## 1.0.0-dev-49 (2026-12-09)
 
 **Changed**

@@ -447,3 +447,8 @@ button.plain:hover, button.plain:focus, button.plain:active { background: none; 
 /* MISSION GENERATION table: whole words in each choice; the table scrolls sideways when narrow */
 #gen select { min-width: 7.5em; }
 #gen th { white-space: normal; }
+
+/* No text selection or long-press menu anywhere, except in typing boxes (dev-50; see noLongPress in app.js) */
+html { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+img, svg, canvas, a { -webkit-user-drag: none; }
