@@ -1,7 +1,7 @@
 // ACCESS: what each mode sees of each page and which chain missions it may start,
 // plus the TERMINAL SETTINGS FILE that carries a terminal's defaults to another device.
 // All of it is set in Developer Mode (PERMISSIONS page and SETTINGS). Developer Mode
-// always sees and may do everything: whoever has the developer code is the developer.
+// always sees and may do everything: whoever has the developer passphrase and PIN is the developer.
 //
 // A page is SHOWN, [CLASSIFIED] (its tab shows a padlock and opening it asks for the
 // DIRECTOR code) or HIDDEN (no tab, no links). DIRECTOR mode has no [CLASSIFIED]
@@ -119,26 +119,22 @@ export const operatorLine = (o) => (o ? `${o.rank} ${o.name}`.toUpperCase() : ''
 
 // ---------- terminal settings file ----------
 // Saved in Developer Mode and loaded in Developer Mode on another device: the
-// terminal's defaults. Never holds records, the War Plan, the operator or the
-// DIRECTOR code. It may hold the developer code (only its scrambled form), so it
-// must be kept private.
+// terminal's defaults. Never holds records, the War Plan, the operator, the
+// developer PIN or the DIRECTOR code. (Files saved before dev-47 may hold an old
+// developer code: it is ignored.)
 export const SETTINGS_FILE_KIND = 'ect-terminal-settings';
 export const SETTINGS_PARTS = {
   access: 'PERMISSIONS, PAGES, CHAIN MISSIONS AND MISSION GENERATION',
   look: 'DEFAULT LOOK, SOUND AND PAGE LAYOUT',
   economy: 'ECONOMY, RANKS, LIMITS, KARMA AND EVENT NAME',
-  code: 'DEVELOPER CODE (SAME CODE AND RECOVERY KEY AS THE TABLET IT WAS SAVED ON)',
 };
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
-const HEX = /^[0-9a-f]{16,128}$/;
-const okCode = (c) => isObj(c) && ['salt', 'hash', 'rsalt', 'rhash'].every((k) => typeof c[k] === 'string' && HEX.test(c[k]));
 
-export function buildSettingsFile({ version, savedAt = new Date().toISOString(), access, look, economy, code }) {
+export function buildSettingsFile({ version, savedAt = new Date().toISOString(), access, look, economy }) {
   const out = { kind: SETTINGS_FILE_KIND, version, savedAt };
   if (access) out.access = { perms: access.perms ?? {}, pages: access.pages ?? {}, chains: access.chains ?? {}, gen: access.gen ?? {} };
   if (look) out.look = look;
   if (economy) out.economy = economy;
-  if (code && okCode(code)) out.code = code;
   return out;
 }
 
@@ -158,7 +154,6 @@ export function readSettingsFile(text) {
   }
   if (isObj(f.look) && isObj(f.look.look) && isObj(f.look.sound)) parts.look = { look: f.look.look, sound: f.look.sound, order: isObj(f.look.order) ? f.look.order : {} };
   if (isObj(f.economy) && isObj(f.economy.economy)) parts.economy = f.economy;
-  if (okCode(f.code)) parts.code = f.code;
   if (!Object.keys(parts).length) throw new Error('THE FILE HOLDS NO SETTINGS');
   return { version: String(f.version ?? ''), savedAt: String(f.savedAt ?? ''), parts };
 }

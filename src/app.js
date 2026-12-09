@@ -19,6 +19,7 @@ import { SPECIAL, GOAT_LENGTH, HEALTH_LENGTH, CONDITIONS, SEVERITIES, enteredRes
 import { boardsFor, leaderboard as leaderRows } from './leaderboard.js';
 import { TOURS, TOUR_KINDS, tourSteps, clampStep } from './tutorial.js';
 import { readMergeFile, mergeRows, mergePlayers } from './merge.js';
+import { passRecord, checkPassphrase, okPin, makePin, checkPin } from './devlock.js';
 import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput } from './permissions.js';
 import { PAGES, PAGE_CHOICES, ACCESS_MODES, pageChoices, pageAccess, withPage, migratePages, pageOfRoute, pageForAction, pageForInput, pageHideSelector,
   chainAllowed, withChain, cleanOperator, operatorLine, designation, buildSettingsFile, readSettingsFile, SETTINGS_PARTS } from './access.js';
@@ -55,7 +56,8 @@ const prefs = {
 // Access modes. BASIC needs no code: for handing the tablet to someone else.
 // DIRECTOR is the operator's own mode (the DIRECTOR code, set at first start). It is
 // never saved, so closing the app always returns to BASIC. DEVELOPER is entered only by
-// pressing DEVELOPED BY … on the ABOUT page and giving the developer code; it sees and
+// pressing DEVELOPED BY … on the ABOUT page and giving the developer PIN (and, once on each
+// device, the developer passphrase: src/devlock.js); it sees and
 // may do everything, on any tablet. (Older versions stored 'simple', 'basic' or
 // 'complex': all of those are BASIC now.) What BASIC and DIRECTOR may do and see is set in
 // Developer Mode (src/permissions.js, src/access.js).
@@ -512,7 +514,7 @@ const INFO = {
   testinput: ['INPUT RESULTS', 'For a contractor who took the test on another terminal. Terminals never share data, so copy their result here: pick the contractor in step 1, type in their result, and save. It goes on their service record marked PUT IN FROM ANOTHER TERMINAL. Only in modes the developer allows (PERMISSIONS → TESTING); off by default.'],
   factory: ['FACTORY RESET', 'Developer Mode only. Erases everything the terminal keeps on this tablet: all records (LIVE, TRAINING, DEMO), the Codex, the map, the War Plan and agenda, every setting, the operator, both codes and HOLD UPDATES. A backup of LIVE (and TRAINING, if it has records) goes to Downloads first. You must type ERASE. The app stays installed and starts again at TERMINAL REGISTRATION.'],
   operator: ['TERMINAL OPERATOR', 'Who uses this terminal: entered the first time the terminal opens on a tablet. Shown on COMMAND and written on every assignment as ASSIGNED BY. Kept on this tablet only, never in backups or settings files.'],
-  settingsfile: ['TERMINAL SETTINGS FILE', 'Developer Mode only. SAVE SETTINGS FILE puts the defaults of this terminal in one file: permissions, pages and chain missions; the default look, sound and layout; the economy, ranks, limits, karma and event name; and the developer code (scrambled). LOAD it on another tablet in Developer Mode and tick the parts to use. It never holds records, the War Plan, the operator or a DIRECTOR code. Keep it private.'],
+  settingsfile: ['TERMINAL SETTINGS FILE', 'Developer Mode only. SAVE SETTINGS FILE puts the defaults of this terminal in one file: permissions, pages and chain missions; the default look, sound and layout; and the economy, ranks, limits, karma and event name. LOAD it on another tablet in Developer Mode and tick the parts to use. It never holds records, the War Plan, the operator, the developer PIN or a DIRECTOR code.'],
   immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
   waypoints: ['WAYPOINTS', 'Up to five numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1 to 5. Removing one renumbers the rest.'],
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online, or load a map picture saved on this tablet (for example the event map given to players). After that it is stored on this tablet and works offline. Light maps (dark lines on white) are turned around so they glow like the rest of the screen. Use + and - to zoom, and drag to move around."],
@@ -675,7 +677,7 @@ function onInvalid(ev) {
 function ask(title, text, { secret = false, optional = false, value = '', extra = '' } = {}) {
   return new Promise((resolve) => {
     const m = openModal(`<h2>${esc(title)}</h2><p>${esc(text)}</p>
-      <form data-modal-form><div class="row"><input class="grow" name="v" value="${esc(value)}" ${secret ? 'type="password" inputmode="numeric"' : ''} autocomplete="off" ${optional ? '' : 'required'}>
+      <form data-modal-form><div class="row"><input class="grow" name="v" value="${esc(value)}" ${secret === 'words' ? 'type="password" autocapitalize="off" spellcheck="false"' : secret ? 'type="password" inputmode="numeric"' : ''} autocomplete="off" ${optional ? '' : 'required'}>
       ${secret ? '<button type="button" data-reveal aria-label="Show or hide the code">SHOW</button>' : ''}</div>
       <button class="primary" type="submit">OK</button><button type="button" data-close>CANCEL</button>${extra ? `<button type="button" class="txt" data-extra>${esc(extra)}</button>` : ''}</form>`);
     $('[data-extra]', m)?.addEventListener('click', () => { closeModal(); resolve(ask.EXTRA); });
@@ -692,31 +694,51 @@ function ask(title, text, { secret = false, optional = false, value = '', extra 
   });
 }
 
-// ---------------- developer code (guards DEVELOPER mode) ----------------
+// ---------------- developer lock (guards DEVELOPER mode, dev-47) ----------------
+// The developer passphrase is asked once on each device (only its scrambled form is
+// in the code, src/devpass.js); then a 6–8 digit PIN kept on this device. A forgotten
+// PIN is replaced with the passphrase. With no passphrase in src/devpass.js, the PIN alone.
 ask.EXTRA = Symbol('extra');
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 async function sha(text, salt) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${text}`))));
 }
-function makeRecoveryKey() {
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  return [...crypto.getRandomValues(new Uint8Array(12))].map((b, i) => A[b % A.length] + (i === 3 || i === 7 ? '-' : '')).join('');
-}
 const codeRecord = () => { try { return JSON.parse(prefs.get('dcode', 'null')); } catch { return null; } };
+// This device was cleared with the current passphrase (a new passphrase clears every device again).
+const passCleared = () => !passRecord() || prefs.get('devpass', '') === passRecord().salt;
 
-async function setDirectorCode() {
-  const code = await ask('SET DEVELOPER CODE', 'Choose a code of 4 to 8 digits. It is needed to enter DEVELOPER mode. Do not share it with staff.', { secret: true });
-  if (code == null) return false;
-  if (!/^\d{4,8}$/.test(code)) { toast('CODE MUST BE 4 TO 8 DIGITS.', true); return false; }
-  const again = await ask('CONFIRM DEVELOPER CODE', 'Enter the same code again.', { secret: true });
-  if (again !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return false; }
-  const key = makeRecoveryKey();
-  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  const rsalt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  prefs.set('dcode', JSON.stringify({ salt, hash: await sha(code, salt), rsalt, rhash: await sha(key, rsalt) }));
-  showMessage('WRITE THIS RECOVERY KEY DOWN', `<p>If the developer code is ever forgotten, this key unlocks DEVELOPER mode. It is shown <b>only once</b>.</p>
-    <p style="font-size:1.6rem;letter-spacing:.15em"><b>${key}</b></p><p class="caution">Keep it somewhere other than the tablet, e.g. your phone or wallet.</p>`);
+async function setDeveloperPin() {
+  const pin = await ask('SET DEVELOPER PIN', 'Choose a PIN of 6 to 8 digits for DEVELOPER mode on this device. Do not share it.', { secret: true });
+  if (pin == null) return false;
+  if (!okPin(pin)) { toast('PIN MUST BE 6 TO 8 DIGITS.', true); return false; }
+  const c = classifiedCode();
+  if (c && await sha(pin, c.salt) === c.hash) { toast('THAT IS THE DIRECTOR CODE. CHOOSE ANOTHER.', true); return false; }
+  const again = await ask('CONFIRM DEVELOPER PIN', 'Enter the same PIN again.', { secret: true });
+  if (again !== pin) { toast('PINS DID NOT MATCH. NOTHING CHANGED.', true); return false; }
+  prefs.set('dcode', JSON.stringify(await makePin(pin)));
   return true;
+}
+// Asks for the passphrase; true when it is right.
+async function passphraseOk(text) {
+  const words = await ask('DEVELOPER PASSPHRASE', text, { secret: 'words' });
+  if (words == null) return false;
+  toast('CHECKING…');
+  if (!(await checkPassphrase(words))) { toast('ACCESS DENIED. PASSPHRASE NOT RECOGNIZED.', true); return false; }
+  return true;
+}
+// Passphrase, then a new PIN; the device is cleared only once both are done.
+async function clearDevice(text) {
+  if (!(await passphraseOk(text))) return false;
+  toast('PASSPHRASE ACCEPTED. NOW SET THE DEVELOPER PIN FOR THIS DEVICE.');
+  if (!(await setDeveloperPin())) return false;
+  prefs.set('devpass', passRecord().salt);
+  return true;
+}
+function enterDeveloper() {
+  director = false;
+  prefs.set('layout', 'developer');
+  toast('DEVELOPER MODE ACTIVE. ALL CONTROLS UNLOCKED.');
+  render();
 }
 
 // BASIC: no code needed.
@@ -734,36 +756,29 @@ async function toDirector(msg) {
   toast(msg);
   await render();
 }
-// DEVELOPER: needs the developer code (set one first if there is none yet).
+// DEVELOPER: the passphrase once on each device, then the PIN.
 async function toDeveloper() {
   const rec = codeRecord();
-  if (!rec) {
-    toast('FIRST, SET A DEVELOPER CODE.');
-    if (!(await setDirectorCode())) return;
-  } else {
-    const code = await ask('DEVELOPER CODE REQUIRED', 'Enter the developer code to enter DEVELOPER mode.', { secret: true, extra: 'FORGOT CODE? USE RECOVERY KEY' });
-    if (code === ask.EXTRA) return recoverCode();
-    if (code == null) return;
-    if (await sha(code, rec.salt) !== rec.hash) { toast('ACCESS DENIED. INCORRECT CODE.', true); return; }
+  if (passRecord() && (!passCleared() || !rec)) {
+    if (await clearDevice('This device is not cleared for DEVELOPER mode. Enter the developer passphrase (asked once on each device).')) enterDeveloper();
+    return;
   }
-  director = false;
-  prefs.set('layout', 'developer');
-  toast('DEVELOPER MODE ACTIVE. ALL CONTROLS UNLOCKED.');
-  render();
+  if (!rec) { // no passphrase in this version: the PIN alone
+    toast('FIRST, SET A DEVELOPER PIN.');
+    if (await setDeveloperPin()) enterDeveloper();
+    return;
+  }
+  const pin = await ask('DEVELOPER PIN REQUIRED', 'Enter the developer PIN to enter DEVELOPER mode.', { secret: true, extra: passRecord() ? 'FORGOT PIN? USE THE PASSPHRASE' : '' });
+  if (pin === ask.EXTRA) return recoverCode();
+  if (pin == null) return;
+  toast('CHECKING…');
+  if (!(await checkPin(pin, rec))) { toast('ACCESS DENIED. INCORRECT PIN.', true); return; }
+  enterDeveloper();
 }
+// Forgotten PIN: the passphrase sets a new one.
 async function recoverCode() {
-  const rec = codeRecord();
-  if (!rec) { prefs.set('layout', 'developer'); return render(); }
-  const key = await ask('RECOVERY KEY', 'Enter the recovery key that was shown when the developer code was set (dashes optional).');
-  if (key == null) return undefined;
-  const norm = key.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const formatted = `${norm.slice(0, 4)}-${norm.slice(4, 8)}-${norm.slice(8)}`;
-  if (await sha(formatted, rec.rsalt) !== rec.rhash) { toast('RECOVERY KEY NOT RECOGNIZED.', true); return undefined; }
-  prefs.del('dcode');
-  director = false;
-  prefs.set('layout', 'developer');
-  toast('UNLOCKED. DEVELOPER CODE CLEARED: SET A NEW ONE NOW (SETTINGS → ACCESS MODE).');
-  return render();
+  if (!passRecord()) return;
+  if (await clearDevice('Enter the developer passphrase to set a new PIN on this device.')) enterDeveloper();
 }
 
 // First start on a tablet: who operates it (and their DIRECTOR code, if none is set yet).
@@ -795,7 +810,7 @@ async function saveTerminalRegistration(fd) {
     if (!/^\d{4,8}$/.test(fd.code ?? '')) throw new Error('DIRECTOR CODE: 4 TO 8 DIGITS');
     if (fd.code !== fd.code2) throw new Error('THE TWO DIRECTOR CODES DO NOT MATCH');
     const d = codeRecord();
-    if (d && await sha(fd.code, d.salt) === d.hash) throw new Error('THAT IS THE DEVELOPER CODE. CHOOSE ANOTHER');
+    if (d && await checkPin(fd.code, d)) throw new Error('THAT IS THE DEVELOPER PIN. CHOOSE ANOTHER');
     await saveDirectorCode(fd.code);
   }
   prefs.set('operator', JSON.stringify(o));
@@ -821,7 +836,7 @@ let pendingSettings = null; // a file read but not loaded yet
 function settingsFilePanel() {
   return fold('set-file', false, `TERMINAL SETTINGS FILE${q('settingsfile')}`, `
       <p>This terminal's defaults in one file, to set up another tablet the same way. It holds: ${Object.values(SETTINGS_PARTS).map(esc).join('; ')}.</p>
-      <p class="caution">Keep it private: it carries your developer code (scrambled). It never holds records, the War Plan, the operator or anyone's DIRECTOR code.</p>
+      <p class="muted">It never holds records, the War Plan, the operator, the developer PIN or anyone's DIRECTOR code.</p>
       <button class="primary" data-action="settings-file-save">⬇ SAVE SETTINGS FILE</button>
       <label>LOAD A SETTINGS FILE ONTO THIS TABLET</label>
       <input type="file" accept=".json,application/json" data-input="settings-file">
@@ -836,7 +851,6 @@ async function saveSettingsFile() {
     // The saved default when there is one; otherwise what this tablet shows now.
     look: d.custom ? { look: d.look, sound: d.sound, order: d.order } : { look: currentLookPrefs(), sound: soundSettings(), order: orders() },
     economy: { economy: s.economy, maxActivePerContractor: s.maxActivePerContractor, karma: s.karma ?? null, eventName: s.eventName },
-    code: codeRecord(),
   });
   const name = `ECT_TERMINAL_SETTINGS_${new Date().toISOString().slice(0, 10)}.json`;
   downloadFile(name, JSON.stringify(file, null, 2), 'application/json');
@@ -848,7 +862,6 @@ function previewSettingsFile(text) {
   $('#settings-file-preview').innerHTML = `<p>SETTINGS FILE FROM VERSION ${esc(version || '?')}${savedAt ? `, SAVED ${fmtTime(savedAt)}` : ''}. TICK WHAT TO LOAD:</p>
     ${Object.keys(parts).map((k) => `<label><input type="checkbox" data-part="${k}" checked> ${esc(SETTINGS_PARTS[k])}</label>`).join('')}
     ${parts.economy ? `<p class="muted">The economy goes into the ${esc(ENV_NAMES[store.env])} records you are in now.</p>` : ''}
-    ${parts.code ? '<p class="muted">The developer code here becomes the one on this tablet: the same code and recovery key as the tablet the file came from.</p>' : ''}
     <button class="primary" data-action="settings-file-apply">✓ LOAD THESE SETTINGS</button>`;
 }
 async function applySettingsFile() {
@@ -877,7 +890,6 @@ async function applySettingsFile() {
     prefs.set('defaults', JSON.stringify({ look: { ...FACTORY_LOOK, ...f.look.look }, sound: { ...SOUND_DEFAULTS, ...f.look.sound }, order: f.look.order }));
     applyDefaults(savedDefaults());
   }
-  if (picked.includes('code')) prefs.set('dcode', JSON.stringify(f.code));
   pendingSettings = null;
   play('confirm');
   toast(`SETTINGS LOADED: ${picked.length} OF ${Object.keys(f).length} PARTS.`);
@@ -897,7 +909,7 @@ function factoryPanel() {
 async function factoryReset() {
   if (!dev()) return;
   const ok = await confirmBox('FACTORY RESET?', `<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE ON THIS TABLET.</b></p>
-    <p>Erased: LIVE, TRAINING and DEMO records; the Codex and its pictures; the field map and waypoints; the War Plan and the agenda records; every setting, permission and default; the terminal operator; the developer code and the DIRECTOR code; HOLD UPDATES.</p>
+    <p>Erased: LIVE, TRAINING and DEMO records; the Codex and its pictures; the field map and waypoints; the War Plan and the agenda records; every setting, permission and default; the terminal operator; the developer PIN (the passphrase is then asked again) and the DIRECTOR code; HOLD UPDATES.</p>
     <p>A backup of LIVE (and TRAINING, if it has records) is saved to Downloads first. The tablet then starts at TERMINAL REGISTRATION.</p>`, 'CONTINUE…');
   if (!ok) return;
   const typed = await ask('FACTORY RESET', 'Type ERASE to erase everything on this tablet.');
@@ -1133,7 +1145,7 @@ const TABLET_MOVE = `
   <h3>NOT IN THE FILE: SET UP ONCE ON EACH TABLET</h3>
   <ul><li>The field map picture and its waypoints (download the map while online).</li>
     <li>Display, sound and permission settings, page layout: or load a TERMINAL SETTINGS FILE (Developer Mode).</li>
-    <li>The terminal operator, the developer code and the DIRECTOR code.</li></ul>
+    <li>The terminal operator, the developer PIN and the DIRECTOR code.</li></ul>
   <p class="caution">Do it again whenever you switch tablets, and at the end of each day, so the spare is never far behind.</p>`;
 
 // Developer Mode → KIOSK MODE: Android App pinning, built into the tablet, no extra app or cable.
@@ -2063,11 +2075,11 @@ function lockedScreen(view) {
   play('deny');
 }
 async function setClassifiedCode() {
-  const code = await ask('SET DIRECTOR CODE', 'Choose 4 to 8 digits, different from the developer code. If it is lost, only Developer Mode can set a new one.', { secret: true });
+  const code = await ask('SET DIRECTOR CODE', 'Choose 4 to 8 digits, different from the developer PIN. If it is lost, only Developer Mode can set a new one.', { secret: true });
   if (code == null) return;
   if (!/^\d{4,8}$/.test(code)) { toast('CODE MUST BE 4 TO 8 DIGITS.', true); return; }
   const d = codeRecord();
-  if (d && await sha(code, d.salt) === d.hash) { toast('THAT IS THE DEVELOPER CODE. CHOOSE ANOTHER.', true); return; }
+  if (d && await checkPin(code, d)) { toast('THAT IS THE DEVELOPER PIN. CHOOSE ANOTHER.', true); return; }
   if (await ask('CONFIRM DIRECTOR CODE', 'Enter the same code again.', { secret: true }) !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return; }
   await saveDirectorCode(code);
   if (director || dev()) { toast('DIRECTOR CODE SAVED.'); await render(); } else await toDirector('DIRECTOR CODE SAVED.');
@@ -2661,7 +2673,7 @@ async function permissionsScreen(view) {
         <li>Default look, sound and layout; the TERMINAL SETTINGS FILE</li>
         <li>Restore from backup, start new event, erase training data</li>
         <li>Diagnostics, where data is stored, holding updates</li>
-        <li>The developer code, and a new DIRECTOR code when it is lost</li></ul>
+        <li>The developer PIN, and a new DIRECTOR code when it is lost</li></ul>
     </div></div>`;
 }
 
@@ -2795,7 +2807,7 @@ async function settings(view, s) {
       <p class="muted">BASIC = for anyone you hand the tablet to, no code. DIRECTOR = your own mode, with your DIRECTOR code.</p>
       <div>${ACCESS_MODES.map(tierBtn).join('')}</div>
       ${t === 'developer' ? `<p class="caution">DEVELOPER MODE IS ON. Choose BASIC or DIRECTOR to leave it.</p>
-        <button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER CODE' : 'SET DEVELOPER CODE'}</button>
+        <button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER PIN' : 'SET DEVELOPER PIN'}</button>
         <button data-action="classified-set">${classifiedCode() ? 'SET A NEW DIRECTOR CODE' : 'SET THE DIRECTOR CODE'}</button>` : ''}`);
   const common = `${layoutPanel}${operatorPanel()}${environmentPanel}${dataBackupPanel(s)}${tutorialPanel()}${displayPanel()}${soundsPanel()}`;
   if (!can('economy')) { // Developer always can, so it never stops here
@@ -3638,7 +3650,10 @@ async function onClick(ev) {
           return toDeveloper();
         case 'to-developer': return toDeveloper();
         case 'recover-code': return recoverCode();
-        case 'set-code': if (await setDirectorCode()) toast('DEVELOPER CODE SAVED.'); return render();
+        case 'set-code':
+          if (!dev()) return undefined;
+          if (await setDeveloperPin()) { if (passRecord()) prefs.set('devpass', passRecord().salt); toast('DEVELOPER PIN SAVED.'); }
+          return render();
         case 'perms-reset':
           if (!dev()) return undefined;
           prefs.del('perms'); toast('ORIGINAL PERMISSIONS RESTORED.');

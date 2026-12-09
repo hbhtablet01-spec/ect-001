@@ -4,6 +4,15 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-47 (2026-12-09)
+
+**Changed**
+- **Developer Mode lock: passphrase, then PIN.** The first time on each device, DEVELOPED BY asks for the **developer passphrase**, then you choose a **developer PIN** of 6 to 8 digits for that device. After that, only the PIN. FORGOT PIN? USE THE PASSPHRASE sets a new PIN. Only a slow scrambled form of the passphrase is in the app, so it can stay in the public code. Case and extra spaces in the passphrase don't matter.
+- The old 4-digit developer code and its recovery key are gone: each device asks for the passphrase once and sets a new PIN. A FACTORY RESET clears the PIN, so the passphrase is asked again.
+- The TERMINAL SETTINGS FILE no longer carries the developer code (older files that have one load fine; it is ignored).
+
+---
+
 ## 1.0.0-dev-46 (2026-12-09)
 
 **Added**

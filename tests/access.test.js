@@ -78,23 +78,23 @@ test('operator: all three fields, trimmed; written RANK NAME', () => {
 });
 
 test('settings file: round trip, parts, and what it never holds', () => {
-  const code = { salt: 'a'.repeat(32), hash: 'b'.repeat(64), rsalt: 'c'.repeat(32), rhash: 'd'.repeat(64) };
   const file = buildSettingsFile({
     version: 'x', access: { perms: { base: { codex: true } }, pages: { base: { testing: 'hidden' } }, chains: {} },
-    look: { look: { color: 'blue' }, sound: { on: true }, order: {} }, economy: { economy: { currencies: [] }, eventName: 'REV' }, code,
+    look: { look: { color: 'blue' }, sound: { on: true }, order: {} }, economy: { economy: { currencies: [] }, eventName: 'REV' },
   });
   assert.equal(file.kind, SETTINGS_FILE_KIND);
   const back = readSettingsFile(JSON.stringify(file));
-  assert.deepEqual(Object.keys(back.parts).sort(), ['access', 'code', 'economy', 'look']);
+  assert.deepEqual(Object.keys(back.parts).sort(), ['access', 'economy', 'look']);
   assert.equal(back.parts.access.pages.base.testing, 'hidden');
-  for (const k of ['operator', 'warPlan', 'ccode', 'contractors']) assert.ok(!JSON.stringify(file).includes(k), k);
+  for (const k of ['operator', 'warPlan', 'ccode', 'dcode', 'contractors']) assert.ok(!JSON.stringify(file).includes(k), k);
+  assert.ok(!('code' in file));
 });
 
-test('settings file: anything else is refused; a bad code is left out', () => {
+test('settings file: anything else is refused; an old developer code is left out', () => {
   assert.throws(() => readSettingsFile('not json'), /NOT A TERMINAL SETTINGS FILE/);
   assert.throws(() => readSettingsFile(JSON.stringify({ kind: 'ect-backup' })), /NOT A TERMINAL SETTINGS FILE/);
   assert.throws(() => readSettingsFile(JSON.stringify({ kind: SETTINGS_FILE_KIND })), /NO SETTINGS/);
-  const f = readSettingsFile(JSON.stringify({ kind: SETTINGS_FILE_KIND, access: {}, code: { salt: 'zz' } }));
+  const f = readSettingsFile(JSON.stringify({ kind: SETTINGS_FILE_KIND, access: {}, code: { salt: 'a'.repeat(32), hash: 'b'.repeat(64), rsalt: 'c'.repeat(32), rhash: 'd'.repeat(64) } }));
   assert.deepEqual(Object.keys(f.parts), ['access']);
 });
 
