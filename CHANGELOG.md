@@ -4,6 +4,19 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-49 (2026-12-09)
+
+**Changed**
+- The operator's **ROLE** is now called **DEPARTMENT** (registration and SETTINGS → TERMINAL OPERATOR). What was typed before is kept.
+- The Enclave currency's default name is **Credits** (was Requisition Chits). Tablets that still had the old default name show Credits; a name you changed yourself is kept. Preset buttons read CREDITS ONLY and MIXED (CREDITS + MERIT + A FEW CAPS).
+- SHARE THE WAR PLAN no longer mentions the agenda.
+- In BASIC and DIRECTOR, **DATA BACKUP** is at the bottom of SETTINGS.
+
+**Removed**
+- The large DEMO MODE banner at the top (the DEMO tag in the header stays).
+
+---
+
 ## 1.0.0-dev-48 (2026-12-09)
 
 **Added**

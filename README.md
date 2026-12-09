@@ -73,7 +73,7 @@ Under SETTINGS → SOUNDS:
 - **Whoever delivers gets paid.** On REVIEW, set **COMPLETED BY** if someone else brought the deliverable in. **Open bounties** need no assignment or rank: **CASH IN** pays the first person to deliver and closes the bounty. **Ranked missions** are assigned to a contractor who holds the listed rank or higher.
 - **Karma:** kind missions (aid, trade, rescue) add to a contractor's karma and cruel ones (raids, levies, seizures) take away, shown as one of five levels from SCOURGE OF THE WASTES to PARAGON OF THE WASTES. Codex people and factions can be given a karma level too.
 - **Directives (Director and Developer):** a Codex entry can be given an order (for example ATTACK a faction, COMMANDEER a location, MISINFORM about a story). Generated missions and chains then go after it.
-- **Scored rewards** (on by default): Merit = difficulty + risk + strategic value + initiative, each 0–2 (total 0–2 → 1, 3–4 → 2, 5–6 → 3, 7–8 → 5). Credits (Requisition Chits) by benefit: minor 1, useful 2, major 3, critical 5.
+- **Scored rewards** (on by default): Merit = difficulty + risk + strategic value + initiative, each 0–2 (total 0–2 → 1, 3–4 → 2, 5–6 → 3, 7–8 → 5). Credits by benefit: minor 1, useful 2, major 3, critical 5.
 
 ### Field map
 MAP tab: press **GET MAP** once while on Wi-Fi. It downloads Ballahack Airsoft's field map from their website, stores it on the tablet only (not in the app files or backups), and redraws it in the terminal's colors. Zoom with − / + and drag to move. Add up to **5 waypoints** (ADD WAYPOINT, then tap the map); each shows its grid square.
@@ -113,7 +113,7 @@ SETTINGS → DIAGNOSTICS (Developer only):
 
 ### The economy switch
 Under SETTINGS → ECONOMY:
-- One-tap presets: **Chits only**, **Merit/rank only**, **Caps only**, or **Mixed**.
+- One-tap presets: **Credits only**, **Merit/rank only**, **Caps only**, or **Mixed**.
 - Rename any reward, set how much each difficulty pays, and add new types (e.g. "Enclave Patch").
 - "Handed over?" ticked = a physical item, so the app tracks *owed* vs *paid*. Unticked = just recorded (like Merit).
 - Optional event budget per reward (e.g. only 10 caps total). The app warns before promising more.

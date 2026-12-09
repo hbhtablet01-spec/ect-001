@@ -491,3 +491,16 @@ test('lastChangeAt: the newest logged change, null when nothing was done', async
   const after = await store.lastChangeAt();
   assert.ok(after && (!before || after >= before));
 });
+
+test('the Enclave currency is called Credits; old default names are renamed, changed names kept', async () => {
+  const { store } = await fresh();
+  let s = await store.settings();
+  assert.equal(s.economy.currencies.find((c) => c.id === 'chits').name, 'Credits');
+  s.economy.currencies.find((c) => c.id === 'chits').name = 'Requisition Chits';
+  await store.saveSettings(s);
+  assert.equal((await store.settings()).economy.currencies.find((c) => c.id === 'chits').name, 'Credits');
+  s = await store.settings();
+  s.economy.currencies.find((c) => c.id === 'chits').name = 'Scrip';
+  await store.saveSettings(s);
+  assert.equal((await store.settings()).economy.currencies.find((c) => c.id === 'chits').name, 'Scrip');
+});

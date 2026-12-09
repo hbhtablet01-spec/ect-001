@@ -91,7 +91,7 @@ function hideRefused(root) {
 }
 // ---------------- terminal operator (first start) ----------------
 const operator = () => { try { return cleanOperator(readJson('operator', null)); } catch { return null; } };
-// The terminal's department, read from the operator's ROLE (src/departments.js).
+// The terminal's department, read from the operator's DEPARTMENT field (stored as `role`) (src/departments.js).
 // MISSION GENERATION settings (PERMISSIONS page): departments on or off, and each one's mix.
 const genConfig = () => readJson('genconfig', {});
 const department = () => departmentFor(operator()?.role, genConfig());
@@ -473,7 +473,7 @@ const INFO = {
   bounties: ['OPEN BOUNTIES', 'Anyone may go after these, whatever their rank, and nobody has to sign up first. The first person to bring the deliverable in is paid with CASH IN, and the bounty closes. A player who is not registered yet can be added right there by callsign.'],
   board: ['RANKED MISSIONS', 'These are assigned to one contractor, who must hold the listed rank or higher. The rank limits who may TAKE the mission. If someone else steals the goods and delivers them, pick that person under COMPLETED BY on the REVIEW screen. Change WHO CAN DO IT to turn a mission into an open bounty or move its rank. Missions where the CDC hands something over, and chain parts, cannot be open bounties.'],
   warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Seen and changed in DIRECTOR and Developer mode, and in BASIC only if the developer shows it there (PERMISSIONS → PAGES). Cleared by START NEW EVENT, after a backup. SCARCITY limits how many of an item one mission asks for (common 2/4/6, uncommon 1/2/3, rare 1/1/2 for easy/standard/hard; unique always 1, one mission at a time) and rarer items pay more. Missions never ask for more than is still needed or exists. PRIORITY sets how often an item or place comes up. Rows left blank are ignored."],
-  planfile: ['SHARE THE WAR PLAN', 'The War Plan is the same for the whole Enclave, so one terminal can fill it in and pass it on. SAVE WAR PLAN FILE puts the saved War Plan in one file. On another terminal, LOAD it and choose REPLACE (use the file instead) or ADD TO MY WAR PLAN (lists and tables from both; your own answers kept where you have them). Each terminal keeps its own MISSION FOCUS. The file never holds the agenda, the Codex, records or codes.'],
+  planfile: ['SHARE THE WAR PLAN', 'The War Plan is the same for the whole Enclave, so one terminal can fill it in and pass it on. SAVE WAR PLAN FILE puts the saved War Plan in one file. On another terminal, LOAD it and choose REPLACE (use the file instead) or ADD TO MY WAR PLAN (lists and tables from both; your own answers kept where you have them). Each terminal keeps its own MISSION FOCUS. The file never holds the Codex, records or codes.'],
   objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
   examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
   arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. BASIC and DIRECTOR mode may arrange sections and tiles (not the tabs) when it is ticked on the PERMISSIONS page. The new order is used in every access mode on this tablet. The WAR PLAN page is arranged in DIRECTOR mode, with the same button. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND (Developer Mode) to keep it as the default.'],
@@ -510,7 +510,7 @@ const INFO = {
   pageperms: ['PAGES', 'SHOWN: the page works as normal. [CLASSIFIED]: its tab shows a padlock and opening it asks for the DIRECTOR code (BASIC only: DIRECTOR already has it). HIDDEN: no tab and no links. COMMAND, SETTINGS, HELP and ABOUT are always shown. The [CLASSIFIED] page (the agenda) is never plainly shown in BASIC. The tutorial skips pages that are not shown.'],
   chainperms: ['CHAIN MISSIONS', 'Every chain starts OFF. Tick a chain to put it on the START A CHAIN MISSION list in that mode. Chains built on directives are for DIRECTOR mode only, and need THE AGENDA SHAPES GENERATED MISSIONS. Parts already on the board or out with a contractor are not affected.'],
   devswitches: ['DEVELOPER SWITCHES', 'Kept on this tablet only. DIRECTOR MODE WITHOUT A CODE: the DIRECTOR button (and any page marked [CLASSIFIED]) opens with one tap, and a new registration asks for no code. Off on every tablet to start.'],
-  gencfg: ['MISSION GENERATION', 'Each terminal works for the department named in the ROLE of its operator (CDC, INTELLIGENCE, SCIENCE, QUARTERMASTER, COMMUNICATIONS, ARMED FORCES), or for THE ENCLAVE when none is named. The department sets the wording of missions, its chain names, and its mix: how often each kind of mission comes up. Every department starts ON with its own mix. These settings travel in the TERMINAL SETTINGS FILE (with the permissions); THE AGENDA SHAPES GENERATED MISSIONS never does.'],
+  gencfg: ['MISSION GENERATION', 'Each terminal works for the department its operator typed under DEPARTMENT (CDC, INTELLIGENCE, SCIENCE, QUARTERMASTER, COMMUNICATIONS, ARMED FORCES), or for THE ENCLAVE when none is named. The department sets the wording of missions, its chain names, and its mix: how often each kind of mission comes up. Every department starts ON with its own mix. These settings travel in the TERMINAL SETTINGS FILE (with the permissions); THE AGENDA SHAPES GENERATED MISSIONS never does.'],
   merge: ['SOUVENIR MERGE', 'Developer Mode only, for after the event. Load the backup file of every terminal (yours and your friends\'). Rows with the same PLAYER name become one player: their contracts, bounties, karma and commendations from every terminal are put together (commendations like PROVEN ASSET count contracts from all of them; rank ones come from each terminal). Save a combined souvenir GIF or web page for each player. Nothing is saved or changed, and the page forgets the files when you leave it. Officer notes, locations and anything [CLASSIFIED] are never used. Keep players\' contact details outside the terminal.'],
   testinput: ['INPUT RESULTS', 'For a contractor who took the test on another terminal. Terminals never share data, so copy their result here: pick the contractor in step 1, type in their result, and save. It goes on their service record marked PUT IN FROM ANOTHER TERMINAL. Only in modes the developer allows (PERMISSIONS → TESTING); off by default.'],
   factory: ['FACTORY RESET', 'Developer Mode only. Erases everything the terminal keeps on this tablet: all records (LIVE, TRAINING, DEMO), the Codex, the map, the War Plan and agenda, every setting, the operator, both codes and HOLD UPDATES. A backup of LIVE (and TRAINING, if it has records) goes to Downloads first. You must type ERASE. The app stays installed and starts again at TERMINAL REGISTRATION.'],
@@ -796,8 +796,8 @@ function registerTerminal() {
       <p>This terminal is not registered yet. Enter who will operate it. It is kept on this tablet only, and written on the records you make (ASSIGNED BY on every assignment).</p>
       <label for="op-name">NAME</label><input id="op-name" name="name" required maxlength="40" autocomplete="off" placeholder="e.g. Ellis Crowe">
       <label for="op-rank">RANK</label><input id="op-rank" name="rank" required maxlength="40" autocomplete="off" placeholder="e.g. Major">
-      <label for="op-role">ROLE</label><input id="op-role" name="role" required maxlength="40" autocomplete="off" placeholder="e.g. Field Commander, CDC">
-      <p class="muted">Put your department in the ROLE: ${DEPARTMENTS.filter((d) => d.keywords.length).map((d) => esc(d.short)).join(', ')}. It decides the wording of your missions.</p>
+      <label for="op-role">DEPARTMENT</label><input id="op-role" name="role" required maxlength="40" autocomplete="off" placeholder="e.g. CDC">
+      <p class="muted">Name your DEPARTMENT: ${DEPARTMENTS.filter((d) => d.keywords.length).map((d) => esc(d.short)).join(', ')}. It decides the wording of your missions.</p>
       ${needCode ? `<h3>YOUR DIRECTOR CODE</h3>
       <p class="muted">4 to 8 digits. It opens DIRECTOR mode, your own mode on this terminal, and any page marked [CLASSIFIED]. Hand the tablet to anyone else in BASIC mode.</p>
       <label for="op-code">DIRECTOR CODE</label><input id="op-code" name="code" type="password" inputmode="numeric" required pattern="[0-9]{4,8}" maxlength="8" autocomplete="off">
@@ -825,9 +825,9 @@ function operatorPanel() {
   const o = operator();
   const field = (k, label) => `<label for="so-${k}">${label}</label><input id="so-${k}" name="${k}" required maxlength="40" autocomplete="off" value="${esc(o?.[k])}">`;
   return fold('set-operator', false, `TERMINAL OPERATOR: ${esc(operatorLine(o))}${q('operator')}`, `<form data-form="operator">
-      <p>DEPARTMENT: <b>${esc(department().name)}</b> <span class="muted">(READ FROM THE ROLE)</span></p>
+      <p>DEPARTMENT: <b>${esc(department().name)}</b> <span class="muted">(READ FROM THE DEPARTMENT TYPED BELOW)</span></p>
       <p class="muted">Who uses this terminal. Shown on COMMAND and written on every assignment (ASSIGNED BY). Kept on this tablet only: not in backups or settings files.</p>
-      ${field('name', 'NAME')}${field('rank', 'RANK')}${field('role', 'ROLE')}
+      ${field('name', 'NAME')}${field('rank', 'RANK')}${field('role', 'DEPARTMENT')}
       <button class="primary" type="submit">✓ SAVE OPERATOR</button></form>`);
 }
 
@@ -1066,7 +1066,6 @@ async function render() {
   const banners = [
     dev() ? '<div class="dev-bar">◆ DEVELOPER MODE — ALL CONTROLS UNLOCKED ◆</div>' : '',
     store.env === 'training' ? '<div class="sim-bar">◆ TRAINING SIMULATION — PRACTICE DATA ONLY ◆</div>' : '',
-    store.env === 'demo' ? '<div class="sim-bar">◆ DEMO MODE — SAMPLE DATA FOR DEMONSTRATION ◆</div>' : '',
   ].join('');
   $('#app').innerHTML = `
     ${director ? '<button class="director-bar" data-action="to-base" title="Return to Basic Mode">Director Access Enabled</button>' : ''}
@@ -2029,7 +2028,7 @@ async function warplan(view, s) {
       <button class="primary" data-action="example">↻ REFRESH EXAMPLE</button>
       <div id="example"></div></div>
     ${fold('plan-file', false, `SHARE THE WAR PLAN${q('planfile')}`, `
-      <p class="muted">The War Plan only: never the agenda, the Codex, records or codes. For Enclave personnel only.</p>
+      <p class="muted">The War Plan only: never the Codex, records or codes. For Enclave personnel only.</p>
       <button class="primary" data-action="plan-file-save">⬇ SAVE WAR PLAN FILE</button>
       <label>LOAD A WAR PLAN FILE FROM ANOTHER TERMINAL</label>
       <input type="file" accept=".json,application/json" data-input="plan-file">
@@ -2648,11 +2647,11 @@ function genPanel() {
   const mixSel = (d, cat) => `<select data-input="genmix" data-id="${d.id}|${esc(cat)}" aria-label="${esc(d.name)}: ${esc(cat)}">${MIX_LEVELS
     .map(([v, label]) => `<option value="${v}" ${mixOf(d, cat, cfg) === v ? 'selected' : ''}>${label}</option>`).join('')}</select>`;
   return `<div class="panel" id="gen"><h2>MISSION GENERATION${q('gencfg')}</h2>
-      <p>THIS TERMINAL: <b>${esc(here.name)}</b> <span class="muted">(FROM THE OPERATOR'S ROLE)</span></p>
+      <p>THIS TERMINAL: <b>${esc(here.name)}</b> <span class="muted">(FROM THE OPERATOR'S DEPARTMENT)</span></p>
       <label><input type="checkbox" data-input="devswitch" data-id="agendagen" ${agendaInMissions() ? 'checked' : ''}> THE AGENDA SHAPES GENERATED MISSIONS</label>
       <p class="muted">Off: generated missions and chains ignore [CLASSIFIED] directives, and STANDING ORDERS cannot be started. Kept on this tablet only. Turn it on only on your own tablet.</p>
       <h3>DEPARTMENTS AND THEIR MISSION MIX</h3>
-      <p class="muted">ON: a terminal whose ROLE names the department gets its wording, its chain names and its mix. OFF: it works for THE ENCLAVE instead. The mix says how often each kind of mission comes up when no category is picked: OFF never, LESS, NORMAL, MORE, MOST. Example: set GATHER INTEL to MORE for the CDC to give it more intelligence work.</p>
+      <p class="muted">ON: a terminal whose operator DEPARTMENT names it gets its wording, its chain names and its mix. OFF: it works for THE ENCLAVE instead. The mix says how often each kind of mission comes up when no category is picked: OFF never, LESS, NORMAL, MORE, MOST. Example: set GATHER INTEL to MORE for the CDC to give it more intelligence work.</p>
       <div class="table-wrap"><table class="perms"><tr><th>DEPARTMENT</th><th>ON</th>${CATEGORIES.map((c) => `<th>${esc(c.toUpperCase())}</th>`).join('')}</tr>
         ${DEPARTMENTS.map((d) => `<tr><td>${esc(d.name)}</td><td>${d.id === 'enclave' ? '—' : `<input type="checkbox" data-input="genon" data-id="${d.id}" aria-label="${esc(d.name)} on" ${departmentOn(d, cfg) ? 'checked' : ''}>`}</td>${CATEGORIES.map((c) => `<td>${mixSel(d, c)}</td>`).join('')}</tr>`).join('')}</table></div>
       <button class="warn" data-action="gen-reset">↺ ORIGINAL MISSION GENERATION</button>
@@ -2848,11 +2847,12 @@ async function settings(view, s) {
       ${t === 'developer' ? `<p class="caution">DEVELOPER MODE IS ON. Choose BASIC or DIRECTOR to leave it.</p>
         <button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER PIN' : 'SET DEVELOPER PIN'}</button>
         <button data-action="classified-set">${classifiedCode() ? 'SET A NEW DIRECTOR CODE' : 'SET THE DIRECTOR CODE'}</button>` : ''}`);
-  const common = `${layoutPanel}${operatorPanel()}${environmentPanel}${dataBackupPanel(s)}${tutorialPanel()}${displayPanel()}${soundsPanel()}`;
+  const common = `${layoutPanel}${operatorPanel()}${environmentPanel}${dev() ? dataBackupPanel(s) : ''}${tutorialPanel()}${displayPanel()}${soundsPanel()}`;
+  const backupLast = dev() ? '' : dataBackupPanel(s); // BASIC and DIRECTOR: at the bottom
   if (!can('economy')) { // Developer always can, so it never stops here
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
-      ${common}
+      ${common}${backupLast}
       <p class="muted">ECT-001 · APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
     return;
   }
@@ -2907,7 +2907,7 @@ async function settings(view, s) {
       <button class="warn" data-action="new-event">START NEW EVENT…</button>
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}`, 'warn')}
     <div id="diagnostics">${diagnosticsPanel()}</div>
-    ${dataLocationsPanel()}${factoryPanel()}`}
+    ${dataLocationsPanel()}${factoryPanel()}`}${backupLast}
     <p class="muted">ECT-001 · APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
 }
 

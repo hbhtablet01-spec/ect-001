@@ -6,10 +6,10 @@
 import { SCARCITY } from './content.js';
 
 export const PRESETS = {
-  chits: { label: 'Chits only', enabled: ['chits'] },
+  chits: { label: 'Credits only', enabled: ['chits'] },
   rank: { label: 'Merit / rank only', enabled: ['merit'] },
   caps: { label: 'Caps only', enabled: ['caps'] },
-  mixed: { label: 'Mixed (chits + Merit + a few caps)', enabled: ['chits', 'merit', 'caps'] },
+  mixed: { label: 'Mixed (Credits + Merit + a few caps)', enabled: ['chits', 'merit', 'caps'] },
 };
 
 // Not a reward: ranks based on MISSIONS count the missions (and bounties) a contractor
@@ -28,7 +28,7 @@ export function defaultEconomy() {
     currencies: [
       // physical: true means something is physically handed over, so the
       // ledger tracks "owed" vs "paid". false = just recorded (like Merit).
-      { id: 'chits', name: 'Requisition Chits', physical: true, enabled: true, amounts: { easy: 1, standard: 2, hard: 3 } },
+      { id: 'chits', name: 'Credits', physical: true, enabled: true, amounts: { easy: 1, standard: 2, hard: 3 } },
       { id: 'merit', name: 'Merit', physical: false, enabled: true, amounts: { easy: 1, standard: 2, hard: 4 } },
       { id: 'caps', name: 'Caps', physical: true, enabled: true, amounts: { easy: 0, standard: 0, hard: 1 } },
     ],

@@ -100,7 +100,7 @@ export function cleanOperator(raw) {
   const o = {};
   for (const [k, max] of Object.entries(OPERATOR_LIMITS)) {
     o[k] = String(raw?.[k] ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
-    if (!o[k]) throw new Error(`${k.toUpperCase()} REQUIRED`);
+    if (!o[k]) throw new Error(`${k === 'role' ? 'DEPARTMENT' : k.toUpperCase()} REQUIRED`);
   }
   return o;
 }

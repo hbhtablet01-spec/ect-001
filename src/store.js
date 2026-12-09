@@ -22,7 +22,7 @@ import { cleanPlan, planOptions } from './warplan.js';
 import { departmentPools } from './departments.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-48';
+export const APP_VERSION = '1.0.0-dev-49';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -123,7 +123,10 @@ export class Store {
 
   // ---------- settings ----------
   async settings() {
-    return { ...defaultSettings(), ...(await this.getMeta('settings')) };
+    const s = { ...defaultSettings(), ...(await this.getMeta('settings')) };
+    // dev-49: the Enclave currency's default name is Credits (a name someone changed is kept).
+    for (const c of s.economy?.currencies ?? []) if (c.id === 'chits' && c.name === 'Requisition Chits') c.name = 'Credits';
+    return s;
   }
   async saveSettings(s) {
     const problems = validateEconomy(s.economy);
