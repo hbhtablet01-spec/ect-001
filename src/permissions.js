@@ -1,4 +1,4 @@
-// PERMISSIONS: what BASE and DIRECTOR mode may do. Set in Developer Mode.
+// PERMISSIONS: what BASIC and DIRECTOR mode may do. Set in Developer Mode.
 // DEVELOPER may always do all of it. Which PAGES each mode sees, and which chain
 // missions it may start, are set beside this list (src/access.js). Never listed here:
 // - Codex fields marked [CLASSIFIED] and directives (DIRECTOR mode and Developer);

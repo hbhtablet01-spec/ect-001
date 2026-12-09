@@ -87,12 +87,11 @@ export async function seedDemo(store) {
   const part1 = await store.assign(chain.id, who.COPPERHEAD, { override: true });
   await store.review(part1.id, 'approve', 'Chain part 1 done.'); // part 2 is now reserved for COPPERHEAD
 
-  // Still open: something for REVIEW, including one sent back for revision.
+  // Still open: something for REVIEW.
   await job('VULTURE');
   await job('MAGPIE');
   await job('ASH');
-  const back = await job('NIGHTJAR');
-  await store.review(back.id, 'revise', 'Photo too dark to make out. Bring a clearer one.');
+  await job('NIGHTJAR');
 
   // Two open bounties left on the board for anyone.
   for (let i = 0; i < 2; i++) await publish(true);

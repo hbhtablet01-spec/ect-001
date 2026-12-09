@@ -87,12 +87,11 @@ test('caps budget blocks over-promising', async () => {
   await assert.rejects(store.assign((await store.createMission(gen(31))).id, c.id), /BUDGET/);
 });
 
-test('revise keeps it active; fail and cancel close it without reward', async () => {
+test('NEEDS REVISION is gone; fail and cancel close it without reward', async () => {
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'A' });
   const a = await store.assign((await store.createMission(gen(40, 'easy'))).id, c.id);
-  const r = await store.review(a.id, 'revise', 'add a slogan');
-  assert.equal(r.assignment.status, 'assigned');
+  await assert.rejects(store.review(a.id, 'revise', 'add a slogan'), /bad decision/);
   await store.review(a.id, 'fail');
   assert.equal((await store.all('ledger')).length, 0);
 });

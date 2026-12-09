@@ -22,15 +22,15 @@ features for files opened that way, so always use the start script.
 | CONTRACTORS | Register a player by callsign (gets an ID like CTR-0001), see their service record and rank, note their last known location |
 | MISSIONS | Generate a mission, regenerate, publish. Write one by hand. Start a 3-part chain mission |
 | ASSIGN | Pick player + mission, confirm, read them the briefing |
-| REVIEW | Check their deliverable against the list: Approve, Needs revision, Failed, Cancel |
+| REVIEW | Check their deliverable against the list: Approve, Failed, Cancel (not done yet: leave it open) |
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
 | MAP | Ballahack field map in the terminal's colors, stored for offline use |
 | CODEX | Lore entries with terminal-style portraits (people also get a last known location); edited in Director and Developer modes |
-| [CLASSIFIED] | Opens with the Director code (in Director mode the tab reads WAR PLAN): the director's agenda, and the War Plan: this year's goals, rivals and targets, which steer the mission generator. The developer can also give Base its own WAR PLAN tab |
-| SETTINGS | Access mode (Base/Director), terminal operator, training mode, data backup, display, sounds; in Director and Developer: economy, ranks, limits; in Developer: terminal settings file, defaults, restore, new event, diagnostics |
+| [CLASSIFIED] | Opens with the Director code (in Director mode the tab reads WAR PLAN): the director's agenda, and the War Plan: this year's goals, rivals and targets, which steer the mission generator. The developer can also give Basic its own WAR PLAN tab |
+| SETTINGS | Access mode (Basic/Director), terminal operator, training mode, data backup, display, sounds; in Director and Developer: economy, ranks, limits; in Developer: terminal settings file, souvenir merge, defaults, restore, new event, diagnostics, factory reset |
 | HELP | Plain-language instructions and glossary, inside the app |
 | TUTORIAL | Two guided tours, each switched on and off on HELP or under SETTINGS → TUTORIAL: PARTIAL (the five everyday jobs, 9 steps) and FULL (every page, 28 steps). Steps for anything turned off on the PERMISSIONS page are left out. On a landscape tablet the box sits in a column on the right |
-| PERMISSIONS | Developer Mode only: which pages Base and Director see (shown, [CLASSIFIED] or hidden), what they may do (including ARRANGE) and which chain missions they may start. HOLD UPDATES is under SETTINGS → UPDATES in Developer Mode |
+| PERMISSIONS | Developer Mode only: which pages Basic and Director see (shown, [CLASSIFIED] or hidden), what they may do (including ARRANGE) and which chain missions they may start. HOLD UPDATES is under SETTINGS → UPDATES in Developer Mode |
 
 Every section heading has a **?** button that pops up a one-line explanation.
 
@@ -57,14 +57,14 @@ Under SETTINGS → SOUNDS:
 - **Commendations:** badges on the service record, earned from what is on file (first contract, 5 and 10 contracts, delivering someone else's contract, 3 bounties, a full chain, intel, rank, every kind of mission) or awarded by hand. The officer is told at APPROVE or CASH IN. The service record can be saved as a souvenir GIF or web page (no officer notes).
 
 ### One website for every terminal
-- **First start:** each tablet asks once for its **terminal operator** (name, rank, role) and, if none is set yet, their own **Director code**. Kept on that tablet only, never in backups. The operator shows on COMMAND and is written on every assignment as **ASSIGNED BY**. Changed under SETTINGS → TERMINAL OPERATOR (Director mode, unless the developer allows Base).
+- **First start:** each tablet asks once for its **terminal operator** (name, rank, role) and, if none is set yet, their own **Director code**. Kept on that tablet only, never in backups. The operator shows on COMMAND and is written on every assignment as **ASSIGNED BY**. Changed under SETTINGS → TERMINAL OPERATOR (Director mode, unless the developer allows Basic).
 - **Terminal settings file:** in Developer Mode, SETTINGS → TERMINAL SETTINGS FILE saves this terminal's defaults (permissions, pages and chain missions; default look, sound and layout; economy, ranks, limits, karma and event name; the developer code, scrambled) in one file. Loading it on another tablet, in Developer Mode, sets that tablet up the same way; you tick which parts to load. It never holds records, the War Plan, the operator or a Director code. Keep it private.
 
-### Access modes: Base and Director
-- **Base:** for anyone the tablet is handed to. Everything needed to run the CDC, as far as the developer allows. No code.
-- **Director:** the operator's own mode, with their Director code. Shows classified Codex fields, directives and the [CLASSIFIED] page (its tab then reads WAR PLAN), and adds limit overrides, Codex editing, intel reports, souvenirs, reward corrections and economy/ranks/limits setup. The same code opens any page marked [CLASSIFIED] in Base. A plain **Director Access Enabled** line shows at the top: tap it to return to Base. Closing the app also returns to Base. A lost Director code can be replaced in Developer Mode.
+### Access modes: Basic and Director
+- **Basic:** for anyone the tablet is handed to. Everything needed to run the CDC, as far as the developer allows. No code.
+- **Director:** the operator's own mode, with their Director code. Shows classified Codex fields, directives and the [CLASSIFIED] page (its tab then reads WAR PLAN), and adds limit overrides, Codex editing, intel reports, souvenirs, reward corrections and economy/ranks/limits setup. The same code opens any page marked [CLASSIFIED] in Basic. A plain **Director Access Enabled** line shows at the top: tap it to return to Basic. Closing the app also returns to Basic. A lost Director code can be replaced in Developer Mode.
 - **Developer:** not on the ACCESS MODE list. It has its own way in and needs the **developer code**; a one-time **recovery key** is shown when the code is set (write it down off the tablet). It sees and may do everything on any tablet, including what is marked [CLASSIFIED], plus **PERMISSIONS**, page layout, default look & sound, the terminal settings file, restore, new event, diagnostics and the data-location guide. A red DEVELOPER MODE banner shows while it is on.
-- **Pages:** on the PERMISSIONS page each page is SHOWN, [CLASSIFIED] (a padlock on the tab; opening it asks for the Director code) or HIDDEN for Base, and SHOWN or HIDDEN for Director. COMMAND, SETTINGS, HELP and ABOUT are always shown. The agenda is never plainly shown in Base; the War Plan can be. The tutorial skips pages that are not shown.
+- **Pages:** on the PERMISSIONS page each page is SHOWN, [CLASSIFIED] (a padlock on the tab; opening it asks for the Director code) or HIDDEN for Basic, and SHOWN or HIDDEN for Director. COMMAND, SETTINGS, HELP and ABOUT are always shown. The agenda is never plainly shown in Basic; the War Plan can be. The tutorial skips pages that are not shown.
 
 ### Missions: tangible deliverables only
 - Every mission ends with something physical handed over at the terminal: caps, gameplay items, a marked item, or proof such as a photo or signature.

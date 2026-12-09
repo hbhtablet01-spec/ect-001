@@ -4,6 +4,23 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-40 (2026-12-09)
+
+**New**
+- **Factory reset** (SETTINGS → FACTORY RESET, Developer Mode). Erases everything the terminal keeps on the tablet: LIVE, TRAINING and DEMO records, the Codex, the map, the War Plan and agenda, every setting and permission, the operator, both codes and HOLD UPDATES. A backup of LIVE (and TRAINING, if it has records) is saved to Downloads first, and you must type ERASE. The app stays installed and starts again at TERMINAL REGISTRATION.
+- **Souvenir merge** (SETTINGS → SOUVENIR MERGE, Developer Mode, for after the event).
+  - Load the backup files of every terminal. Rows with the same player name become one player; rename a row to join or split records, or untick it to leave it out.
+  - Each player gets one combined record: contracts, bounties, karma and commendations from every terminal, saved as a souvenir GIF or web page.
+  - Nothing is saved or changed, and the page forgets the files when you leave it. Officer notes, locations and anything [CLASSIFIED] are never used.
+
+**Changed**
+- The everyday access mode is now called **BASIC** (it was BASE), so it is not mixed up with bases on the field.
+- **NEEDS REVISION** is gone from REVIEW. A mission that is not done yet simply stays open. Old records still show it in their history.
+- The loading screens no longer have a SKIP button: tap anywhere to skip, as before.
+- In Developer Mode the PERMISSIONS panel on SETTINGS folds up like the other sections.
+
+---
+
 ## 1.0.0-dev-39 (2026-12-09)
 
 **One website for every terminal.** Each tablet now has its own operator and its own settings, so friends use the same web address.

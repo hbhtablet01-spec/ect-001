@@ -17,7 +17,7 @@ test('demo: a separate database, filled with sample records, refilled on reset',
   assert.equal(s.eventName, 'DEMONSTRATION');
   assert.equal(cs.length, 8);
   assert.ok(cs.every((c) => c.icon));
-  assert.ok(as.some((a) => a.status === 'assigned' && a.history.some((h) => h.status === 'revision requested')));
+  assert.ok(as.some((a) => a.status === 'assigned'));
   assert.ok(as.some((a) => a.status === 'failed') && as.some((a) => a.bounty) && as.some((a) => a.completedBy));
   assert.ok(ms.some((m) => m.status === 'available' && m.access === 'open'));
   assert.ok(ls.some((e) => e.paidAt) && ls.some((e) => e.physical && !e.paidAt));

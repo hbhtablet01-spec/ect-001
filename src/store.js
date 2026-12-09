@@ -21,7 +21,7 @@ function pictureFields({ icon, pic } = {}) {
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-39';
+export const APP_VERSION = '1.0.0-dev-40';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -460,7 +460,8 @@ export class Store {
   }
 
   /**
-   * decision: 'approve' | 'revise' | 'fail' | 'cancel'
+   * decision: 'approve' | 'fail' | 'cancel'. (NEEDS REVISION was removed in dev-40: to send
+   * someone back out, just leave the mission open. Old records may still show it in their history.)
    * Approval writes the assignment AND its reward entries in ONE transaction,
    * and reward entries use fixed IDs, so a double-tap can never pay twice.
    * completedBy: on approval, the contractor who actually brought the
@@ -468,7 +469,7 @@ export class Store {
    * and any next chain part. Defaults to the assigned contractor.
    */
   async review(assignmentId, decision, note = '', { completedBy = null } = {}) {
-    if (!['approve', 'revise', 'fail', 'cancel'].includes(decision)) throw new Error('bad decision');
+    if (!['approve', 'fail', 'cancel'].includes(decision)) throw new Error('bad decision');
     const settings = await this.settings();
     const genOptions = await this.generatorOptions();
     const tx = this.db.transaction(['meta', 'assignments', 'ledger', 'missions', 'contractors', 'log'], 'readwrite');
@@ -486,15 +487,10 @@ export class Store {
     }
     const now = new Date().toISOString();
     let unlocked = null;
-    if (decision === 'revise') {
-      a.history.push({ at: now, status: 'revision requested', note });
-      a.lastNote = note;
-    } else {
-      a.status = { approve: 'approved', fail: 'failed', cancel: 'cancelled' }[decision];
-      a.reviewedAt = now;
-      a.history.push({ at: now, status: a.status, note });
-      a.lastNote = note;
-    }
+    a.status = { approve: 'approved', fail: 'failed', cancel: 'cancelled' }[decision];
+    a.reviewedAt = now;
+    a.history.push({ at: now, status: a.status, note });
+    a.lastNote = note;
     if (decision === 'approve') {
       for (const [currencyId, amount] of Object.entries(a.reward)) {
         const cur = settings.economy.currencies.find((c) => c.id === currencyId);

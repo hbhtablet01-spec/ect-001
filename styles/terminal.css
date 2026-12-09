@@ -187,7 +187,6 @@ pre.report { white-space: pre-wrap; word-break: break-word; font-size: .85rem; b
   position: fixed; inset: 0; background: var(--bg); z-index: 20; padding: 24px 30px; white-space: pre-wrap;
   font-size: 1rem; line-height: 1.6;
 }
-#boot .skip, #standby .skip { position: absolute; bottom: 30px; right: 30px; }
 #boot .cursor { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 

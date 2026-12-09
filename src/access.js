@@ -25,10 +25,10 @@ export const PAGES = [
   { id: 'testing', label: 'TESTING: G.O.A.T. AND HEALTH SCREENING', base: 'shown', director: 'shown',
     actions: ['test-start', 'test-answer', 'test-quit', 'test-back'], hide: '[data-test-link]' },
   { id: 'summary', label: 'EVENT SUMMARY', base: 'shown', director: 'shown', actions: ['copy-summary', 'save-summary'] },
-  // BASE: HIDDEN to start, so BASE sees only the [CLASSIFIED] padlock. SHOWN or
+  // BASIC: HIDDEN to start, so BASIC sees only the [CLASSIFIED] padlock. SHOWN or
   // [CLASSIFIED] gives it its own WAR PLAN tab there.
   { id: 'warplan', label: 'WAR PLAN', base: 'hidden', director: 'shown' },
-  // The agenda can never be plainly shown in BASE: at most it asks for the code.
+  // The agenda can never be plainly shown in BASIC: at most it asks for the code.
   { id: 'classified', label: '[CLASSIFIED]: THE DIRECTOR\'S AGENDA', base: 'classified', director: 'shown', never: ['shown'] },
 ];
 const byPage = Object.fromEntries(PAGES.map((p) => [p.id, p]));
