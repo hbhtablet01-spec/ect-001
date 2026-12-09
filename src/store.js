@@ -21,7 +21,7 @@ function pictureFields({ icon, pic } = {}) {
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-38';
+export const APP_VERSION = '1.0.0-dev-39';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -414,7 +414,8 @@ export class Store {
   }
 
   // ---------- assignments ----------
-  async assign(missionId, contractorId, { override = false } = {}) {
+  // by: who assigned it (the terminal operator, "RANK NAME"), kept on the record.
+  async assign(missionId, contractorId, { override = false, by = '' } = {}) {
     const settings = await this.settings();
     const ledger = await this.all('ledger');
     const tx = this.db.transaction(['meta', 'missions', 'contractors', 'assignments', 'log'], 'readwrite');
@@ -447,6 +448,8 @@ export class Store {
       assignedAt: new Date().toISOString(),
       history: [{ at: new Date().toISOString(), status: 'assigned' }],
     };
+    const who = String(by ?? '').trim().slice(0, 82);
+    if (who) a.assignedBy = who;
     tx.objectStore('assignments').add(a);
     if (m.reservedFor) { m.status = 'withdrawn'; tx.objectStore('missions').put(m); }
     // One-of-a-kind items: off the board while someone holds the mission.

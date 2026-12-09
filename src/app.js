@@ -17,7 +17,9 @@ import { seedDemo, seedDemoCodex } from './demo.js';
 import { SPECIAL, GOAT_LENGTH, HEALTH_LENGTH, drawTest, specialFromPicks, cleanSpecial, specialTotal, occupationFor, diagnosisFromPicks, diagnosisView } from './testing.js';
 import { boardsFor, leaderboard as leaderRows } from './leaderboard.js';
 import { TOURS, TOUR_KINDS, tourSteps, clampStep } from './tutorial.js';
-import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput, needForPage } from './permissions.js';
+import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput } from './permissions.js';
+import { PAGES, PAGE_CHOICES, ACCESS_MODES, pageChoices, pageAccess, withPage, migratePages, pageOfRoute, pageForAction, pageForInput, pageHideSelector,
+  chainAllowed, withChain, cleanOperator, operatorLine, buildSettingsFile, readSettingsFile, SETTINGS_PARTS } from './access.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
   PRESETS, applyPreset, addCurrency, formatReward, balances, rankFor, currencyName, totalsPromised, rewardFor,
@@ -48,22 +50,38 @@ const prefs = {
   set(k, v) { try { localStorage.setItem(`ect:${k}`, v); } catch { /* private mode */ } },
   del(k) { try { localStorage.removeItem(`ect:${k}`); } catch { /* ignore */ } },
 };
-// Access modes. BASE needs no code. DEVELOPER needs the developer code.
-// (Older versions stored 'simple', 'basic' or 'complex': all of those are BASE now.)
-// [CLASSIFIED] (director) reveals what is hidden elsewhere. It is never saved, so
-// closing the app always returns to BASE. DEVELOPER also has what could break the app.
-// What BASE and [CLASSIFIED] may do is set in Developer Mode (src/permissions.js).
-const TIERS = { base: 'BASE', director: '[CLASSIFIED]', developer: 'DEVELOPER' };
+// Access modes. BASE needs no code: for handing the tablet to someone else.
+// DIRECTOR is the operator's own mode (the DIRECTOR code, set at first start). It is
+// never saved, so closing the app always returns to BASE. DEVELOPER is entered only by
+// pressing DEVELOPED BY … on the ABOUT page and giving the developer code; it sees and
+// may do everything, on any tablet. (Older versions stored 'simple', 'basic' or
+// 'complex': all of those are BASE now.) What BASE and DIRECTOR may do and see is set in
+// Developer Mode (src/permissions.js, src/access.js).
+const TIERS = { base: 'BASE', director: 'DIRECTOR', developer: 'DEVELOPER' };
 let director = false;
 const tier = () => (director ? 'director' : prefs.get('layout', 'base') === 'developer' ? 'developer' : 'base');
 const dev = () => tier() === 'developer';
 const perms = () => { try { return JSON.parse(prefs.get('perms', 'null')) ?? {}; } catch { return {}; } };
 const can = (what) => dev() || allowed(perms(), tier(), what);
 const refused = (need) => need && !can(need);
+// Sees what is marked [CLASSIFIED]: Codex fields, directives, the agenda.
+const cleared = () => director || dev();
+const readJson = (key, fallback) => { try { return JSON.parse(prefs.get(key, 'null')) ?? fallback; } catch { return fallback; } };
+const pagesSaved = () => readJson('pages', {});
+const chainsSaved = () => readJson('chainperm', {});
+/** 'shown', 'classified' or 'hidden' for this mode (src/access.js). */
+const pageOf = (name) => pageAccess(pagesSaved(), tier(), pageOfRoute(name));
+const chainOk = (c) => chainAllowed(chainsSaved(), tier(), c);
+const canPlan = () => pageOf('warplan') === 'shown';
+// A button or input that only works on a page this mode can't open.
+const offPage = (page) => page && pageOf(page) !== 'shown';
 function hideRefused(root) {
   if (dev()) return;
   for (const p of PERMS) if (p.hide && !can(p.id)) root.querySelectorAll(p.hide).forEach((el) => el.remove());
+  for (const p of PAGES) if (pageOf(p.id) === 'hidden') root.querySelectorAll(pageHideSelector(p.id)).forEach((el) => el.remove());
 }
+// ---------------- terminal operator (first start) ----------------
+const operator = () => { try { return cleanOperator(readJson('operator', null)); } catch { return null; } };
 // Solid padlock drawn in the current text color, so it follows the display palette.
 const LOCK_ICON = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path fill="currentColor" d="M3 8V5.5a5 5 0 0 1 10 0V8h1a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h1Zm2.5 0h5V5.5a2.5 2.5 0 0 0-5 0V8Z"/></svg>';
 
@@ -255,6 +273,7 @@ async function start() {
   applyImmersion();
   startImmersionWatch();
   watchWear();
+  if (prefs.get('pages', null) == null) prefs.set('pages', JSON.stringify(migratePages(perms()))); // dev-39: page ticks became the PAGES table
   const env = prefs.get('env', 'live');
   await switchEnv(env, { quiet: true });
   document.addEventListener('fullscreenchange', () => { if (route().name === 'settings') render(); }); // button label follows Esc too
@@ -380,7 +399,7 @@ function route() {
 }
 const NAV = [
   ['home', 'COMMAND'], ['contractors', 'CONTRACTORS'], ['missions', 'MISSIONS'],
-  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['testing', 'TESTING'], ['classified', '[CLASSIFIED]'], ['settings', 'SETTINGS'], ['permissions', 'PERMISSIONS'], ['help', 'HELP'],
+  ['assign', 'ASSIGN'], ['review', 'REVIEW'], ['ledger', 'REWARDS'], ['map', 'MAP'], ['codex', 'CODEX'], ['testing', 'TESTING'], ['warplan', 'WAR PLAN'], ['classified', '[CLASSIFIED]'], ['settings', 'SETTINGS'], ['permissions', 'PERMISSIONS'], ['help', 'HELP'],
 ];
 
 // ---------------- pop-ups ----------------
@@ -388,7 +407,6 @@ const INFO = {
   overview: ['COMMAND OVERVIEW', 'The status board at a glance: missions posted, players currently out on missions, missions finished, and physical rewards you still owe.'],
   quick: ['QUICK ACTIONS', 'Shortcuts to the everyday jobs. Numbers in brackets show how many are waiting.'],
   safety: ['DATA BACKUP', 'Shows when the last backup file was saved. Records live only on this tablet, so save a backup about every 2 hours and copy it off the tablet.'],
-  registry: ['CONTRACTOR REGISTRY', 'Every player signed up to take CDC missions. Each gets a permanent ID (CTR-0001…) to write on their card.'],
   register: ['REGISTER NEW CONTRACTOR', 'Signs up a new player. Callsign only: never enter real names, phone numbers or emails.'],
   onfile: ['CONTRACTORS ON FILE', 'All registered players. Search by callsign or ID, then press OPEN to see their service record.'],
   record: ['SERVICE RECORD', "One player's file: icon, rank, rewards earned and owed, commendations, officer notes and mission history."],
@@ -402,19 +420,19 @@ const INFO = {
   manual: ['WRITE A MISSION BY HAND', 'Write your own mission. It goes straight onto the board when you press PUBLISH.'],
   bounties: ['OPEN BOUNTIES', 'Anyone may go after these, whatever their rank, and nobody has to sign up first. The first person to bring the deliverable in is paid with CASH IN, and the bounty closes. A player who is not registered yet can be added right there by callsign.'],
   board: ['RANKED MISSIONS', 'These are assigned to one contractor, who must hold the listed rank or higher. The rank limits who may TAKE the mission. If someone else steals the goods and delivers them, pick that person under COMPLETED BY on the REVIEW screen. Change WHO CAN DO IT to turn a mission into an open bounty or move its rank. Missions where the CDC hands something over, and chain parts, cannot be open bounties.'],
-  warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Seen and changed only in [CLASSIFIED] mode. Cleared by START NEW EVENT, after a backup. SCARCITY limits how many of an item one mission asks for (common 2/4/6, uncommon 1/2/3, rare 1/1/2 for easy/standard/hard; unique always 1, one mission at a time) and rarer items pay more. Missions never ask for more than is still needed or exists. PRIORITY sets how often an item or place comes up. Rows left blank are ignored."],
+  warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Seen and changed in DIRECTOR and Developer mode, and in BASE only if the developer shows it there (PERMISSIONS → PAGES). Cleared by START NEW EVENT, after a backup. SCARCITY limits how many of an item one mission asks for (common 2/4/6, uncommon 1/2/3, rare 1/1/2 for easy/standard/hard; unique always 1, one mission at a time) and rarer items pay more. Missions never ask for more than is still needed or exists. PRIORITY sets how often an item or place comes up. Rows left blank are ignored."],
   objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
   examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
-  arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. BASE and [CLASSIFIED] mode may arrange sections and tiles (not the tabs) when it is ticked on the PERMISSIONS page. The new order is used in every access mode on this tablet. The WAR PLAN page is arranged in [CLASSIFIED] mode, with the same button. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND (Developer Mode) to keep it as the default.'],
+  arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. BASE and DIRECTOR mode may arrange sections and tiles (not the tabs) when it is ticked on the PERMISSIONS page. The new order is used in every access mode on this tablet. The WAR PLAN page is arranged in DIRECTOR mode, with the same button. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND (Developer Mode) to keep it as the default.'],
   inbox: ['INTEL INBOX', 'Reports from finished intel missions. Nothing joins the Codex until you open a report, check it and press SAVE ENTRY.'],
-  agenda: ['DIRECTOR\'S AGENDA', 'The CDC\'s own goals, seen only in [CLASSIFIED] mode: item quotas, orders that look like ordinary missions, the real purpose behind them and where items are hidden. All of it is in backup files, so keep those private.'],
+  agenda: ['DIRECTOR\'S AGENDA', 'The CDC\'s own goals, seen only in DIRECTOR and Developer mode: item quotas, orders that look like ordinary missions, the real purpose behind them and where items are hidden. All of it is in backup files, so keep those private.'],
   quotas: ['ITEM QUOTAS', 'How many of each item to keep. KEEP = how many are needed for each person or group, times how many, plus spares. Approved orders count by themselves; +1 BY HAND and -1 fix anything that came in or was lost another way. ISSUE AN ORDER writes an ordinary-looking mission for that item at normal pay.'],
   additem: ['ADD AN ITEM', 'A new quota. HOW MANY ARE NEEDED and COUNTED AS set the target (per person, per group or a fixed total). HOW MANY EXIST stops orders asking for more than exists: leave it blank if unknown. EXTRAS says what happens to any beyond the quota.'],
   orders: ['ORDERS AND THEIR REAL PURPOSE', 'Every mission that has a hidden purpose. Contractors only ever see the ordinary mission. FORGET REAL PURPOSE turns it back into a plain mission; one made for a quota then stops counting toward it.'],
   purpose: ['GIVE ANY MISSION A REAL PURPOSE', 'Adds a private note to a mission that is on the board or out with a contractor. It is shown nowhere else.'],
   caches: ['HIDING PLACES', 'Where items have been hidden, so everything can be found and returned after the game. Press RECOVERED once it is picked up.'],
-  classfields: ['CLASSIFIED CODEX FIELDS', 'Codex fields ticked [CLASSIFIED], with their real text. Everyone else, Developer Mode included, sees [CLASSIFIED] in their place. EDIT changes or unmarks them.'],
-  ccode: ['[CLASSIFIED] CODE', 'Changes the code for [CLASSIFIED] mode. There is no recovery key: if it is lost, Developer Mode can only erase these records and set a new code.'],
+  classfields: ['CLASSIFIED CODEX FIELDS', 'Codex fields ticked [CLASSIFIED], with their real text. BASE mode sees [CLASSIFIED] in their place. EDIT changes or unmarks them.'],
+  ccode: ['DIRECTOR CODE', 'Changes the code for DIRECTOR mode, which also opens every page marked [CLASSIFIED]. There is no recovery key: if it is lost, Developer Mode can set a new one (SETTINGS → ACCESS MODE).'],
   focus: ['MISSION FOCUS', 'Which kind of mission the generator picks more often: victory items, survival supplies, intel, or an even mix.'],
   'plan-win': ['WINNING AND SURVIVING', 'This year\'s objective, the name of the ending, the deadline, and how many people and groups you have. People and groups multiply goals counted PER PERSON or PER GROUP.'],
   'plan-assets': ['VICTORY ITEMS AND SUPPLIES', 'What the CDC must get hold of. Victory items create capture and recovery missions; supplies create stockpile missions. Each row: how many are needed, how they are counted, how scarce they are (how many one mission asks for), how important (how often they come up) and how many exist.'],
@@ -423,7 +441,7 @@ const INFO = {
   'plan-factions': ['RIVALS AND ALLIES', 'Rivals become targets for raids and intel. Allies are protected: missions tell contractors not to take from them.'],
   'plan-intel': ['INTEL TARGETS', 'People, places, items and rumors to learn about. Intel missions use these before the built-in ones.'],
   wear: ['WEAR AND TEAR', 'DAMAGE adds cracks, dead lines and, on HEAVY, a bullet strike and an occasional picture glitch. DUST adds grime, smudges and specks. DISTORTION corrupts the picture more the higher it is set: color fringing, static and tracking bars, plus short bursts of warping and scrambled characters, and static whenever the page changes. PAGE WAVE sets how far the picture also sways sideways on a page change (0 = static only); moving it shows a sample. Both need DISTORTION above 0. They always clear by themselves. It pauses while you type or a pop-up is open. Pictures only: buttons work the same and records are never touched.'],
-  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed in [CLASSIFIED] mode and Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out. Fields ticked [CLASSIFIED] are hidden from everyone, Developer Mode included; their real text is shown and changed only in [CLASSIFIED] mode. Souvenir files never contain it.'],
+  codex: ['CODEX', 'Background files on the people, factions, places and things of the wasteland. Tap an entry to read it. Entries can be added, edited and removed in DIRECTOR mode and Developer Mode. The Codex is included in SAVE BACKUP and is kept when a new event starts. Missions use Codex entries: Wastelanders, factions, places, items and lore become subjects, Enclave personnel sign the orders, and the pictures are shown on the mission. Untick MISSIONS MAY USE THIS ENTRY to leave one out. Fields ticked [CLASSIFIED] are hidden in BASE mode; their real text is shown and changed only in DIRECTOR and Developer mode. Souvenir files never contain it.'],
   assign: ['QUICK ASSIGNMENT', 'Gives a posted mission to a player. Their reward is locked in at this moment, so later setting changes never change what they were promised. Read them the briefing that appears.'],
   review: ['COMPLETION REVIEW', 'Players currently out on missions. When a deliverable comes in, check it against the list. If someone other than the assigned contractor brought it (for example, they took it from them), pick them under COMPLETED BY: they get paid instead. APPROVE pays, NEEDS REVISION sends them back out, FAILED closes it with no reward.'],
   ledger: ['REWARD LEDGER', 'Tracks every reward earned, owed and handed over.'],
@@ -431,11 +449,15 @@ const INFO = {
   owed: ['OWED', 'Physical rewards a player has earned but not received yet. Hand it over, then press MARK PAID.'],
   corrections: ['RECENT ENTRIES / CORRECTIONS', 'Recent reward history. REVERSE undoes a mistaken reward: it asks for a reason and keeps a record instead of deleting anything.'],
   settings: ['SETTINGS', 'Terminal settings: layout, practice mode, rewards, display, backups and diagnostics.'],
-  layout: ['ACCESS MODE', 'BASE is the everyday mode and needs no code. [CLASSIFIED] shows what is hidden in the other modes, runs the operation, and needs its own code. DEVELOPER sets permissions, changes the layout and defaults, restores, erases and tests, and needs the developer code. One mode at a time.'],
+  layout: ['ACCESS MODE', 'BASE needs no code: use it when you hand the tablet to someone else. DIRECTOR is your own mode and needs your DIRECTOR code; it shows what is marked [CLASSIFIED] and runs the operation. The same code opens any page marked [CLASSIFIED]. What each mode may see and do is set by the developer. One mode at a time; closing the app returns to BASE.'],
   environment: ['ENVIRONMENT', 'LIVE holds the real event records. TRAINING SIMULATION is a completely separate practice copy: nothing done there touches live records. DEMO MODE is a third separate copy, with its own sample Codex, filled with made-up contractors, missions, rewards and commendations for showing what the terminal can do. It starts from the same sample every time it is entered, so changes made during a demonstration never carry over; RESET DEMO DATA starts it over at once. A bright bar shows whenever you are not in LIVE.'],
   economy: ['ECONOMY', 'Which rewards exist and how much each difficulty pays. The quick buttons switch reward types on and off.'],
   scoring: ['SCORED REWARDS', 'Each generated mission has a reward sheet. Merit is worked out from four scores of 0 to 2 (difficulty, risk, strategic value, initiative). Credits depend on how much the mission benefits the Enclave: minor 1, useful 2, major 3, critical 5. The reward is locked in when the mission is assigned.'],
-  permissions: ['PERMISSIONS', 'Its own page, with a tab that only shows in Developer Mode. Tick what BASE and [CLASSIFIED] mode may see and do. Whatever is off disappears from the screen. Ticks save themselves, on this tablet only (not in backups). Developer Mode can always do everything listed. A dash means never allowed in that mode.'],
+  permissions: ['PERMISSIONS', 'Its own page, with a tab that only shows in Developer Mode. PAGES: whether BASE and DIRECTOR see each page, or (BASE) need the DIRECTOR code for it. WHAT EACH MODE MAY DO: tick what each mode may do; whatever is off disappears from the screen. CHAIN MISSIONS: which chains each mode may start. Everything saves by itself, on this tablet only (not in backups); the TERMINAL SETTINGS FILE copies it to another tablet. Developer Mode always sees and may do everything. A dash means never allowed in that mode.'],
+  pageperms: ['PAGES', 'SHOWN: the page works as normal. [CLASSIFIED]: its tab shows a padlock and opening it asks for the DIRECTOR code (BASE only: DIRECTOR already has it). HIDDEN: no tab and no links. COMMAND, SETTINGS, HELP and ABOUT are always shown. The [CLASSIFIED] page (the agenda) is never plainly shown in BASE. The tutorial skips pages that are not shown.'],
+  chainperms: ['CHAIN MISSIONS', 'Untick a chain to take it off the START A CHAIN MISSION list in that mode. Chains built on directives are for DIRECTOR mode only. Parts already on the board or out with a contractor are not affected.'],
+  operator: ['TERMINAL OPERATOR', 'Who uses this terminal: entered the first time the terminal opens on a tablet. Shown on COMMAND and written on every assignment as ASSIGNED BY. Kept on this tablet only, never in backups or settings files.'],
+  settingsfile: ['TERMINAL SETTINGS FILE', 'Developer Mode only. SAVE SETTINGS FILE puts the defaults of this terminal in one file: permissions, pages and chain missions; the default look, sound and layout; the economy, ranks, limits, karma and event name; and the developer code (scrambled). LOAD it on another tablet in Developer Mode and tick the parts to use. It never holds records, the War Plan, the operator or a DIRECTOR code. Keep it private.'],
   immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
   waypoints: ['WAYPOINTS', 'Up to five numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1 to 5. Removing one renumbers the rest.'],
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
@@ -446,7 +468,7 @@ const INFO = {
   graphics: ['GRAPHICS QUALITY', 'One tap sets every screen effect. LOW has none and runs smoothest; MEDIUM adds light scanlines, glow and the curved screen; HIGH is the standard look with the rolling band; ULTRA adds heavy scanlines, wear and tear and distortion. If the tablet feels slow, pick a lower one. Run the DIAGNOSTICS test (Developer Mode) to have one recommended (marked ★). Changing any single effect afterwards shows CUSTOM.'],
   display: ['DISPLAY', 'Text color, contrast color (warnings and sensitive details), text size, daylight mode for bright sun, and CRT screen effects. These belong to this tablet only and are not in backups.'],
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
-  newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties, the War Plan and [CLASSIFIED] records for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
+  newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties, the War Plan and the agenda records for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
   leaderboard: ['LEADERBOARD', 'The top contractors, worked out from what is on file: missions completed, rewards earned, rank, bounties, commendations and S.P.E.C.I.A.L. scores. Pick a board with the buttons. Equal scores share a place; anyone with nothing yet is left off.'],
   testing: ['TESTING', 'Two CDC questionnaires a contractor takes on the terminal. Pick their callsign first, then start a test. The result goes on their service record; taking a test again replaces the old result.'],
   tests: ['TEST RESULTS', 'Results from the TESTING page: the G.O.A.T. gives a S.P.E.C.I.A.L. score (1 to 10 in each of seven stats) and a suggested job; the health screening gives a (completely made-up) diagnosis.'],
@@ -464,23 +486,22 @@ const INFO = {
 function modesHelp() {
   const mark = (on) => (on ? '✓' : '—');
   const p = perms();
+  const pg = pagesSaved();
   return `<h3>EVERY MODE</h3><ul>
       <li>Register contractors and view service records</li>
       <li>Assign missions, review deliveries, cash in bounties, pay rewards</li>
       <li>SAVE BACKUP, text size, help</li></ul>
-    <h3>SET IN PERMISSIONS (DEVELOPER MODE)</h3>
-    <div class="table-wrap"><table><tr><th></th><th>BASE</th><th>[CLASSIFIED]</th></tr>
+    <h3>SET BY THE DEVELOPER</h3>
+    <div class="table-wrap"><table><tr><th>PAGE</th><th>BASE</th><th>DIRECTOR</th></tr>
+      ${PAGES.map((x) => `<tr><td>${esc(x.label)}</td><td>${PAGE_CHOICES[pageAccess(pg, 'base', x.id)]}</td><td>${PAGE_CHOICES[pageAccess(pg, 'director', x.id)]}</td></tr>`).join('')}</table></div>
+    <div class="table-wrap"><table><tr><th></th><th>BASE</th><th>DIRECTOR</th></tr>
       ${PERMS.map((x) => (x.group ? `<tr><th colspan="3">${x.group}</th></tr>` : `<tr><td>${x.label}</td><td>${mark(allowed(p, 'base', x.id))}</td><td>${mark(allowed(p, 'director', x.id))}</td></tr>`)).join('')}</table></div>
-    <h3>[CLASSIFIED] ONLY ([CLASSIFIED] CODE)</h3><ul>
-      <li>The [CLASSIFIED] page (its tab reads WAR PLAN while in this mode): the agenda and the War Plan questionnaire, and ARRANGE for that page</li>
-      <li>Codex fields marked [CLASSIFIED]</li>
+    <h3>DIRECTOR ONLY (DIRECTOR CODE)</h3><ul>
+      <li>Codex fields marked [CLASSIFIED], and directives</li>
+      <li>The [CLASSIFIED] page (its tab reads WAR PLAN in this mode) and ARRANGE for it</li>
+      <li>The same code opens any page marked [CLASSIFIED] in BASE</li>
       <li>Returns to BASE when the app is closed, or by tapping Director Access Enabled</li></ul>
-    <h3>DEVELOPER (DEVELOPER CODE)</h3><ul>
-      <li>Everything in the table, but not what is marked [CLASSIFIED]</li>
-      <li>PERMISSIONS; arrange the sections of any page; default look, sound and layout</li>
-      <li>Restore from backup, start new event, erase training data</li>
-      <li>Diagnostics and battery log; where data is stored; change the developer code</li></ul>
-    <p class="muted">While DEVELOPER is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`;
+    <p class="muted">The developer has a separate way in. While it is on, a red DEVELOPER MODE banner shows at the top of the screen.</p>`;
 }
 const helpMarks = () => prefs.get('helpmarks', 'on') !== 'off';
 const q = (key) => (helpMarks() && INFO[key] ? `<button type="button" class="qmark" data-action="info" data-key="${key}" aria-label="What is this section?">?</button>` : '');
@@ -595,12 +616,14 @@ function onInvalid(ev) {
   }, 0);
 }
 
-function ask(title, text, { secret = false, optional = false, value = '' } = {}) {
+// extra: a third button's label; pressing it resolves to ask.EXTRA.
+function ask(title, text, { secret = false, optional = false, value = '', extra = '' } = {}) {
   return new Promise((resolve) => {
     const m = openModal(`<h2>${esc(title)}</h2><p>${esc(text)}</p>
       <form data-modal-form><div class="row"><input class="grow" name="v" value="${esc(value)}" ${secret ? 'type="password" inputmode="numeric"' : ''} autocomplete="off" ${optional ? '' : 'required'}>
       ${secret ? '<button type="button" data-reveal aria-label="Show or hide the code">SHOW</button>' : ''}</div>
-      <button class="primary" type="submit">OK</button><button type="button" data-close>CANCEL</button></form>`);
+      <button class="primary" type="submit">OK</button><button type="button" data-close>CANCEL</button>${extra ? `<button type="button" class="txt" data-extra>${esc(extra)}</button>` : ''}</form>`);
+    $('[data-extra]', m)?.addEventListener('click', () => { closeModal(); resolve(ask.EXTRA); });
     const input = $('input', m);
     input.focus();
     $('[data-reveal]', m)?.addEventListener('click', (e) => {
@@ -615,6 +638,7 @@ function ask(title, text, { secret = false, optional = false, value = '' } = {})
 }
 
 // ---------------- developer code (guards DEVELOPER mode) ----------------
+ask.EXTRA = Symbol('extra');
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 async function sha(text, salt) {
   return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${text}`))));
@@ -648,7 +672,7 @@ function toBase() {
   toast('BASE MODE ACTIVE.');
   render();
 }
-// [CLASSIFIED]: reveals hidden information. One mode at a time.
+// DIRECTOR: the operator's own mode. One mode at a time.
 async function toDirector(msg) {
   prefs.set('layout', 'base');
   director = true;
@@ -662,7 +686,8 @@ async function toDeveloper() {
     toast('FIRST, SET A DEVELOPER CODE.');
     if (!(await setDirectorCode())) return;
   } else {
-    const code = await ask('DEVELOPER CODE REQUIRED', 'Enter the developer code to enter DEVELOPER mode.', { secret: true });
+    const code = await ask('DEVELOPER CODE REQUIRED', 'Enter the developer code to enter DEVELOPER mode.', { secret: true, extra: 'FORGOT CODE? USE RECOVERY KEY' });
+    if (code === ask.EXTRA) return recoverCode();
     if (code == null) return;
     if (await sha(code, rec.salt) !== rec.hash) { toast('ACCESS DENIED. INCORRECT CODE.', true); return; }
   }
@@ -686,16 +711,144 @@ async function recoverCode() {
   return render();
 }
 
+// First start on a tablet: who operates it (and their DIRECTOR code, if none is set yet).
+// Nothing else opens until this is done. Kept on this tablet only, never in backups.
+function registerTerminal() {
+  shownPage = 'register';
+  $('#tour')?.remove();
+  document.documentElement.classList.remove('touring');
+  const needCode = !classifiedCode();
+  $('#app').innerHTML = `
+    <header class="top"><div class="brand"><span class="emblem" aria-hidden="true"></span>ENCLAVE COMMAND TERMINAL</div></header>
+    <main id="view"><h1>&gt; TERMINAL REGISTRATION</h1>
+    <form class="panel" data-form="register-terminal">
+      <p>This terminal is not registered yet. Enter who will operate it. It is kept on this tablet only, and written on the records you make (ASSIGNED BY on every assignment).</p>
+      <label for="op-name">NAME</label><input id="op-name" name="name" required maxlength="40" autocomplete="off" placeholder="e.g. Ellis Crowe">
+      <label for="op-rank">RANK</label><input id="op-rank" name="rank" required maxlength="40" autocomplete="off" placeholder="e.g. Major">
+      <label for="op-role">ROLE</label><input id="op-role" name="role" required maxlength="40" autocomplete="off" placeholder="e.g. Field Commander, CDC">
+      ${needCode ? `<h3>YOUR DIRECTOR CODE</h3>
+      <p class="muted">4 to 8 digits. It opens DIRECTOR mode, your own mode on this terminal, and any page marked [CLASSIFIED]. Hand the tablet to anyone else in BASE mode.</p>
+      <label for="op-code">DIRECTOR CODE</label><input id="op-code" name="code" type="password" inputmode="numeric" required pattern="[0-9]{4,8}" maxlength="8" autocomplete="off">
+      <label for="op-code2">DIRECTOR CODE AGAIN</label><input id="op-code2" name="code2" type="password" inputmode="numeric" required pattern="[0-9]{4,8}" maxlength="8" autocomplete="off">` : ''}
+      <button class="primary" type="submit">✓ REGISTER TERMINAL</button>
+    </form></main>`;
+}
+async function saveTerminalRegistration(fd) {
+  const o = cleanOperator(fd);
+  if (!classifiedCode()) {
+    if (!/^\d{4,8}$/.test(fd.code ?? '')) throw new Error('DIRECTOR CODE: 4 TO 8 DIGITS');
+    if (fd.code !== fd.code2) throw new Error('THE TWO DIRECTOR CODES DO NOT MATCH');
+    const d = codeRecord();
+    if (d && await sha(fd.code, d.salt) === d.hash) throw new Error('THAT IS THE DEVELOPER CODE. CHOOSE ANOTHER');
+    await saveDirectorCode(fd.code);
+  }
+  prefs.set('operator', JSON.stringify(o));
+  play('confirm');
+  toast(`TERMINAL REGISTERED. WELCOME, ${operatorLine(o)}.`);
+  if (location.hash !== '#/home') location.hash = '#/home';
+  else await render();
+}
+function operatorPanel() {
+  const o = operator();
+  const field = (k, label) => `<label for="so-${k}">${label}</label><input id="so-${k}" name="${k}" required maxlength="40" autocomplete="off" value="${esc(o?.[k])}">`;
+  return fold('set-operator', false, `TERMINAL OPERATOR: ${esc(operatorLine(o))}${q('operator')}`, `<form data-form="operator">
+      <p class="muted">Who uses this terminal. Shown on COMMAND and written on every assignment (ASSIGNED BY). Kept on this tablet only: not in backups or settings files.</p>
+      ${field('name', 'NAME')}${field('rank', 'RANK')}${field('role', 'ROLE')}
+      <button class="primary" type="submit">✓ SAVE OPERATOR</button></form>`);
+}
+
+// ---------------- terminal settings file (Developer Mode) ----------------
+// The terminal's defaults in one file: saved on one tablet, loaded on another.
+let pendingSettings = null; // a file read but not loaded yet
+function settingsFilePanel() {
+  return fold('set-file', false, `TERMINAL SETTINGS FILE${q('settingsfile')}`, `
+      <p>This terminal's defaults in one file, to set up another tablet the same way. It holds: ${Object.values(SETTINGS_PARTS).map(esc).join('; ')}.</p>
+      <p class="caution">Keep it private: it carries your developer code (scrambled). It never holds records, the War Plan, the operator or anyone's DIRECTOR code.</p>
+      <button class="primary" data-action="settings-file-save">⬇ SAVE SETTINGS FILE</button>
+      <label>LOAD A SETTINGS FILE ONTO THIS TABLET</label>
+      <input type="file" accept=".json,application/json" data-input="settings-file">
+      <div id="settings-file-preview"></div>`);
+}
+async function saveSettingsFile() {
+  const s = await store.settings();
+  const d = savedDefaults();
+  const file = buildSettingsFile({
+    version: APP_VERSION,
+    access: { perms: perms(), pages: pagesSaved(), chains: chainsSaved() },
+    // The saved default when there is one; otherwise what this tablet shows now.
+    look: d.custom ? { look: d.look, sound: d.sound, order: d.order } : { look: currentLookPrefs(), sound: soundSettings(), order: orders() },
+    economy: { economy: s.economy, maxActivePerContractor: s.maxActivePerContractor, karma: s.karma ?? null, eventName: s.eventName },
+    code: codeRecord(),
+  });
+  const name = `ECT_TERMINAL_SETTINGS_${new Date().toISOString().slice(0, 10)}.json`;
+  downloadFile(name, JSON.stringify(file, null, 2), 'application/json');
+  toast(`SAVED TO DOWNLOADS: ${name}`);
+}
+function previewSettingsFile(text) {
+  pendingSettings = readSettingsFile(text);
+  const { parts, version, savedAt } = pendingSettings;
+  $('#settings-file-preview').innerHTML = `<p>SETTINGS FILE FROM VERSION ${esc(version || '?')}${savedAt ? `, SAVED ${fmtTime(savedAt)}` : ''}. TICK WHAT TO LOAD:</p>
+    ${Object.keys(parts).map((k) => `<label><input type="checkbox" data-part="${k}" checked> ${esc(SETTINGS_PARTS[k])}</label>`).join('')}
+    ${parts.economy ? `<p class="muted">The economy goes into the ${esc(ENV_NAMES[store.env])} records you are in now.</p>` : ''}
+    ${parts.code ? '<p class="muted">The developer code here becomes the one on this tablet: the same code and recovery key as the tablet the file came from.</p>' : ''}
+    <button class="primary" data-action="settings-file-apply">✓ LOAD THESE SETTINGS</button>`;
+}
+async function applySettingsFile() {
+  if (!pendingSettings) return;
+  const picked = [...document.querySelectorAll('#settings-file-preview [data-part]')].filter((i) => i.checked).map((i) => i.dataset.part);
+  if (!picked.length) { toast('NOTHING TICKED.', true); return; }
+  const f = pendingSettings.parts;
+  if (picked.includes('economy')) { // first: the only part that can be refused
+    const s = await store.settings();
+    const e = f.economy;
+    s.economy = e.economy;
+    const n = Number(e.maxActivePerContractor);
+    if (Number.isInteger(n) && n >= 1 && n <= 20) s.maxActivePerContractor = n;
+    if (e.karma && typeof e.karma === 'object') s.karma = storedKarma(cleanKarma(e.karma)); else delete s.karma;
+    if (typeof e.eventName === 'string' && e.eventName.trim()) s.eventName = e.eventName.trim().slice(0, 60);
+    await store.saveSettings(s); // refuses an economy that does not add up
+  }
+  if (picked.includes('access')) {
+    prefs.set('perms', JSON.stringify(f.access.perms));
+    prefs.set('pages', JSON.stringify(f.access.pages));
+    prefs.set('chainperm', JSON.stringify(f.access.chains));
+  }
+  if (picked.includes('look')) {
+    prefs.set('defaults', JSON.stringify({ look: { ...FACTORY_LOOK, ...f.look.look }, sound: { ...SOUND_DEFAULTS, ...f.look.sound }, order: f.look.order }));
+    applyDefaults(savedDefaults());
+  }
+  if (picked.includes('code')) prefs.set('dcode', JSON.stringify(f.code));
+  pendingSettings = null;
+  play('confirm');
+  toast(`SETTINGS LOADED: ${picked.length} OF ${Object.keys(f).length} PARTS.`);
+  await render();
+}
+
 // ---------------- render ----------------
 // The agenda and the War Plan are two pages under one tab, so each keeps its own order.
-// Only [CLASSIFIED] mode can arrange them: nobody else sees them.
-const canArrange = (name) => dev() || (director && name === 'classified') || (name !== 'classified' && can('arrange'));
-const pageKey = (name, arg) => (director && name === 'classified' ? `classified-${arg === 'warplan' ? 'warplan' : 'agenda'}` : name);
+// DIRECTOR mode can always arrange them; BASE arranges a War Plan it is shown, if ARRANGE is on.
+const canArrange = (name) => dev() || (director && ['classified', 'warplan'].includes(name)) || (name !== 'classified' && can('arrange'));
+const pageKey = (name, arg) => (name === 'warplan' || (name === 'classified' && arg === 'warplan') ? 'classified-warplan' : name === 'classified' ? 'classified-agenda' : name);
+// Where a tab goes and what it says. In DIRECTOR and Developer mode the agenda and the War
+// Plan share one tab that reads WAR PLAN; in BASE a War Plan that is shown has its own tab.
+function navItems() {
+  const lock = (id, label) => (pageOf(id) === 'classified' ? label + LOCK_ICON : label);
+  return NAV.flatMap(([id, label]) => {
+    if (id === 'permissions') return dev() ? [[id, label]] : [];
+    if (id === 'warplan') return !cleared() && pageOf('warplan') !== 'hidden' ? [[id, lock(id, label)]] : [];
+    if (id === 'classified') {
+      if (cleared()) return pageOf('classified') === 'shown' || canPlan() ? [[pageOf('classified') === 'shown' ? id : 'warplan', 'WAR PLAN']] : [];
+      return pageOf(id) === 'hidden' ? [] : [[id, label + LOCK_ICON]];
+    }
+    return pageOf(id) === 'hidden' ? [] : [[id, lock(id, label)]];
+  });
+}
 let originalOrder = {}; // the order the screen was drawn in, before any saved order
 async function render() {
   stopArranging();
   const { name: asked, arg } = route();
-  const name = refused(needForPage(asked)) || (asked === 'permissions' && !dev()) ? 'home' : asked;
+  if (!operator()) return registerTerminal();
+  const name = pageOf(asked) === 'hidden' || (asked === 'permissions' && !dev()) ? 'home' : asked;
   const s = await store.settings();
   setKarmaConfig(s.karma);
   const training = store.env !== 'live';
@@ -716,12 +869,14 @@ async function render() {
         <div class="env ${training ? 'training' : ''}">${{ live: 'LIVE', training: 'SIMULATION', demo: 'DEMO' }[store.env]}</div>
       </div>
     </header>
-    <nav class="main">${NAV.filter(([id]) => id !== 'permissions' || dev()).map(([id, label]) => `<a href="#/${id}" class="${name === id || ((name === 'contractor' || name === 'leaderboard') && id === 'contractors') ? 'active' : ''}">${id !== 'classified' ? label : director ? 'WAR PLAN' : label + LOCK_ICON}</a>`).join('')}</nav>
+    <nav class="main">${navItems().map(([id, label]) => `<a href="#/${id}" class="${name === id || ((name === 'contractor' || name === 'leaderboard') && id === 'contractors') || (cleared() && ['classified', 'warplan'].includes(name) && ['classified', 'warplan'].includes(id)) ? 'active' : ''}">${label}</a>`).join('')}</nav>
     <main id="view"></main>`;
   const view = $('#view');
-  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, about, leaderboard, testing, permissions: permissionsScreen, classified: classifiedScreen };
+  const screens = { home, contractors, contractor, missions, assign, review, ledger, map: fieldMap, codex, settings, help, summary, about, leaderboard, testing, permissions: permissionsScreen, classified: classifiedScreen, warplan: warplanScreen };
   shownPage = screens[name] ? name : 'home';
-  await (screens[name] || home)(view, s, arg);
+  // A page marked [CLASSIFIED] for this mode asks for the DIRECTOR code instead.
+  if (screens[name] && pageOf(name) === 'classified' && name !== 'classified') lockedScreen(view);
+  else await (screens[name] || home)(view, s, arg);
   if (view.isConnected) {
     hideRefused($('#app'));
     const page = pageKey(screens[name] ? name : 'home', arg);
@@ -734,6 +889,7 @@ async function render() {
 
 // ---------------- screens ----------------
 async function home(view, s) {
+  const op = operator();
   const [missionList, assignments, ledgerList] = await Promise.all([store.all('missions'), store.all('assignments'), store.all('ledger')]);
   const available = missionList.filter((m) => m.status === 'available').length;
   const active = assignments.filter((a) => a.status === 'assigned').length;
@@ -741,6 +897,7 @@ async function home(view, s) {
   const owed = ledgerList.filter((e) => e.physical && !e.paidAt && !e.reversed).length;
   view.innerHTML = `
     <h1>&gt; COMMAND OVERVIEW${q('overview')}</h1>
+    ${op ? `<p class="muted">TERMINAL OPERATOR: <b>${esc(operatorLine(op))}</b> · ${esc(op.role.toUpperCase())}</p>` : ''}
     <div class="grid">
       <div class="stat"><div class="n">${available}</div>MISSIONS ON BOARD</div>
       <div class="stat"><div class="n">${active}</div>ACTIVE ASSIGNMENTS</div>
@@ -775,7 +932,7 @@ const TABLET_MOVE = `
   <p>The tablets do not sync. A second tablet has only what was in the last backup file it was given, so use one tablet at a time.</p>
   <h3>ON THE TABLET THAT HAS THE DATA</h3>
   <ol><li>Be in the right place: LIVE for the event (a backup only restores into the same LIVE, TRAINING or DEMO it came from).</li>
-    <li>SETTINGS → DATA BACKUP → <b>SAVE BACKUP FILE NOW</b>. The file lands in Downloads and holds contractors, missions, assignments, rewards, settings, the War Plan, [CLASSIFIED] records and the Codex with its pictures.</li></ol>
+    <li>SETTINGS → DATA BACKUP → <b>SAVE BACKUP FILE NOW</b>. The file lands in Downloads and holds contractors, missions, assignments, rewards, settings, the War Plan, the agenda's records and the Codex with its pictures.</li></ol>
   <h3>MOVE THE FILE (NO INTERNET NEEDED)</h3>
   <ul><li>Quick Share / Nearby Share from the Files app, or</li><li>a USB stick or USB-C drive, or</li><li>a cable to a computer, then copy it onto the other tablet.</li></ul>
   <h3>ON THE OTHER TABLET</h3>
@@ -783,8 +940,8 @@ const TABLET_MOVE = `
     <li>RESTORE FROM BACKUP → choose the file → check the counts → confirm. A safety backup of what was there is saved first.</li></ol>
   <h3>NOT IN THE FILE: SET UP ONCE ON EACH TABLET</h3>
   <ul><li>The field map picture and its waypoints (download the map while online).</li>
-    <li>Display, sound and permission settings, page layout.</li>
-    <li>The developer code and the [CLASSIFIED] code.</li></ul>
+    <li>Display, sound and permission settings, page layout: or load a TERMINAL SETTINGS FILE (Developer Mode).</li>
+    <li>The terminal operator, the developer code and the DIRECTOR code.</li></ul>
   <p class="caution">Do it again whenever you switch tablets, and at the end of each day, so the spare is never far behind.</p>`;
 
 // Developer Mode → KIOSK MODE: Android App pinning, built into the tablet, no extra app or cable.
@@ -970,7 +1127,7 @@ async function contractors(view) {
   const qs = (prefs.get('csearch', '') || '').toUpperCase();
   const shown = list.filter((c) => !qs || c.callsign.includes(qs) || c.id.includes(qs)).reverse();
   view.innerHTML = `
-    <h1>&gt; CONTRACTOR REGISTRY${q('registry')}</h1>
+    <h1>&gt; CONTRACTOR REGISTRY</h1>
     <p><a class="btn" href="#/leaderboard">★ LEADERBOARD</a></p>
     <form class="panel" data-form="register">
       <h2>REGISTER NEW CONTRACTOR${q('register')}</h2>
@@ -1072,7 +1229,7 @@ async function contractor(view, s, id) {
         const took = a.completedBy && a.completedBy !== a.contractorId;
         const tag = !took ? '' : a.completedBy === id ? ' · <span class="caution">COMPLETED IN PLACE OF ANOTHER CONTRACTOR</span>' : ` · <span class="caution">COMPLETED BY ${esc(a.completedBy)}</span>`;
         return `<div class="card"><div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(statusLabel(a.status))}${a.bounty ? ' · BOUNTY' : ''}</span></div>
-        <div class="muted">${esc(a.id)} · ${fmtTime(a.assignedAt)} · ${esc(formatReward(s.economy, a.reward))}${tag}</div></div>`;
+        <div class="muted">${esc(a.id)} · ${fmtTime(a.assignedAt)}${a.assignedBy ? ` · ASSIGNED BY ${esc(a.assignedBy)}` : ''} · ${esc(formatReward(s.economy, a.reward))}${tag}</div></div>`;
       }).join('') || '<p class="muted">NO ASSIGNMENTS.</p>'}
     </div>`;
   drawContractor($('canvas[data-me]', view), c).catch(console.error);
@@ -1202,7 +1359,7 @@ function missionCard(m, economy, extra = '', callsign = null) {
   return `<div class="card">
     <div class="head"><b>${esc(m.title)}</b><span>${m.id ? esc(m.id) : '<span class="caution">PROPOSAL</span>'}</span></div>
     <div><span class="tag access">${esc(accessLabel(m, economy))}</span><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.difficulty.toUpperCase())}</span><span class="tag">~${m.minutes} MIN</span>
-      ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? `<span class="tag">${director ? 'WAR PLAN' : '[CLASSIFIED]'}</span>` : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}${missionKarma(m) ? `<span class="tag">KARMA ${signed(missionKarma(m))}</span>` : ''}${director && m.directive ? `<span class="tag caution">DIRECTIVE: ${esc(m.directive)}</span>` : ''}
+      ${m.intel ? '<span class="tag">INTEL → CODEX</span>' : ''}${m.goal ? `<span class="tag">${canPlan() ? 'WAR PLAN' : '[CLASSIFIED]'}</span>` : ''}${m.chain ? `<span class="tag">CHAIN ${m.chain.step + 1}/${m.chain.total}</span>` : ''}${missionKarma(m) ? `<span class="tag">KARMA ${signed(missionKarma(m))}</span>` : ''}${director && m.directive ? `<span class="tag caution">DIRECTIVE: ${esc(m.directive)}</span>` : ''}
       ${m.reservedFor ? `<a class="tag caution" href="#/contractor/${encodeURIComponent(m.reservedFor)}">RESERVED: ${esc(callsign?.[m.reservedFor] ?? m.reservedFor)} ▸</a>` : ''}</div>
     ${refsHtml(m)}
     ${m.prep ? `<p class="caution"><b>CDC PREP:</b> ${esc(m.prep)}</p>` : ''}
@@ -1308,10 +1465,10 @@ async function missions(view, s) {
       <button class="warn" data-action="discard-draft">✕ DISCARD</button>`) : ''}</div>
     ${fold('chains', false, `START A CHAIN MISSION${q('chains')}`, `
       <p class="muted">Publishes part 1. Each approved part unlocks the next part for that same contractor.</p>
-      ${CHAINS.filter((c) => !c.directive || director).map((c) => {
+      ${CHAINS.filter(chainOk).map((c) => {
         const why = chainBlocked(c.id, gopt);
-        return `<div class="chain-row"><button data-action="start-chain" data-id="${esc(c.id)}" ${why ? 'disabled' : ''}>${esc(c.title)} (${c.steps.length} PARTS)</button>${why ? ` <span class="muted">${director ? esc(why) : 'NOT AVAILABLE YET'}</span>` : ''}</div>`;
-      }).join('')}`)}
+        return `<div class="chain-row"><button data-action="start-chain" data-id="${esc(c.id)}" ${why ? 'disabled' : ''}>${esc(c.title)} (${c.steps.length} PARTS)</button>${why ? ` <span class="muted">${cleared() ? esc(why) : 'NOT AVAILABLE YET'}</span>` : ''}</div>`;
+      }).join('') || '<p class="muted">NO CHAIN MISSIONS IN THIS MODE.</p>'}`)}
     ${fold('manual', false, `WRITE A MISSION BY HAND${q('manual')}`, `
       <form data-form="manual">
         <label>TITLE</label><input name="title" required>
@@ -1393,6 +1550,7 @@ function briefingHtml(a, c, economy) {
   const m = a.snapshot;
   return `<div class="panel"><h2>CONTRACT AUTHORIZATION CONFIRMED</h2>
     <p>CONTRACTOR <b>${esc(c.callsign)}</b> (${esc(c.id)}) — ASSIGNMENT <b>${esc(a.id)}</b></p>
+    ${a.assignedBy ? `<p>ASSIGNED BY: <b>${esc(a.assignedBy)}</b></p>` : ''}
     ${missionCard(m, economy)}
     <p><b>PROMISED REWARD:</b> ${esc(formatReward(economy, a.reward))}</p>
     <p class="muted">PROCEED WITH ASSIGNED OBJECTIVES. RETURN TO THIS TERMINAL WITH YOUR DELIVERABLE.</p></div>`;
@@ -1413,6 +1571,7 @@ async function review(view, s, only = '') {
     ${only ? `<p><a class="btn" href="#/contractor/${encodeURIComponent(only)}">◂ BACK TO SERVICE RECORD</a> <a class="btn" href="#/review">SHOW EVERYONE</a></p>` : ''}
     ${active.map((a) => `<div class="card">
       <div class="head"><b>${esc(a.snapshot.title)}</b><span>${esc(a.id)} · ${esc(name[a.contractorId] ?? a.contractorId)}</span></div>
+      ${a.assignedBy ? `<p class="muted">ASSIGNED BY: ${esc(a.assignedBy)} · ${fmtTime(a.assignedAt)}</p>` : ''}
       ${refsHtml(a.snapshot)}
       <p><b>DELIVERABLE:</b> ${esc(a.snapshot.deliverable)}</p>
       <p><b>CHECK:</b></p><ul class="check">${a.snapshot.verification.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
@@ -1635,10 +1794,10 @@ async function showExample() {
 }
 
 // ---------------- private annex ----------------
-// The [CLASSIFIED] tab. Everyone can see that it exists; it opens only in
-// [CLASSIFIED] mode, which has its own code. Published orders are ordinary
+// The [CLASSIFIED] tab. In BASE it asks for the DIRECTOR code (or is hidden, if the
+// developer chose so); it never opens plainly there. Published orders are ordinary
 // missions; their real purpose is kept only in the records shown here.
-const annexOpen = () => director;
+const annexOpen = () => cleared() && pageOf('classified') === 'shown';
 const classifiedCode = () => { try { return JSON.parse(prefs.get('ccode', 'null')); } catch { return null; } };
 const DENIALS = [
   'CLEARANCE INSUFFICIENT. THIS INCIDENT HAS BEEN NOTED.',
@@ -1653,44 +1812,57 @@ const DENIALS = [
 ];
 let denial = -1;
 // Two sections, so typing in the War Plan is never lost when the agenda redraws.
-const classifiedTabs = (on) => `<div>${[['agenda', 'AGENDA'], ['warplan', 'WAR PLAN']].map(([id, label]) => `<a class="btn${on === id ? ' on' : ''}" href="#/classified/${id}">${label}</a>`).join('')}</div>`;
+// Shown only when this mode sees both (DIRECTOR and Developer, by default).
+const classifiedTabs = (on) => (cleared() && pageOf('classified') === 'shown' && canPlan()
+  ? `<div>${[['agenda', 'AGENDA'], ['warplan', 'WAR PLAN']].map(([id, label]) => `<a class="btn${on === id ? ' on' : ''}" href="#/classified/${id}">${label}</a>`).join('')}</div>` : '');
 async function classifiedScreen(view, s, arg) {
-  if (director) return arg === 'warplan' ? warplan(view, s) : annexScreen(view, s);
+  if (cleared()) {
+    const agenda = pageOf('classified') === 'shown';
+    if ((arg === 'warplan' || !agenda) && canPlan()) return warplan(view, s);
+    if (agenda) return annexScreen(view, s);
+    return home(view, s);
+  }
+  return lockedScreen(view);
+}
+// #/warplan: the War Plan on its own tab (BASE, when the developer shows it there).
+function warplanScreen(view, s, arg) {
+  if (cleared() && pageOf('classified') === 'shown') return classifiedScreen(view, s, 'warplan');
+  return canPlan() ? warplan(view, s) : lockedScreen(view);
+}
+// Any page marked [CLASSIFIED] for this mode: the DIRECTOR code opens it.
+function lockedScreen(view) {
   denial = (denial + 1 + Math.floor(Math.random() * (DENIALS.length - 1))) % DENIALS.length; // never the same twice in a row
   const rec = classifiedCode();
   view.innerHTML = `<div class="panel denied"><h1>[CLASSIFIED]</h1>
       <div class="bars" aria-hidden="true">${[62, 80, 45, 71].map((n) => `<i style="width:${n}%"></i>`).join('')}</div>
       <p class="caution"><b>${DENIALS[denial]}</b></p>
-      ${rec || !dev() ? '<button data-action="classified-enter">ENTER CODE</button>' : '<button class="primary" data-action="classified-set">SET THE [CLASSIFIED] CODE</button>'}
-      ${rec && dev() ? '<div><button class="warn" data-action="classified-reset">CODE LOST? ERASE AND START OVER…</button></div>' : ''}</div>`;
+      ${rec ? '<button data-action="classified-enter">ENTER CODE</button>' : '<p class="muted">NO DIRECTOR CODE IS SET ON THIS TABLET.</p><button class="primary" data-action="classified-set">SET THE DIRECTOR CODE</button>'}</div>`;
   play('deny');
 }
 async function setClassifiedCode() {
-  const code = await ask('SET [CLASSIFIED] CODE', 'Choose 4 to 8 digits, different from the developer code. There is no recovery key, so do not lose it.', { secret: true });
+  const code = await ask('SET DIRECTOR CODE', 'Choose 4 to 8 digits, different from the developer code. If it is lost, only Developer Mode can set a new one.', { secret: true });
   if (code == null) return;
   if (!/^\d{4,8}$/.test(code)) { toast('CODE MUST BE 4 TO 8 DIGITS.', true); return; }
   const d = codeRecord();
   if (d && await sha(code, d.salt) === d.hash) { toast('THAT IS THE DEVELOPER CODE. CHOOSE ANOTHER.', true); return; }
-  if (await ask('CONFIRM [CLASSIFIED] CODE', 'Enter the same code again.', { secret: true }) !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return; }
+  if (await ask('CONFIRM DIRECTOR CODE', 'Enter the same code again.', { secret: true }) !== code) { toast('CODES DID NOT MATCH. NOTHING CHANGED.', true); return; }
+  await saveDirectorCode(code);
+  if (director || dev()) { toast('DIRECTOR CODE SAVED.'); await render(); } else await toDirector('DIRECTOR CODE SAVED.');
+}
+async function saveDirectorCode(code) {
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
   prefs.set('ccode', JSON.stringify({ salt, hash: await sha(code, salt) }));
-  if (director) toast('[CLASSIFIED] CODE CHANGED.');
-  else await toDirector('[CLASSIFIED] CODE SAVED.');
 }
 async function classifiedAction(action) {
   if (action === 'classified-enter') {
-    const code = await ask('[CLASSIFIED]', 'ENTER CLEARANCE CODE.', { secret: true });
+    const code = await ask('[CLASSIFIED]', 'ENTER DIRECTOR CODE.', { secret: true });
     if (code == null) return;
     const rec = classifiedCode();
     if (rec && await sha(code, rec.salt) === rec.hash) await toDirector('CLEARANCE ACCEPTED. WELCOME, DIRECTOR.');
     else { toast('ACCESS DENIED.', true); await render(); }
   } else if (action === 'classified-set') {
-    if (director || (dev() && !classifiedCode())) await setClassifiedCode();
-  } else if (action === 'classified-reset' && dev()) {
-    if (!(await confirmBox('ERASE [CLASSIFIED] RECORDS?', '<p class="caution"><b>WARNING: THIS CANNOT BE UNDONE.</b></p><p>The code, quotas, real purposes and hiding places are erased, for LIVE, TRAINING and DEMO. The War Plan, missions and the Codex are not changed: fields marked [CLASSIFIED] stay marked. A backup can bring the records back.</p>', 'ERASE'))) return;
-    annex.clear('live'); annex.clear('training'); annex.clear('demo'); prefs.del('ccode');
-    toast('RECORDS ERASED. SET A NEW CODE.');
-    await render();
+    // Changed in DIRECTOR or Developer mode; set by anyone only while none exists (a new tablet).
+    if (cleared() || !classifiedCode()) await setClassifiedCode();
   }
 }
 
@@ -1725,7 +1897,7 @@ async function annexScreen(view, s) {
   view.innerHTML = `
     <h1>&gt; [CLASSIFIED]: DIRECTOR'S AGENDA${q('agenda')}</h1>
     ${classifiedTabs('agenda')}
-    <p class="caution">CENTER FOR DISEASE CONTROL // EYES ONLY. Shown only in [CLASSIFIED] mode.</p>
+    <p class="caution">CENTER FOR DISEASE CONTROL // EYES ONLY. Shown only in DIRECTOR and Developer mode.</p>
     <div class="panel"><h2>ITEM QUOTAS${q('quotas')}</h2>
       ${data.items.map((i) => {
         const st = itemStatus(i, data, ms, as);
@@ -1760,7 +1932,7 @@ async function annexScreen(view, s) {
     ${fold('annex-codex', false, `CLASSIFIED CODEX FIELDS (${entries.filter((e) => e.classified?.length).length})${q('classfields')}`, entries.filter((e) => e.classified?.length).map((e) => `<div class="card no-immerse"><b>${esc(e.name)}</b>
       ${e.classified.map((k) => `<p><span class="muted">${CLASSIFIABLE[k]}:</span> ${k === 'pic' ? '(picture hidden)' : esc(e[k]) || '(blank)'}</p>`).join('')}
       <button data-action="annex-codexedit" data-id="${esc(e.id)}">EDIT</button></div>`).join('') || '<p class="muted">NONE. Edit a Codex entry and tick the fields to classify.</p>')}
-    ${fold('annex-code', false, `CODE${q('ccode')}`, '<button data-action="classified-set">CHANGE THE [CLASSIFIED] CODE</button>')}`;
+    ${fold('annex-code', false, `CODE${q('ccode')}`, '<button data-action="classified-set">CHANGE THE DIRECTOR CODE</button>')}`;
 }
 
 async function annexEdit(change) {
@@ -1895,7 +2067,7 @@ async function annexOrder(itemId, s) {
 
 // ---------------- intel: from a finished mission to the Codex inbox ----------------
 // The report is filed at once (so it can't be lost), then details can be typed in.
-// Entries only join the Codex when accepted in [CLASSIFIED] mode or Developer Mode.
+// Entries only join the Codex when accepted in DIRECTOR mode or Developer Mode.
 async function fileIntel(assignment) {
   const intel = assignment.snapshot.intel;
   if (!intel) return;
@@ -1907,7 +2079,7 @@ async function fileIntel(assignment) {
   });
   await new Promise((resolve) => {
     const m = openModal(`<h2>FILE INTEL REPORT</h2>
-      <p>Type in what the contractor learned. The report waits in the Codex inbox until it is accepted in [CLASSIFIED] or Developer Mode.</p>
+      <p>Type in what the contractor learned. The report waits in the Codex inbox until it is accepted in DIRECTOR or Developer Mode.</p>
       <form data-modal-form>
         <label>NAME OF THE ${esc(intel.kind.toUpperCase())} (CHARACTER NAMES ONLY)</label><input name="name" maxlength="${CODEX_LIMITS.name}" value="${esc(stub.name)}" required autocomplete="off">
         <label>WHAT WE LEARNED</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}"></textarea>
@@ -1960,7 +2132,7 @@ async function codex(view) {
 }
 
 // A Codex entry as the current access mode may see it.
-const codexView = (e) => (director ? e : publicEntry(e));
+const codexView = (e) => (cleared() ? e : publicEntry(e));
 
 // Escapes text and draws the word [CLASSIFIED] as a solid block.
 const sealed = (t) => esc(t).replaceAll('[CLASSIFIED]', '<span class="classified">[CLASSIFIED]</span>');
@@ -1973,7 +2145,7 @@ async function drawEntry(canvas, e) {
 async function openCodexEntry(id) {
   const full = await getEntry(id);
   if (!full) { toast('ENTRY NOT FOUND.', true); return; }
-  const e = codexView(full); // hidden fields reach the screen only in [CLASSIFIED] mode
+  const e = codexView(full); // hidden fields reach the screen only in DIRECTOR and Developer mode
   const keepsake = publicEntry(full); // and never a souvenir, which is given away
   const m = openModal(`<div class="codex-entry no-immerse">
       <p class="muted">ENCLAVE ARCHIVE // ${esc(e.category)}</p>
@@ -1985,7 +2157,7 @@ async function openCodexEntry(id) {
           <p><span class="muted">STATUS:</span> ${sealed(e.status || 'N/A')}</p>
           ${e.location ? `<p><span class="muted">LAST KNOWN LOCATION:</span> ${sealed(e.location)}</p>` : ''}
           ${karmaById(e.karma) ? `<p><span class="muted">KARMA:</span> ${esc(karmaById(e.karma).title)} (${esc(karmaById(e.karma).label)})</p>` : ''}
-          ${director && e.directive ? `<p class="caution"><span class="muted">DIRECTIVE:</span> <b>${esc(e.directive)}</b></p>` : ''}</div>
+          ${cleared() && e.directive ? `<p class="caution"><span class="muted">DIRECTIVE:</span> <b>${esc(e.directive)}</b></p>` : ''}</div>
       </div>
       <p class="codex-text">${sealed(e.description) || '<span class="muted">NO FURTHER INFORMATION ON FILE.</span>'}</p>
     </div>
@@ -2020,11 +2192,11 @@ async function openCodexEntry(id) {
   await drawEntry($('canvas', m), e);
 }
 
-// Add or edit an entry, or accept an intel report. In [CLASSIFIED] mode hidden fields are shown and can be unmarked.
+// Add or edit an entry, or accept an intel report. In DIRECTOR and Developer mode hidden fields are shown and can be unmarked.
 function editCodexEntry(e = {}, report = null) {
   const mayEdit = () => can(report || e.pending ? 'inbox' : 'codex');
   if (!mayEdit()) return;
-  const unsealed = director;
+  const unsealed = cleared();
   const hidden = unsealed ? [] : (e.classified ?? []);
   const isHidden = (k) => hidden.includes(k);
   const tick = (k) => `<label><input type="checkbox" name="seal-${k}" ${e.classified?.includes(k) ? 'checked' : ''} ${isHidden(k) ? 'disabled' : ''}> [CLASSIFIED]</label>`;
@@ -2038,12 +2210,12 @@ function editCodexEntry(e = {}, report = null) {
       ${field('status', 'STATUS (OPTIONAL)', 'e.g. Active, Missing, Classified')}
       <div data-where-row>${field('location', 'LAST KNOWN LOCATION (OPTIONAL)', 'e.g. Seen at the old water tower, Saturday noon')}</div>
       <label>DESCRIPTION</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}" ${isHidden('description') ? 'disabled' : ''}>${isHidden('description') ? '[CLASSIFIED]' : esc(e.description)}</textarea>${tick('description')}
-      ${hidden.length ? '<p class="muted">Classified fields can be read, changed or unmarked only in [CLASSIFIED] mode.</p>' : ''}
+      ${hidden.length ? '<p class="muted">Classified fields can be read, changed or unmarked only in DIRECTOR mode.</p>' : ''}
       <label><input type="checkbox" name="inMissions" ${e.inMissions === false ? '' : 'checked'}> MISSIONS MAY USE THIS ENTRY</label>
       <div data-karma-row><label>KARMA (PEOPLE AND FACTIONS)</label><select name="karma"><option value="">UNKNOWN</option>
         ${karmaConfig().levels.map((l) => `<option value="${l.id}" ${e.karma === l.id ? 'selected' : ''}>${esc(l.title)} (${esc(l.label)})</option>`).join('')}</select></div>
-      ${director ? `<div data-directive-row><label>DIRECTIVE ([CLASSIFIED])</label><select name="directive"></select>
-        <p class="muted">Generated missions and chains go after entries with a directive first. Only seen in [CLASSIFIED] mode.</p></div>` : ''}
+      ${cleared() ? `<div data-directive-row><label>DIRECTIVE ([CLASSIFIED])</label><select name="directive"></select>
+        <p class="muted">Generated missions and chains go after entries with a directive first. Only seen in DIRECTOR and Developer mode.</p></div>` : ''}
       <label>PICTURE</label>${tick('pic')}<input type="file" accept="image/*" data-pic ${isHidden('pic') ? 'disabled' : ''}>
       <div class="codex-top"><div class="portrait-frame"><canvas class="portrait big"></canvas></div>
         <div data-crop hidden>
@@ -2105,7 +2277,7 @@ function editCodexEntry(e = {}, report = null) {
     await guard(async () => {
       const kept = Object.fromEntries(hidden.filter((k) => k !== 'pic').map((k) => [k, e[k]])); // not shown, so not changed
       const classified = Object.keys(CLASSIFIABLE).filter((k) => isHidden(k) || fd[`seal-${k}`] === 'on');
-      const saved = await saveEntry({ ...fd, ...kept, classified, inMissions: fd.inMissions === 'on', id: e.id, pic, source: e.source, pending: false, directive: director ? fd.directive : e.directive });
+      const saved = await saveEntry({ ...fd, ...kept, classified, inMissions: fd.inMissions === 'on', id: e.id, pic, source: e.source, pending: false, directive: cleared() ? fd.directive : e.directive });
       if (report) await removeEntry(report.id);
       closeModal();
       toast(`CODEX ENTRY SAVED: ${saved.name}`);
@@ -2158,7 +2330,7 @@ function displayPanel() {
 // SETTINGS → KARMA: level names, where each starts, and what each kind of mission is worth.
 function karmaPanel(s) {
   const k = cleanKarma(s.karma);
-  const shown = TEMPLATES.filter((t) => director || !t.directive); // directive missions are listed only in [CLASSIFIED] mode
+  const shown = TEMPLATES.filter((t) => cleared() || !t.directive); // directive missions are listed only in DIRECTOR and Developer mode
   const name = (t) => t.title.replace(/\s*\{codeword\}/, '');
   return fold('set-karma', false, `KARMA${q('karmasetup')}`, `<form data-form="karma-setup">
       <h3>LEVELS</h3>
@@ -2170,7 +2342,7 @@ function karmaPanel(s) {
       <p class="muted">From −${KARMA_MAX} (cruel) to +${KARMA_MAX} (kind). New values count for missions already approved too. Hand-written missions keep the points they were given.</p>
       <label>DELIVERING SOMEONE ELSE'S CONTRACT COSTS (POINTS)</label><input class="num" type="number" min="0" max="${KARMA_MAX}" name="theft" value="${k.theft}">
       ${CATEGORIES.map((cat) => [cat, shown.filter((t) => t.category === cat)]).filter(([, ts]) => ts.length).map(([cat, ts]) => `<h4>${esc(cat.toUpperCase())}</h4>
-        <div class="table-wrap"><table>${ts.map((t) => `<tr><td>${esc(name(t))}${director && t.directive ? ` <span class="tag caution">DIRECTIVE: ${esc(t.directive)}</span>` : ''}</td>
+        <div class="table-wrap"><table>${ts.map((t) => `<tr><td>${esc(name(t))}${cleared() && t.directive ? ` <span class="tag caution">DIRECTIVE: ${esc(t.directive)}</span>` : ''}</td>
           <td><input class="num" type="number" min="-${KARMA_MAX}" max="${KARMA_MAX}" name="v-${esc(t.id)}" value="${templateKarma(t.id, k)}" aria-label="Karma for ${esc(name(t))}"></td></tr>`).join('')}</table></div>`).join('')}
       <button class="primary" type="submit">✓ SAVE KARMA SETTINGS</button>
       <button type="button" class="warn" data-action="karma-reset">↺ ORIGINAL KARMA SETTINGS</button>
@@ -2194,18 +2366,39 @@ function updatesPanel(held) {
       <button data-action="hold-updates" class="${held ? 'selected primary' : ''}">HOLD UPDATES: ${held ? 'ON' : 'OFF'}</button>`, held ? 'warn' : '');
 }
 
-// PERMISSIONS page (Developer Mode only): one table of what BASE and [CLASSIFIED]
+// PERMISSIONS page (Developer Mode only): what BASE and DIRECTOR
 // mode may see and do, plus what is never on the list and why.
 async function permissionsScreen(view) {
   const p = perms();
+  const pg = pagesSaved();
+  const ch = chainsSaved();
+  const head = (first) => `<tr><th>${first}</th>${PERM_MODES.map((m) => `<th>${TIERS[m]}</th>`).join('')}</tr>`;
   const box = (x, mode) => (x[mode] == null ? '—' : `<input type="checkbox" data-input="perm" data-id="${mode}|${x.id}" aria-label="${esc(x.label)}: ${TIERS[mode]}" ${allowed(p, mode, x.id) ? 'checked' : ''}>`);
+  const pageSel = (x, mode) => `<select data-input="pageperm" data-id="${mode}|${x.id}" aria-label="${esc(x.label)}: ${TIERS[mode]}">${pageChoices(mode, x.id)
+    .map((c) => `<option value="${c}" ${pageAccess(pg, mode, x.id) === c ? 'selected' : ''}>${PAGE_CHOICES[c]}</option>`).join('')}</select>`;
+  const chainBox = (c, mode) => (c.directive && mode !== 'director' ? '—'
+    : `<input type="checkbox" data-input="chainperm" data-id="${mode}|${c.id}" aria-label="${esc(c.title)}: ${TIERS[mode]}" ${chainAllowed(ch, mode, c) ? 'checked' : ''}>`);
   view.innerHTML = `<div id="perms">
     <h1>&gt; PERMISSIONS${q('permissions')}</h1>
-    <div class="panel">
-      <p>Tick what each mode may see and do. Each tick saves by itself, on this tablet only (not in backups). Whatever is off disappears from that mode's screens. DEVELOPER can always do all of it. A dash means never allowed in that mode.</p>
-      <div class="table-wrap"><table class="perms"><tr><th></th>${PERM_MODES.map((m) => `<th>${TIERS[m]}</th>`).join('')}</tr>
+    <p class="muted">Everything here saves by itself, on this tablet only (not in backups). To set up another tablet the same way, use SETTINGS → TERMINAL SETTINGS FILE. DEVELOPER always sees and may do everything.</p>
+    <div class="panel"><h2>PAGES${q('pageperms')}</h2>
+      <p>SHOWN: as normal. [CLASSIFIED]: the tab shows a padlock, and opening it asks for the DIRECTOR code. HIDDEN: no tab and no links to it. COMMAND, SETTINGS, HELP and ABOUT are always shown.</p>
+      <div class="table-wrap"><table class="perms">${head('PAGE')}
+        ${PAGES.map((x) => `<tr><td>${esc(x.label)}</td>${PERM_MODES.map((m) => `<td>${pageSel(x, m)}</td>`).join('')}</tr>`).join('')}</table></div>
+      <p class="muted">The agenda can never be plainly SHOWN in BASE. A WAR PLAN shown in BASE gets its own tab there, and can be changed there.</p>
+      <button class="warn" data-action="pages-reset">↺ ORIGINAL PAGE SETTINGS</button>
+    </div>
+    <div class="panel"><h2>WHAT EACH MODE MAY DO</h2>
+      <p>Whatever is off disappears from that mode's screens. A dash means never allowed in that mode.</p>
+      <div class="table-wrap"><table class="perms">${head('')}
         ${PERMS.map((x) => (x.group ? `<tr><th colspan="3">${x.group}</th></tr>` : `<tr><td>${x.label}</td>${PERM_MODES.map((m) => `<td>${box(x, m)}</td>`).join('')}</tr>`)).join('')}</table></div>
       <button class="warn" data-action="perms-reset">↺ ORIGINAL PERMISSIONS</button>
+    </div>
+    <div class="panel"><h2>CHAIN MISSIONS${q('chainperms')}</h2>
+      <p>Which chain missions each mode may start (GENERATE MISSIONS AND START CHAINS must be on too). Chains built on directives are for DIRECTOR only.</p>
+      <div class="table-wrap"><table class="perms">${head('CHAIN')}
+        ${CHAINS.map((c) => `<tr><td>${esc(c.title)} (${c.steps.length} PARTS)</td>${PERM_MODES.map((m) => `<td>${chainBox(c, m)}</td>`).join('')}</tr>`).join('')}</table></div>
+      <button class="warn" data-action="chains-reset">↺ ALLOW EVERY CHAIN</button>
     </div>
     <div class="panel">
       <h2>NOT ON THE LIST</h2>
@@ -2213,15 +2406,15 @@ async function permissionsScreen(view) {
       <ul><li>Register contractors and open service records</li>
         <li>Assign missions, review deliveries, cash in bounties, pay rewards</li>
         <li>SAVE BACKUP, text size, HELP and the TUTORIAL</li></ul>
-      <h3>[CLASSIFIED] MODE ONLY</h3>
-      <ul><li>The [CLASSIFIED] page and arranging it</li>
-        <li>Codex fields marked [CLASSIFIED]</li></ul>
+      <h3>DIRECTOR MODE ONLY</h3>
+      <ul><li>Codex fields marked [CLASSIFIED], and directives</li>
+        <li>Arranging the [CLASSIFIED] page, and changing the DIRECTOR code</li></ul>
       <h3>DEVELOPER ONLY</h3>
       <ul><li>This page, and moving the tabs with ARRANGE</li>
-        <li>Default look, sound and layout</li>
+        <li>Default look, sound and layout; the TERMINAL SETTINGS FILE</li>
         <li>Restore from backup, start new event, erase training data</li>
         <li>Diagnostics, where data is stored, holding updates</li>
-        <li>The developer code, and resetting a lost [CLASSIFIED] code</li></ul>
+        <li>The developer code, and a new DIRECTOR code when it is lost</li></ul>
     </div></div>`;
 }
 
@@ -2282,7 +2475,7 @@ function dataLocationsPanel() {
       <tr><td>Codex entries and their pictures (also inside backups)</td><td>Browser database <b>ect-codex</b> (IndexedDB)</td></tr>
       <tr><td>[CLASSIFIED] records (also inside backups, readable there)</td><td>Browser key-value store (localStorage), keys starting <b>ect:annex</b></td></tr>
       <tr><td>Field map image (not in backups)</td><td>Browser database <b>ect-map</b> (IndexedDB)</td></tr>
-      <tr><td>Map waypoints, display, sounds, layout, saved defaults, open panels, developer-code and [CLASSIFIED]-code fingerprints, last diagnostics, battery log</td><td>Browser key-value store (localStorage), keys starting <b>ect:</b></td></tr>
+      <tr><td>Map waypoints, display, sounds, layout, saved defaults, open panels, developer-code and DIRECTOR-code fingerprints, terminal operator, page and chain settings, last diagnostics, battery log</td><td>Browser key-value store (localStorage), keys starting <b>ect:</b></td></tr>
       <tr><td>Offline copy of the app itself (no player data)</td><td>Browser cache <b>ect-v${esc(APP_VERSION)}</b></td></tr>
       <tr><td>Backups, diagnostics reports, event summaries</td><td>Ordinary files: <b>.json</b> (backups) and <b>.txt</b></td></tr>
     </table></div>
@@ -2350,14 +2543,14 @@ async function settings(view, s) {
       <p>NOW IN: <b>${ENV_NAMES[store.env]}</b>. The three have completely separate records.</p>
       ${envBtn('live', 'RETURN TO LIVE')}${envBtn('training', 'ENTER TRAINING SIMULATION')}${envBtn('demo', 'ENTER DEMO MODE')}
       ${store.env === 'demo' ? '<p class="muted">Demo mode is full of made-up records and its own sample Codex. Change anything you like: the same sample comes back every time DEMO MODE is entered, or now with RESET DEMO DATA.</p><button class="danger" data-action="reset-demo">RESET DEMO DATA</button>' : ''}`, store.env !== 'live' ? 'warn' : '');
-  const tierBtn = (id) => `<button data-action="${{ base: 'to-base', director: 'to-director', developer: 'to-developer' }[id]}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id !== 'base' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
+  const tierBtn = (id) => `<button data-action="${{ base: 'to-base', director: 'to-director' }[id]}" class="${t === id ? 'selected primary' : ''}">${TIERS[id]}${id !== 'base' && t !== id ? ` ${LOCK_ICON}` : ''}</button>`;
   const layoutPanel = fold('set-access', true, `ACCESS MODE: ${TIERS[t]}${q('layout')}`, `
-      <p class="muted">BASE = everyday running, no code. [CLASSIFIED] = reveals what is hidden and runs the operation (its own code). DEVELOPER = permissions, layout, defaults, restore, new event, erasing and diagnostics (developer code).</p>
-      <div>${Object.keys(TIERS).map(tierBtn).join('')}</div>
-      ${t === 'developer'
-        ? `<button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER CODE' : 'SET DEVELOPER CODE'}</button>`
-        : (codeRecord() ? '<button data-action="recover-code">FORGOT CODE? USE RECOVERY KEY</button>' : '')}`);
-  const common = `${layoutPanel}${environmentPanel}${dataBackupPanel(s)}${tutorialPanel()}${displayPanel()}${soundsPanel()}`;
+      <p class="muted">BASE = for anyone you hand the tablet to, no code. DIRECTOR = your own mode, with your DIRECTOR code.</p>
+      <div>${ACCESS_MODES.map(tierBtn).join('')}</div>
+      ${t === 'developer' ? `<p class="caution">DEVELOPER MODE IS ON. Choose BASE or DIRECTOR to leave it.</p>
+        <button data-action="set-code">${codeRecord() ? 'CHANGE DEVELOPER CODE' : 'SET DEVELOPER CODE'}</button>
+        <button data-action="classified-set">${classifiedCode() ? 'SET A NEW DIRECTOR CODE' : 'SET THE DIRECTOR CODE'}</button>` : ''}`);
+  const common = `${layoutPanel}${operatorPanel()}${environmentPanel}${dataBackupPanel(s)}${tutorialPanel()}${displayPanel()}${soundsPanel()}`;
   if (!can('economy')) { // Developer always can, so it never stops here
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
@@ -2400,7 +2593,7 @@ async function settings(view, s) {
       <button class="primary" type="submit">SAVE SETTINGS</button>
     </form>`)}
     ${karmaPanel(s)}
-    ${!dev() ? '' : `<div class="panel"><h2>PERMISSIONS${q('permissions')}</h2><p class="muted">What BASE and [CLASSIFIED] mode may see and do now has its own page.</p><a class="btn" href="#/permissions">⚿ OPEN PERMISSIONS ▸</a></div>${updatesPanel(held)}${defaultsPanel()}
+    ${!dev() ? '' : `<div class="panel"><h2>PERMISSIONS${q('permissions')}</h2><p class="muted">What BASE and DIRECTOR mode may do and see, page by page, has its own page.</p><a class="btn" href="#/permissions">⚿ OPEN PERMISSIONS ▸</a></div>${settingsFilePanel()}${updatesPanel(held)}${defaultsPanel()}
     ${fold('set-restore', false, `RESTORE FROM BACKUP${q('backup')}`, `
       <button data-action="tablet-move">ⓘ MOVING DATA BETWEEN TABLETS</button>
       <label>RESTORE FROM A BACKUP FILE (REPLACES ${{ live: 'LIVE', training: 'TRAINING', demo: 'DEMO' }[store.env]} RECORDS)</label>
@@ -2531,7 +2724,7 @@ async function about(view) {
     <div class="panel">
       <h2>ENCLAVE COMMAND TERMINAL (ECT)</h2>
       <p>APP VERSION ${esc(APP_VERSION)} · DATABASE ${esc(store.env.toUpperCase())} · MISSION GENERATOR ${GENERATOR_VERSION}</p>
-      <p>DEVELOPED BY ${DEVELOPER}</p>
+      <p><button type="button" class="plain" data-action="dev-credit">DEVELOPED BY ${DEVELOPER}</button></p>
       <p>© 2026 ${DEVELOPER}. ALL RIGHTS RESERVED.</p>
     </div>
     <div class="panel">
@@ -2557,7 +2750,7 @@ async function help(view) {
     <div class="panel" data-tour-panel><h2>TUTORIAL${q('tutorial')}</h2>${tourChoices()}</div>
     ${fold('help-five', true, 'THE FIVE THINGS YOU DO', `
       <ol>
-        <li><b>REGISTER</b> — CONTRACTORS tab. Type a callsign, press REGISTER. Write their ID (CTR-0001…) on their card.</li>
+        <li><b>REGISTER</b> — CONTRACTORS tab. Type a callsign, press REGISTER. They get an ID (CTR-0001…) to find them by.</li>
         <li><b>MAKE A MISSION</b> — MISSIONS tab. Press GENERATE, read it, press PUBLISH (or REGENERATE).</li>
         <li><b>ASSIGN</b> — ASSIGN tab. Pick contractor and mission, CONFIRM. Read the briefing to them.</li>
         <li><b>REVIEW</b> — When they come back with their deliverable, REVIEW tab. Check the list, press APPROVE, NEEDS REVISION, or FAILED.</li>
@@ -2568,9 +2761,9 @@ async function help(view) {
       <ul>
         <li><b>Open bounty:</b> nobody signs up. First person to deliver gets CASH IN on the MISSIONS tab.</li>
         <li><b>Ranked mission:</b> assigned on the ASSIGN tab to someone with the rank. If a thief delivers it, pick them under COMPLETED BY on the REVIEW tab.</li>
-        <li><b>Intel mission:</b> when one is approved, type what was learned. It waits in the Codex inbox until it is accepted in [CLASSIFIED] or Developer Mode.</li>
+        <li><b>Intel mission:</b> when one is approved, type what was learned. It waits in the Codex inbox until it is accepted in DIRECTOR or Developer Mode.</li>
         <li><b>No repeats:</b> the generator never makes the same core mission twice in an event unless ALLOW REPEATS is ticked.</li>
-        <li><b>War Plan</b> ([CLASSIFIED] page): enter this year's victory items, supplies, rivals and targets, and missions are built around them.</li>
+        <li><b>War Plan</b> (in DIRECTOR mode, under the WAR PLAN tab): enter this year's victory items, supplies, rivals and targets, and missions are built around them.</li>
       </ul>`)}
     ${fold('help-data', false, 'KEEPING DATA SAFE', `
       <ul>
@@ -2591,7 +2784,7 @@ async function help(view) {
         <li><b>Leaderboard</b> — top contractors by missions, rewards, rank, bounties, commendations and S.P.E.C.I.A.L.: CONTRACTORS → ★ LEADERBOARD.</li>
         <li><b>Testing</b> — the G.O.A.T. (gives a S.P.E.C.I.A.L. score) and the CDC health screening (gives a joke diagnosis). Pick the contractor first; results go on their service record.</li>
         <li><b>About</b> — version, credits and notices: <a href="#/about">ABOUT THIS TERMINAL</a>.</li>
-        <li><b>Access mode</b> — BASE is the everyday mode, no code. [CLASSIFIED] reveals hidden information, runs the economy, the Codex and corrections, and needs its own code. DEVELOPER can also change the layout and defaults, restore, erase and test, and needs the developer code.</li>
+        <li><b>Access mode</b> — BASE needs no code: use it when someone else holds the tablet. DIRECTOR is your own mode, with your DIRECTOR code: it reveals what is marked [CLASSIFIED] and runs the operation. The same code opens any tab with a padlock. Closing the app returns to BASE.</li>
       </ul>`)}`;
 }
 
@@ -2675,7 +2868,7 @@ const tourKind = () => (TOURS[prefs.get('tour', '')] ? prefs.get('tour', '') : '
 const PAGE_LABELS = { leaderboard: 'LEADERBOARD', summary: 'EVENT SUMMARY' };
 function tourState() {
   const kind = tourKind();
-  const steps = kind ? tourSteps(kind, can) : [];
+  const steps = kind ? tourSteps(kind, can, pageOf) : [];
   if (!steps.length) return null;
   const i = clampStep(Number(prefs.get('tour-step', 0)), steps.length);
   return { kind, steps, i, step: steps[i] };
@@ -2726,7 +2919,7 @@ function drawTour() {
 }
 // The two switches and what each tour covers (HELP and SETTINGS).
 function tourChoices() {
-  return `<ul>${TOUR_KINDS.map((k) => `<li><b>${TOURS[k].label}</b> (${tourSteps(k, can).length} STEPS): ${esc(TOURS[k].note)}</li>`).join('')}</ul>
+  return `<ul>${TOUR_KINDS.map((k) => `<li><b>${TOURS[k].label}</b> (${tourSteps(k, can, pageOf).length} STEPS): ${esc(TOURS[k].note)}</li>`).join('')}</ul>
     ${TOUR_KINDS.map((k) => `<button data-action="tour" data-id="${k}" class="${tourKind() === k ? 'selected primary' : ''}">${TOURS[k].label}: ${tourKind() === k ? 'ON' : 'OFF'}</button>`).join('')}`;
 }
 const tutorialPanel = () => fold('set-tutorial', false, `TUTORIAL${q('tutorial')}`, `<div data-tour-panel>${tourChoices()}</div>`);
@@ -2739,6 +2932,16 @@ async function onSubmit(ev) {
   const fd = Object.fromEntries(new FormData(form));
   const kind = form.dataset.form;
   if (refused(needForForm(kind))) { toast('ACCESS DENIED.', true); return; }
+  if (kind === 'register-terminal') { await guard(() => saveTerminalRegistration(fd)); return; }
+  if (kind === 'operator') {
+    await guard(async () => {
+      const o = cleanOperator(fd);
+      prefs.set('operator', JSON.stringify(o));
+      toast(`OPERATOR: ${operatorLine(o)}`);
+      await render();
+    });
+    return;
+  }
   await guard(async () => {
     if (kind === 'register') {
       const look = chosenLook(fd);
@@ -2797,7 +3000,7 @@ async function onSubmit(ev) {
       return render();
     }
     if (kind === 'assign') {
-      const a = await store.assign(fd.missionId, fd.contractorId, { override: can('override') && !!fd.override });
+      const a = await store.assign(fd.missionId, fd.contractorId, { override: can('override') && !!fd.override, by: operatorLine(operator()) });
       const c = await store.get('contractors', a.contractorId);
       await render();
       $('#briefing').innerHTML = briefingHtml(a, c, (await store.settings()).economy);
@@ -2807,7 +3010,7 @@ async function onSubmit(ev) {
       return;
     }
     if (kind === 'assign-here') {
-      const a = await store.assign(form.dataset.mission, fd.contractorId, { override: can('override') && !!fd.override });
+      const a = await store.assign(form.dataset.mission, fd.contractorId, { override: can('override') && !!fd.override, by: operatorLine(operator()) });
       const c = await store.get('contractors', a.contractorId);
       const { economy } = await store.settings();
       await render();
@@ -2819,7 +3022,7 @@ async function onSubmit(ev) {
     }
     if (kind.startsWith('annex-') && annexOpen()) return annexSubmit(kind, fd);
     if (kind === 'economy') return saveEconomy(form);
-    if (kind === 'warplan' && director) {
+    if (kind === 'warplan' && canPlan()) {
       const s = await store.settings();
       s.warPlan = planFromForm(fd);
       await store.saveSettings(s);
@@ -2895,12 +3098,31 @@ async function saveEconomy(form) {
 
 async function onChange(ev) {
   const t = ev.target;
-  if (refused(needForInput(t.dataset.input))) { toast('ACCESS DENIED.', true); return; }
+  if (refused(needForInput(t.dataset.input)) || offPage(pageForInput(t.dataset.input))) { toast('ACCESS DENIED.', true); return; }
   if (t.dataset.input === 'perm') {
     if (!dev()) return;
     const [mode, id] = t.dataset.id.split('|');
     prefs.set('perms', JSON.stringify(withTick(perms(), mode, id, t.checked)));
     toast('PERMISSIONS SAVED.');
+    return;
+  }
+  if (t.dataset.input === 'pageperm') {
+    if (!dev()) return;
+    const [mode, id] = t.dataset.id.split('|');
+    prefs.set('pages', JSON.stringify(withPage(pagesSaved(), mode, id, t.value)));
+    toast(`${TIERS[mode]}: ${PAGES.find((p) => p.id === id)?.label} ${PAGE_CHOICES[t.value]}.`);
+    return;
+  }
+  if (t.dataset.input === 'chainperm') {
+    if (!dev()) return;
+    const [mode, id] = t.dataset.id.split('|');
+    prefs.set('chainperm', JSON.stringify(withChain(chainsSaved(), mode, id, t.checked)));
+    toast('CHAIN MISSIONS SAVED.');
+    return;
+  }
+  if (t.dataset.input === 'settings-file') {
+    if (!dev() || !t.files[0]) return;
+    await guard(async () => previewSettingsFile(await t.files[0].text()));
     return;
   }
   if (t.dataset.input === 'csearch') { prefs.set('csearch', t.value); render(); }
@@ -2990,7 +3212,7 @@ async function onClick(ev) {
   if (!b) return;
   const { action, id } = b.dataset;
   if (action === 'info') { ev.preventDefault(); showInfo(b.dataset.key); return; }
-  if (refused(needForAction(action, b.dataset))) { toast('ACCESS DENIED.', true); return; }
+  if (refused(needForAction(action, b.dataset)) || offPage(pageForAction(action))) { toast('ACCESS DENIED.', true); return; }
   if (action === 'fullscreen') { // must run straight from the tap, before anything waits
     const leave = !!document.fullscreenElement;
     (leave ? document.exitFullscreen() : document.documentElement.requestFullscreen())
@@ -3010,6 +3232,7 @@ async function onClick(ev) {
           draft = null; toast(`${m.id} PUBLISHED TO BOARD.`); return render();
         }
         case 'start-chain': {
+          if (!chainOk(CHAINS.find((c) => c.id === id))) { toast('ACCESS DENIED.', true); return undefined; }
           const first = chainStepMission(id, 0, undefined, await store.generatorOptions());
           if (!first) { toast('THIS CHAIN CANNOT START YET.', true); return render(); }
           const m = await store.createMission(first);
@@ -3112,7 +3335,10 @@ async function onClick(ev) {
         case 'to-base': return toBase();
         case 'to-director':
           if (director) return undefined;
-          return classifiedAction(dev() && !classifiedCode() ? 'classified-set' : 'classified-enter');
+          return classifiedAction(classifiedCode() ? 'classified-enter' : 'classified-set');
+        case 'dev-credit':
+          if (dev()) { toast('DEVELOPER MODE IS ALREADY ON.'); return undefined; }
+          return toDeveloper();
         case 'to-developer': return toDeveloper();
         case 'recover-code': return recoverCode();
         case 'set-code': if (await setDirectorCode()) toast('DEVELOPER CODE SAVED.'); return render();
@@ -3120,6 +3346,16 @@ async function onClick(ev) {
           if (!dev()) return undefined;
           prefs.del('perms'); toast('ORIGINAL PERMISSIONS RESTORED.');
           return rerenderKeep('#perms');
+        case 'pages-reset':
+          if (!dev()) return undefined;
+          prefs.set('pages', '{}'); toast('ORIGINAL PAGE SETTINGS RESTORED.');
+          return rerenderKeep('#perms');
+        case 'chains-reset':
+          if (!dev()) return undefined;
+          prefs.del('chainperm'); toast('EVERY CHAIN MISSION ALLOWED AGAIN.');
+          return rerenderKeep('#perms');
+        case 'settings-file-save': if (dev()) await saveSettingsFile(); return undefined;
+        case 'settings-file-apply': if (dev()) await applySettingsFile(); return undefined;
         case 'bench': return doBenchmark();
         case 'wear': {
           const next = SCAN_LEVELS[(SCAN_LEVELS.indexOf(look()[id]) + 1) % SCAN_LEVELS.length];
@@ -3170,7 +3406,7 @@ async function onClick(ev) {
         case 'plan-del-row': b.closest('.plan-row').remove(); toast('ROW REMOVED. PRESS SAVE WAR PLAN TO KEEP THE CHANGE.'); return undefined;
         case 'example': return showExample();
         case 'publish-example': {
-          if (!director || !example) return undefined;
+          if (!canPlan() || !example) return undefined;
           const plan = cleanPlan(s.warPlan);
           const unsaved = example.goal && !plan[example.goal.list].some((g) => g.name.toLowerCase() === example.goal.name.toLowerCase());
           const m = await store.createMission(example);

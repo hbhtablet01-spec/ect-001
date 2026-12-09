@@ -473,3 +473,14 @@ test('contractor: last known location is saved, trimmed and cleared when emptied
   assert.ok(!('location' in saved));
   assert.equal(saved.notes, 'quiet');
 });
+
+test('assign: ASSIGNED BY is kept on the record when given', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'runner' });
+  const m1 = await store.createMission(gen(11));
+  const m2 = await store.createMission(gen(12));
+  const a = await store.assign(m1.id, c.id, { by: '  MAJOR ELLIS CROWE ' });
+  assert.equal(a.assignedBy, 'MAJOR ELLIS CROWE');
+  const b = await store.assign(m2.id, c.id);
+  assert.ok(!('assignedBy' in b));
+});

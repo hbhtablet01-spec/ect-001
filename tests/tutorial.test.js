@@ -31,7 +31,7 @@ test('tutorial: steps for anything turned off are skipped', () => {
   const all = tourSteps('full').length;
   const none = tourSteps('full', () => false);
   assert.ok(none.length < all);
-  assert.ok(none.every((s) => !s.need && !['testing', 'codex', 'map', 'leaderboard', 'summary'].includes(s.page)));
+  assert.ok(none.every((s) => !s.need));
   assert.deepEqual(tourSteps('nope'), []);
 });
 
@@ -43,14 +43,17 @@ test('tutorial: step numbers stay inside the tour', () => {
 
 test('tutorial: never names what [CLASSIFIED] holds', () => {
   const text = readFileSync(new URL('../src/tutorial.js', import.meta.url), 'utf8');
-  for (const word of ['agenda', 'war plan', 'quota', 'real purpose', 'hiding place', 'director']) assert.ok(!text.toLowerCase().includes(word), word);
+  for (const word of ['agenda', 'war plan', 'quota', 'real purpose', 'hiding place', 'directive']) assert.ok(!text.toLowerCase().includes(word), word);
 });
 
 test('tutorial: a page turned off is never toured, even by steps that need nothing else', () => {
-  const noTesting = tourSteps('full', (id) => id !== 'testing');
+  const noTesting = tourSteps('full', undefined, (p) => (p === 'testing' ? 'hidden' : 'shown'));
   assert.ok(!noTesting.some((s) => s.page === 'testing'));
-  const noCodex = tourSteps('full', (id) => id !== 'read');
-  assert.ok(!noCodex.some((s) => s.page === 'codex'));
+  const locked = tourSteps('full', undefined, (p) => (p === 'codex' ? 'classified' : 'shown'));
+  assert.ok(!locked.some((s) => s.page === 'codex')); // a padlocked page is not toured
+  const agenda = (v) => tourSteps('full', undefined, (p) => (p === 'classified' ? v : 'shown')).some((s) => s.page === 'classified');
+  assert.equal(agenda('classified'), true); // its padlock is explained
+  assert.equal(agenda('hidden'), false);
 });
 
 test('tutorial: a step needing any of several things stays while one is on', () => {

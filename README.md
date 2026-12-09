@@ -25,12 +25,12 @@ features for files opened that way, so always use the start script.
 | REVIEW | Check their deliverable against the list: Approve, Needs revision, Failed, Cancel |
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
 | MAP | Ballahack field map in the terminal's colors, stored for offline use |
-| CODEX | Lore entries with terminal-style portraits (people also get a last known location); edited in [CLASSIFIED] and Developer modes |
-| [CLASSIFIED] | [CLASSIFIED] mode: the director's agenda, and the War Plan: this year's goals, rivals and targets, which steer the mission generator |
-| SETTINGS | Access mode (Base/[CLASSIFIED]/Developer), training mode, data backup, display, sounds; in [CLASSIFIED] and Developer: economy, ranks, limits; in Developer: defaults, restore, new event, diagnostics |
+| CODEX | Lore entries with terminal-style portraits (people also get a last known location); edited in Director and Developer modes |
+| [CLASSIFIED] | Opens with the Director code (in Director mode the tab reads WAR PLAN): the director's agenda, and the War Plan: this year's goals, rivals and targets, which steer the mission generator. The developer can also give Base its own WAR PLAN tab |
+| SETTINGS | Access mode (Base/Director), terminal operator, training mode, data backup, display, sounds; in Director and Developer: economy, ranks, limits; in Developer: terminal settings file, defaults, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
 | TUTORIAL | Two guided tours, each switched on and off on HELP or under SETTINGS → TUTORIAL: PARTIAL (the five everyday jobs, 9 steps) and FULL (every page, 28 steps). Steps for anything turned off on the PERMISSIONS page are left out. On a landscape tablet the box sits in a column on the right |
-| PERMISSIONS | Developer Mode only: what BASE and [CLASSIFIED] mode may see and do (including ARRANGE). HOLD UPDATES is under SETTINGS → UPDATES in Developer Mode |
+| PERMISSIONS | Developer Mode only: which pages Base and Director see (shown, [CLASSIFIED] or hidden), what they may do (including ARRANGE) and which chain missions they may start. HOLD UPDATES is under SETTINGS → UPDATES in Developer Mode |
 
 Every section heading has a **?** button that pops up a one-line explanation.
 
@@ -56,10 +56,15 @@ Under SETTINGS → SOUNDS:
 - **Icon:** each contractor picks one of 12 icons when registering, or uploads a picture (cropped like a Codex picture). CHANGE ICON on the service record.
 - **Commendations:** badges on the service record, earned from what is on file (first contract, 5 and 10 contracts, delivering someone else's contract, 3 bounties, a full chain, intel, rank, every kind of mission) or awarded by hand. The officer is told at APPROVE or CASH IN. The service record can be saved as a souvenir GIF or web page (no officer notes).
 
-### Access modes: Base, [CLASSIFIED] and Developer
-- **Base:** everything needed to run the CDC, including generator filters, hand-written missions, withdraw, mark inactive, cancel, and deleting a contractor made by mistake. No code.
-- **[CLASSIFIED]:** shows classified Codex fields and the [CLASSIFIED] page (its tab then reads WAR PLAN), and adds limit overrides, Codex editing, intel reports, souvenirs, reward corrections and economy/ranks/limits setup. Needs its own code (set once in Developer Mode, no recovery key). A plain **Director Access Enabled** line shows at the top: tap it to return to Base. Closing the app also returns to Base.
-- **Developer:** the same controls (but nothing [CLASSIFIED]), plus **PERMISSIONS** (what Base and [CLASSIFIED] may see and do), page layout, default look & sound, restore, new event, diagnostics and the data-location guide. Needs the **developer code** (set the first time you enter). A one-time **recovery key** is shown when the code is set. Write it down off the tablet. A red DEVELOPER MODE banner shows while it is on.
+### One website for every terminal
+- **First start:** each tablet asks once for its **terminal operator** (name, rank, role) and, if none is set yet, their own **Director code**. Kept on that tablet only, never in backups. The operator shows on COMMAND and is written on every assignment as **ASSIGNED BY**. Changed under SETTINGS → TERMINAL OPERATOR (Director mode, unless the developer allows Base).
+- **Terminal settings file:** in Developer Mode, SETTINGS → TERMINAL SETTINGS FILE saves this terminal's defaults (permissions, pages and chain missions; default look, sound and layout; economy, ranks, limits, karma and event name; the developer code, scrambled) in one file. Loading it on another tablet, in Developer Mode, sets that tablet up the same way; you tick which parts to load. It never holds records, the War Plan, the operator or a Director code. Keep it private.
+
+### Access modes: Base and Director
+- **Base:** for anyone the tablet is handed to. Everything needed to run the CDC, as far as the developer allows. No code.
+- **Director:** the operator's own mode, with their Director code. Shows classified Codex fields, directives and the [CLASSIFIED] page (its tab then reads WAR PLAN), and adds limit overrides, Codex editing, intel reports, souvenirs, reward corrections and economy/ranks/limits setup. The same code opens any page marked [CLASSIFIED] in Base. A plain **Director Access Enabled** line shows at the top: tap it to return to Base. Closing the app also returns to Base. A lost Director code can be replaced in Developer Mode.
+- **Developer:** not on the ACCESS MODE list. It has its own way in and needs the **developer code**; a one-time **recovery key** is shown when the code is set (write it down off the tablet). It sees and may do everything on any tablet, including what is marked [CLASSIFIED], plus **PERMISSIONS**, page layout, default look & sound, the terminal settings file, restore, new event, diagnostics and the data-location guide. A red DEVELOPER MODE banner shows while it is on.
+- **Pages:** on the PERMISSIONS page each page is SHOWN, [CLASSIFIED] (a padlock on the tab; opening it asks for the Director code) or HIDDEN for Base, and SHOWN or HIDDEN for Director. COMMAND, SETTINGS, HELP and ABOUT are always shown. The agenda is never plainly shown in Base; the War Plan can be. The tutorial skips pages that are not shown.
 
 ### Missions: tangible deliverables only
 - Every mission ends with something physical handed over at the terminal: caps, gameplay items, a marked item, or proof such as a photo or signature.
@@ -67,21 +72,21 @@ Under SETTINGS → SOUNDS:
 - **CDC PREP** (in the contrast color) tells you what to do before or while handing out a mission (issue an item, hide a marked item).
 - **Whoever delivers gets paid.** On REVIEW, set **COMPLETED BY** if someone else brought the deliverable in. **Open bounties** need no assignment or rank: **CASH IN** pays the first person to deliver and closes the bounty. **Ranked missions** are assigned to a contractor who holds the listed rank or higher.
 - **Karma:** kind missions (aid, trade, rescue) add to a contractor's karma and cruel ones (raids, levies, seizures) take away, shown as one of five levels from SCOURGE OF THE WASTES to PARAGON OF THE WASTES. Codex people and factions can be given a karma level too.
-- **Directives ([CLASSIFIED]):** a Codex entry can be given an order (for example ATTACK a faction, COMMANDEER a location, MISINFORM about a story). Generated missions and chains then go after it.
+- **Directives (Director and Developer):** a Codex entry can be given an order (for example ATTACK a faction, COMMANDEER a location, MISINFORM about a story). Generated missions and chains then go after it.
 - **Scored rewards** (on by default): Merit = difficulty + risk + strategic value + initiative, each 0–2 (total 0–2 → 1, 3–4 → 2, 5–6 → 3, 7–8 → 5). Credits (Requisition Chits) by benefit: minor 1, useful 2, major 3, critical 5.
 
 ### Field map
 MAP tab: press **GET MAP** once while on Wi-Fi. It downloads Ballahack Airsoft's field map from their website, stores it on the tablet only (not in the app files or backups), and redraws it in the terminal's colors. Zoom with − / + and drag to move. Add up to **5 waypoints** (ADD WAYPOINT, then tap the map); each shows its grid square.
 
 ### Codex
-Entries (people, factions, places, items, creatures, lore) open in a pop-up with a portrait redrawn in the display color. Add, edit and remove in [CLASSIFIED] or Developer mode. Use character names, never real names. Entries live on the device, not in this repository; they are included in SAVE BACKUP, and **SAVE / LOAD CODEX FILE** moves them between devices.
+Entries (people, factions, places, items, creatures, lore) open in a pop-up with a portrait redrawn in the display color. Add, edit and remove in Director or Developer mode. Use character names, never real names. Entries live on the device, not in this repository; they are included in SAVE BACKUP, and **SAVE / LOAD CODEX FILE** moves them between devices.
 
-Intel missions fill the Codex **INTEL INBOX** ([CLASSIFIED] and Developer modes), where reports are reviewed before they join the Codex. **SAVE SOUVENIR GIF** on an entry makes an animated picture to send to that player (SAVE WEB PAGE makes a stand-alone page).
+Intel missions fill the Codex **INTEL INBOX** (Director and Developer modes), where reports are reviewed before they join the Codex. **SAVE SOUVENIR GIF** on an entry makes an animated picture to send to that player (SAVE WEB PAGE makes a stand-alone page).
 
 ### War Plan and no repeats
 Each victory item, supply and gameplay item has a **scarcity** (how many one mission may ask for, and extra pay) and a **priority** (how often it comes up). Missions never ask for more than is still needed or exists. The plan also holds this year's caps and their worth, levy sizes, location priorities and the name of the ending.
 
-The War Plan ([CLASSIFIED] page) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Codex entries are used too, and their pictures are shown on missions that name them. **EXAMPLE MISSIONS** previews what the answers produce. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
+The War Plan (on the [CLASSIFIED] page in Director mode, or its own tab where the developer shows it) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Codex entries are used too, and their pictures are shown on missions that name them. **EXAMPLE MISSIONS** previews what the answers produce. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
 
 ### Wear and tear
 SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, a **DISTORTION** slider, a **PAGE WAVE** slider (page changes), and the **"?" MARKERS** switch.

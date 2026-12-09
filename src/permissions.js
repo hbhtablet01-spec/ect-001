@@ -1,14 +1,14 @@
-// PERMISSIONS: what BASE and [CLASSIFIED] mode may see and do. Set in Developer Mode.
-// DEVELOPER may always do all of it. Never listed here, so never given away by a tick:
-// - the agenda and the War Plan ([CLASSIFIED] mode only);
+// PERMISSIONS: what BASE and DIRECTOR mode may do. Set in Developer Mode.
+// DEVELOPER may always do all of it. Which PAGES each mode sees, and which chain
+// missions it may start, are set beside this list (src/access.js). Never listed here:
+// - Codex fields marked [CLASSIFIED] and directives (DIRECTOR mode and Developer);
 // - what could break the app (Developer only): page layout, defaults, restore, new
 //   event, erasing, diagnostics, the codes and this list;
 // - the everyday core, always on: register, assign, approve, pay, backup, help.
 //
 // base / director: the original setting. null = never allowed in that mode.
 // actions, forms, inputs: what is refused when it is off ("review:cancel" = the review
-// button whose data-decision is cancel). page: the screen it opens. hide: what
-// disappears from the screen.
+// button whose data-decision is cancel). hide: what disappears from the screen.
 export const PERMS = [
   { group: 'MISSIONS' },
   { id: 'generate', label: 'GENERATE MISSIONS AND START CHAINS', base: true, director: true,
@@ -28,27 +28,22 @@ export const PERMS = [
   { id: 'icon', label: 'CHANGE CONTRACTOR ICONS', base: true, director: true, actions: ['contractor-icon'], hide: '[data-action="contractor-icon"]' },
   { id: 'commend', label: 'AWARD AND WITHDRAW COMMENDATIONS BY HAND', base: false, director: true,
     actions: ['commend', 'revoke-commendation'], hide: '[data-action="commend"], [data-action="revoke-commendation"]' },
-  { id: 'leaderboard', label: 'SEE THE LEADERBOARD', base: true, director: true, page: 'leaderboard', actions: ['lb-board'], hide: 'a[href="#/leaderboard"]' },
-  { id: 'testing', label: 'TESTING PAGE: G.O.A.T. AND HEALTH SCREENING', base: true, director: true, page: 'testing',
-    actions: ['test-start', 'test-answer', 'test-quit', 'test-back'], hide: 'nav.main a[href="#/testing"], [data-test-link]' },
   { id: 'remove', label: 'MARK CONTRACTORS INACTIVE, DELETE THEM', base: true, director: true,
     actions: ['toggle-contractor', 'delete-contractor'], hide: '[data-action="toggle-contractor"], [data-action="delete-contractor"]' },
   { id: 'corrections', label: 'REVERSE REWARDS', base: false, director: true, actions: ['reverse'] },
   { id: 'economy', label: 'ECONOMY, RANKS AND LIMITS SETUP', base: false, director: true, actions: ['preset', 'add-currency'], forms: ['economy'] },
-  { id: 'summary', label: 'EVENT SUMMARY', base: true, director: true, page: 'summary', actions: ['copy-summary', 'save-summary'], hide: 'a[href="#/summary"]' },
   { group: 'CODEX' },
-  { id: 'read', label: 'READ THE CODEX', base: true, director: true, page: 'codex', actions: ['codex-open', 'codex-filter'], inputs: ['codexsearch'], hide: 'nav.main a[href="#/codex"]' },
   { id: 'codex', label: 'ADD, EDIT AND REMOVE ENTRIES', base: false, director: true, actions: ['codex-add', 'annex-codexedit'] },
   { id: 'inbox', label: 'INTEL INBOX: ACCEPT OR DISCARD REPORTS', base: false, director: true, actions: ['inbox-accept', 'inbox-discard'] },
   { id: 'souvenir', label: 'SAVE SOUVENIR FILES (CODEX ENTRIES AND SERVICE RECORDS)', base: false, director: true,
     actions: ['record-gif', 'record-page'], hide: '[data-action="record-gif"], [data-action="record-page"]' },
   { id: 'codexfile', label: 'SAVE AND LOAD CODEX FILES', base: null, director: true, actions: ['codex-export'], inputs: ['codexfile'] }, // the file holds the real text of hidden fields
   { group: 'MAP' },
-  { id: 'map', label: 'SEE THE FIELD MAP', base: true, director: true, page: 'map', actions: ['map-zoom'], hide: 'nav.main a[href="#/map"]' },
   { id: 'mapedit', label: 'CHANGE THE MAP AND WAYPOINTS', base: true, director: true,
     actions: ['map-download', 'map-remove', 'wp-add', 'wp-cancel', 'wp-rename', 'wp-remove'], inputs: ['mapfile'],
     hide: '[data-action^="wp-"], .panel:has(> [data-action="map-download"])' },
   { group: 'TERMINAL' },
+  { id: 'operator', label: 'CHANGE THE TERMINAL OPERATOR (NAME, RANK, ROLE)', base: false, director: true, forms: ['operator'], hide: '[data-fold="set-operator"]' },
   // No actions listed: canArrange() in app.js decides, so the [CLASSIFIED] page stays arrangeable in [CLASSIFIED] mode.
   { id: 'arrange', label: 'ARRANGE PAGES: ORDER OF SECTIONS AND TILES (NOT THE TABS)', base: false, director: false },
   { id: 'training', label: 'ENTER TRAINING SIMULATION', base: true, director: true, actions: ['env:training'], hide: '[data-env="training"]' },
@@ -86,4 +81,3 @@ export const needForAction = (action, { decision, env } = {}) => find('actions',
   ?? (decision ? find('actions', `${action}:${decision}`) : undefined) ?? (env ? find('actions', `${action}:${env}`) : undefined);
 export const needForForm = (form) => find('forms', form);
 export const needForInput = (input) => find('inputs', input);
-export const needForPage = (page) => PERMS.find((p) => p.page === page)?.id;

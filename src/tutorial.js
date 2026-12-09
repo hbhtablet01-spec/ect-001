@@ -10,11 +10,9 @@
 // than the screen outlines only its heading, so nothing needs scrolling), need (a
 // PERMS id, or a list of them: the step is skipped when all of them are turned off
 // in the current mode), warn (optional: a caution line shown under the text).
-// A step is also skipped when its page is turned off (PERMISSIONS page: a page
-// switched off is never toured).
+// A step is also skipped when its page is not SHOWN in this mode (PERMISSIONS page →
+// PAGES). The [CLASSIFIED] step stays while its tab is there, to explain the padlock.
 // Never mention what [CLASSIFIED] holds: the tour is seen by everyone.
-
-import { needForPage } from './permissions.js';
 
 const NAV_TARGET = ['nav.main'];
 
@@ -50,7 +48,7 @@ const FULL = [
     text: 'Type a callsign (never a real name), an affiliation if they have one, pick an icon (or upload a picture), and press REGISTER. Each one gets an ID (CTR-0001…) to find them by.' },
   { page: 'contractors', title: 'CONTRACTORS ON FILE', target: ['#view > div.panel', '#view h1'],
     text: 'Everyone registered, with rank, karma and how many missions they hold. Search by callsign or ID. OPEN shows their service record: rank, rewards earned and owed, commendations, test results, officer notes and mission history.' },
-  { page: 'leaderboard', title: 'LEADERBOARD', target: ['#view h1'], need: 'leaderboard',
+  { page: 'leaderboard', title: 'LEADERBOARD', target: ['#view h1'],
     text: 'The top contractors on each board: missions, rewards, rank, bounties, commendations and S.P.E.C.I.A.L. Pick a board with the buttons. It is worked out from the records, so there is nothing to update by hand.' },
   { page: 'missions', title: 'THE MISSION GENERATOR', target: ['[data-fold="generator"]'], need: 'generate',
     text: 'Choose a category, difficulty, time and who can do it, or leave them on ANY, then press GENERATE. ALWAYS FINISHABLE ONLY skips missions that need caps, items or trading. The same core mission is never made twice in an event unless ALLOW REPEATS is ticked.' },
@@ -72,16 +70,16 @@ const FULL = [
     text: 'Physical rewards earned but not handed over yet. Hand them over, then press MARK PAID.' },
   { page: 'ledger', title: 'TOTALS THIS EVENT', target: ['#view > .panel:nth-of-type(1)'],
     text: 'How much of each reward has been given out, compared with any budget that was set.' },
-  { page: 'map', title: 'FIELD MAP', target: ['.map-panel', '#view > .panel'], need: 'map',
+  { page: 'map', title: 'FIELD MAP', target: ['.map-panel', '#view > .panel'],
     text: 'The field map in the terminal\'s colors. Use + and − to zoom and drag to move around. Up to five numbered WAYPOINTS can be placed on it, for example where something is hidden.' },
-  { page: 'codex', title: 'THE CODEX', target: ['#view .panel:has([data-input="codexsearch"])', '#view h1'], need: 'read',
+  { page: 'codex', title: 'THE CODEX', target: ['#view .panel:has([data-input="codexsearch"])', '#view h1'],
     text: 'Background files on the people, factions, places and things of the wasteland. Search, or pick a category, then tap an entry to read it. When a mission names a Codex entry, its picture shows on the mission.' },
-  { page: 'testing', title: 'TESTING', target: ['#view > .panel:nth-of-type(2)', '#view h1'], need: 'testing',
+  { page: 'testing', title: 'TESTING', target: ['#view > .panel:nth-of-type(2)', '#view h1'],
     text: 'Two CDC questionnaires a contractor answers on the terminal. Pick their callsign, then start the G.O.A.T. (a S.P.E.C.I.A.L. score and a suggested job) or the CDC HEALTH SCREENING (an official diagnosis). Results go on their service record.' },
   { page: 'classified', title: '[CLASSIFIED]', target: ['#view h1', '#view > .panel'],
-    text: 'Restricted. Without clearance this page shows ACCESS DENIED. Nothing on it is needed for everyday running.' },
+    text: 'Restricted: it opens with the DIRECTOR code. Any tab with a padlock works the same way. Nothing on it is needed for everyday running.' },
   { page: 'settings', title: 'ACCESS MODE', target: ['[data-fold="set-access"]'],
-    text: 'BASE is the everyday mode and needs no code. The other modes need their own codes. Only one mode is on at a time.' },
+    text: 'BASE is the everyday mode and needs no code: use it when you hand the tablet to someone else. DIRECTOR is your own mode and needs your DIRECTOR code. A tab with a padlock also asks for that code.' },
   { page: 'settings', title: 'PRACTICE: TRAINING AND DEMO', target: ['[data-fold="set-environment"]'], need: ['training', 'demo'],
     text: 'ENTER TRAINING SIMULATION opens a completely separate practice copy: nothing done there touches the real records. DEMO MODE is filled with made-up records for showing the terminal off. RETURN TO LIVE goes back.',
     warn: 'WARNING: In LIVE, every change is made to the real records and overwrites them. Practice in TRAINING or DEMO instead.' },
@@ -91,7 +89,7 @@ const FULL = [
     text: 'Text color, contrast color, daylight mode for bright sun, and the screen effects. If the terminal feels slow, pick a lower GRAPHICS QUALITY. A− and A+ at the top of every page change the text size.' },
   { page: 'settings', title: 'SOUNDS', target: ['[data-fold="set-sounds"] > summary'], need: 'sounds',
     text: 'Turn sound effects on or off, set the volume, and choose which sounds play.' },
-  { page: 'summary', title: 'EVENT SUMMARY', target: ['#view h1'], need: 'summary',
+  { page: 'summary', title: 'EVENT SUMMARY', target: ['#view h1'],
     text: 'Totals for the event: who took part, missions finished, rewards handed out and the most active contractors. COPY SUMMARY gives plain text to share.' },
   { page: 'help', title: 'HELP', target: ['[data-fold="help-five"]'],
     text: 'The five everyday jobs, more on bounties, ranks and intel, keeping data safe, and a glossary. Tap any ? beside a heading anywhere in the terminal to learn what that section does.' },
@@ -105,10 +103,15 @@ export const TOURS = {
 };
 export const TOUR_KINDS = Object.keys(TOURS);
 
-/** The steps of a tour this mode can follow: steps for anything turned off, or on a page turned off, are left out. */
-export function tourSteps(kind, can = () => true) {
+/**
+ * The steps of a tour this mode can follow. can(id): is that permission on?
+ * page(id): 'shown', 'classified' or 'hidden' for this mode. Steps for anything turned
+ * off, or on a page that is not shown, are left out.
+ */
+export function tourSteps(kind, can = () => true, page = () => 'shown') {
   const ok = (need) => !need || [need].flat().some((n) => can(n));
-  return (TOURS[kind]?.steps ?? []).filter((s) => ok(s.need) && ok(needForPage(s.page)));
+  const seen = (s) => page(s.page) === 'shown' || (s.page === 'classified' && page(s.page) === 'classified');
+  return (TOURS[kind]?.steps ?? []).filter((s) => ok(s.need) && seen(s));
 }
 
 /** A step number kept inside the tour (for a tour that got shorter after a mode change). */

@@ -1,24 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PERMS, allowed, withTick, needForAction, needForForm, needForInput, needForPage } from '../src/permissions.js';
+import { PERMS, allowed, withTick, needForAction, needForForm, needForInput } from '../src/permissions.js';
 
 test('permissions: original settings match dev-21', () => {
   for (const id of ['override', 'corrections', 'codex', 'inbox', 'souvenir', 'economy']) {
     assert.equal(allowed({}, 'base', id), false);
     assert.equal(allowed({}, 'director', id), true);
   }
-  for (const id of ['generate', 'manual', 'board', 'read', 'map', 'display']) assert.equal(allowed({}, 'base', id), true);
+  for (const id of ['generate', 'manual', 'board', 'mapedit', 'display']) assert.equal(allowed({}, 'base', id), true);
   assert.equal(allowed({}, 'base', 'nonsense'), false);
-  assert.equal(allowed({}, 'developer', 'map'), false); // developer is decided in app.js, not by the list
+  assert.equal(allowed({}, 'developer', 'mapedit'), false); // developer is decided in app.js, not by the list
+  // Pages moved to the PAGES table (src/access.js) in dev-39.
+  for (const id of ['read', 'map', 'testing', 'leaderboard', 'summary']) assert.equal(allowed({}, 'base', id), false, id);
 });
 
 test('permissions: only changes are saved, damaged lists fall back, dashes stay off', () => {
   let p = withTick({}, 'base', 'codex', true);
   assert.deepEqual(p, { base: { codex: true }, director: {} });
-  p = withTick(p, 'director', 'map', false);
-  assert.equal(allowed(p, 'director', 'map'), false);
-  assert.deepEqual(withTick(p, 'base', 'codex', false), { base: {}, director: { map: false } });
-  assert.equal(allowed({ base: { map: 'no' } }, 'base', 'map'), true);
+  p = withTick(p, 'director', 'mapedit', false);
+  assert.equal(allowed(p, 'director', 'mapedit'), false);
+  assert.deepEqual(withTick(p, 'base', 'codex', false), { base: {}, director: { mapedit: false } });
+  assert.equal(allowed({ base: { mapedit: 'no' } }, 'base', 'mapedit'), true);
   assert.equal(allowed({ base: { codexfile: true } }, 'base', 'codexfile'), false);
   assert.deepEqual(withTick({}, 'base', 'codexfile', true), { base: {}, director: {} });
 });
@@ -31,8 +33,6 @@ test('permissions: buttons, forms, inputs and screens find their permission', ()
   assert.equal(needForAction('env', { env: 'live' }), undefined); // always a way back
   assert.equal(needForForm('economy'), 'economy');
   assert.equal(needForInput('wave'), 'display');
-  assert.equal(needForPage('map'), 'map');
-  assert.equal(needForPage('classified'), undefined);
 });
 
 test('permissions: the agenda, the War Plan and app-breaking controls are never on the list', () => {
@@ -56,9 +56,15 @@ test('permissions: demo mode', () => {
   assert.equal(allowed({}, 'base', 'demo'), true);
 });
 
-test('permissions: ARRANGE is on the list, off for BASE and [CLASSIFIED] until ticked', async () => {
+test('permissions: ARRANGE is on the list, off for BASE and DIRECTOR until ticked', async () => {
   const { allowed: ok, withTick: tick } = await import('../src/permissions.js');
   assert.equal(ok({}, 'base', 'arrange'), false);
   assert.equal(ok({}, 'director', 'arrange'), false);
   assert.equal(ok(tick({}, 'base', 'arrange', true), 'base', 'arrange'), true);
+});
+
+test('permissions: changing the terminal operator is DIRECTOR-only to start', () => {
+  assert.equal(needForForm('operator'), 'operator');
+  assert.equal(allowed({}, 'base', 'operator'), false);
+  assert.equal(allowed({}, 'director', 'operator'), true);
 });

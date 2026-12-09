@@ -4,6 +4,40 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-39 (2026-12-09)
+
+**One website for every terminal.** Each tablet now has its own operator and its own settings, so friends use the same web address.
+
+**New**
+- **Terminal registration on first start.**
+  - The first time the terminal opens on a tablet, it asks for the operator's NAME, RANK and ROLE.
+  - If the tablet has no Director code yet, it also asks for one.
+  - Nothing else opens until this is done. Tablets that already have a Director code are asked only for name, rank and role.
+  - The operator shows on COMMAND. Change it under SETTINGS → TERMINAL OPERATOR (Director mode to start).
+  - Kept on the tablet only, never in backups.
+- **ASSIGNED BY** on every new assignment (rank and name of the operator): on the briefing, on REVIEW and in the service record history.
+- **Pages per mode** (PERMISSIONS → PAGES, Developer Mode).
+  - Each page is SHOWN, [CLASSIFIED] or HIDDEN for Base, and SHOWN or HIDDEN for Director.
+  - [CLASSIFIED] puts a padlock on the tab, and opening the page asks for the Director code.
+  - The War Plan can now be shown in Base, on its own WAR PLAN tab; it starts hidden there.
+  - The agenda can never be plainly shown in Base.
+  - COMMAND, SETTINGS, HELP and ABOUT are always shown.
+  - Old page ticks (leaderboard, testing, Codex, map, summary) that were off become HIDDEN.
+- **Chain missions per mode** (PERMISSIONS → CHAIN MISSIONS): untick a chain to take it off that mode's list.
+- **Terminal settings file** (SETTINGS → TERMINAL SETTINGS FILE, Developer Mode).
+  - Saves the terminal's defaults in one file: permissions, pages and chains; default look, sound and layout; economy, ranks, limits, karma and event name; the developer code (scrambled).
+  - Load it on another tablet in Developer Mode, ticking which parts to use.
+  - It never holds records, the War Plan, the operator or a Director code.
+
+**Changed**
+- **Director mode** is no longer called [CLASSIFIED]: the modes are BASE and DIRECTOR. The Director code (formerly the [CLASSIFIED] code) opens Director mode and any padlocked page.
+- **Developer Mode** is no longer on the ACCESS MODE list. It has its own way in and still needs the developer code; FORGOT CODE offers the recovery key there. A lost Director code can now simply be replaced in Developer Mode (no more erasing).
+- **Developer Mode sees everything:** the agenda and War Plan, classified Codex fields, directives and directive chains.
+- **Tutorial:** skips pages that are not shown. Padlocked pages are skipped too, except the [CLASSIFIED] step, which explains the padlock.
+- **Help and the ? pop-ups** describe the new modes. The ? on CONTRACTOR REGISTRY is gone, and HELP no longer says to write the ID on a card.
+
+---
+
 ## 1.0.0-dev-38 (2026-12-09)
 
 **New**
