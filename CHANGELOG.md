@@ -4,6 +4,17 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-46 (2026-12-09)
+
+**Added**
+- PERMISSIONS → **MISSION GENERATION** (Developer Mode): turn each department ON or OFF (OFF: terminals with that ROLE work for THE ENCLAVE), and set each department's mix: how often each kind of mission comes up (OFF, LESS, NORMAL, MORE, MOST). For example, GATHER INTEL to MORE gives the CDC more intelligence work. Every department starts ON with its own mix. Travels in the TERMINAL SETTINGS FILE with the permissions.
+- THE AGENDA SHAPES GENERATED MISSIONS moved into that section (still this tablet only, never in a settings file).
+
+**Changed**
+- **ENTER TRAINING SIMULATION is off by default** for BASIC and DIRECTOR (DEMO does the same job). Developer Mode can still use it or turn it back on.
+
+---
+
 ## 1.0.0-dev-45 (2026-12-09)
 
 **Built-in defaults** (what a new tablet, or one after a FACTORY RESET, starts with)

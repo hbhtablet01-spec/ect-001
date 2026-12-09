@@ -3,7 +3,7 @@
 // It changes the words of generated missions ("the CDC" or "Enclave Command"),
 // the names of chain missions, and which kinds of mission come up more often.
 // Fallout / Enclave wording only. All of it is fiction.
-import { POOLS } from './content.js';
+import { POOLS, CATEGORIES } from './content.js';
 
 // Words put into mission text: {bureau}, {Bureau}, {bureauOwn}, {BureauOwn}, {BUREAU},
 // {bureauFull}, {Experts}, {marker}, {seizeWhy}, {seizeFor}, {levyTitle}, {requisitionTitle},
@@ -80,7 +80,7 @@ export const DEPARTMENTS = [
       disease: ['Supply Route Seven', 'the Northern Depot', 'Convoy Ledger Twelve', 'Depot Charlie', 'the Eastern Stockyard', 'Supply Route Nine', 'the Forward Cache', 'Ration Store Four'],
       program: ['requisition order', 'supply convoy', 'stockpile audit', 'trade agreement', 'ration reserve'],
     },
-    weights: { 'Bring Caps': 1.5, 'Trade Up': 2, 'Bring Items': 1.5 },
+    weights: { 'Bring Caps': 1.5, 'Trade Up': 2.5, 'Bring Items': 1.5 },
     chainTitles: {
       'health-levy': 'THE REQUISITION LEVY', 'cold-chain': 'CONVOY ESCORT', 'field-hospital': 'STOCK THE DEPOT',
       'bureau-archive': 'THE MASTER LEDGER', 'outbreak-response': 'EMERGENCY RESUPPLY',
@@ -99,7 +99,7 @@ export const DEPARTMENTS = [
       disease: ['the Liberty Broadcast', 'Signal Tower Four', 'the Morning Address', 'the Patriot Hour', 'Relay Station Echo', 'the Unity Bulletin', 'Frequency Six', 'the Evening Report'],
       program: ['broadcast campaign', 'relay network', 'loyalty survey', 'leaflet drive', 'listening post'],
     },
-    weights: { 'Gather Intel': 1.5, 'Deliver a Package': 2 },
+    weights: { 'Gather Intel': 1.5, 'Deliver a Package': 2.5 },
     chainTitles: {
       'health-levy': 'THE BROADCAST FUND', 'cold-chain': 'SIGNAL RELAY', 'field-hospital': 'STOCK THE RELAY STATION',
       'bureau-archive': 'THE BROADCAST ARCHIVE', 'outbreak-response': 'RUMOR CONTROL',
@@ -118,7 +118,7 @@ export const DEPARTMENTS = [
       disease: ['Operation Iron Rain', 'Operation Long Watch', 'Operation Firebreak', 'Operation Black Ridge', 'Operation Steel Tide', 'Operation Dry Creek', 'Operation Hammerfall', 'Operation Night Gate'],
       program: ['war chest', 'forward supply depot', 'armory fund', 'field fortification', 'vertibird fuel reserve'],
     },
-    weights: { 'Capture Wanted Items': 2, 'Bring Items': 1.5 },
+    weights: { 'Capture Wanted Items': 2.5, 'Bring Items': 1.5 },
     chainTitles: {
       'health-levy': 'THE WAR LEVY', 'cold-chain': 'SUPPLY LINE', 'field-hospital': 'STOCK THE ARMORY',
       'bureau-archive': 'THE WAR ROOM FILES', 'outbreak-response': 'RAPID DEPLOYMENT',
@@ -149,17 +149,49 @@ export const DEPARTMENTS = [
 const byId = Object.fromEntries(DEPARTMENTS.map((d) => [d.id, d]));
 export const departmentById = (id) => byId[id] ?? byId.cdc;
 
-/** The department named in a ROLE ("Field Commander, CDC" → ENCLAVE CDC). THE ENCLAVE when none is found. */
-export function departmentFor(role) {
-  const text = ` ${String(role ?? '').toLowerCase().replace(/[^a-z]+/g, ' ')} `;
+// ---------- MISSION GENERATION settings (PERMISSIONS page, Developer Mode) ----------
+// Saved: { off: ['science'], mix: { cdc: { 'Gather Intel': 1.5 } } }, only what differs.
+// A department that is OFF: terminals with that ROLE work for THE ENCLAVE instead.
+// The mix: how often each kind of mission comes up for that department.
+export const MIX_LEVELS = [[0, 'OFF'], [0.5, 'LESS'], [1, 'NORMAL'], [1.5, 'MORE'], [2.5, 'MOST']];
+const MIX_VALUES = MIX_LEVELS.map(([v]) => v);
+export const mixOf = (d, cat, cfg) => {
+  const v = cfg?.mix?.[d.id]?.[cat];
+  return MIX_VALUES.includes(v) ? v : (d.weights[cat] ?? 1);
+};
+export const departmentOn = (d, cfg) => d.id === 'enclave' || !(cfg?.off ?? []).includes(d.id);
+
+/** The saved settings after one change; anything back at its original setting is left out. */
+export function withGen(cfg, change) {
+  const off = new Set((cfg?.off ?? []).filter((id) => byId[id] && id !== 'enclave'));
+  const mix = {};
   for (const d of DEPARTMENTS) {
-    if (d.keywords.some((k) => text.includes(` ${k}`))) return d;
+    for (const cat of CATEGORIES) {
+      let v = mixOf(d, cat, cfg);
+      if (change?.mix && change.dept === d.id && change.cat === cat && MIX_VALUES.includes(change.mix)) v = change.mix;
+      if (change?.mix === 0 && change.dept === d.id && change.cat === cat) v = 0;
+      if (v !== (d.weights[cat] ?? 1)) (mix[d.id] ??= {})[cat] = v;
+    }
   }
-  return byId.enclave;
+  if (change?.on !== undefined && byId[change.dept] && change.dept !== 'enclave') {
+    if (change.on) off.delete(change.dept); else off.add(change.dept);
+  }
+  return { off: [...off], mix };
 }
 
-/** The pools a department adds to the generator: its words, and its own lists. */
-export const departmentPools = (d) => ({ dept: [d.id], ...d.pools });
+/** The department named in a ROLE ("Field Commander, CDC" → ENCLAVE CDC), with this tablet's
+ *  MISSION GENERATION settings applied. THE ENCLAVE when none is found or it is switched off. */
+export function departmentFor(role, cfg) {
+  const text = ` ${String(role ?? '').toLowerCase().replace(/[^a-z]+/g, ' ')} `;
+  const found = DEPARTMENTS.find((d) => d.keywords.some((k) => text.includes(` ${k}`))) ?? byId.enclave;
+  const d = departmentOn(found, cfg) ? found : byId.enclave;
+  const weights = Object.fromEntries(CATEGORIES.map((cat) => [cat, mixOf(d, cat, cfg)]));
+  // Every kind OFF would leave nothing to make: then all come up as normal.
+  return { ...d, weights: Object.values(weights).some((v) => v > 0) ? weights : Object.fromEntries(CATEGORIES.map((c) => [c, 1])) };
+}
+
+/** The pools a department adds to the generator: its words, its mix and its own lists. */
+export const departmentPools = (d) => ({ dept: [d.id], deptMix: [d.weights], ...d.pools });
 
 /** A chain's name for this department. */
 export const chainTitle = (chain, d) => d?.chainTitles?.[chain.id] ?? chain.title;

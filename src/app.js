@@ -1,5 +1,5 @@
 // Screens and buttons. Everything that saves data goes through store.js.
-import { DEPARTMENTS, departmentFor, chainTitle } from './departments.js';
+import { DEPARTMENTS, departmentFor, chainTitle, MIX_LEVELS, mixOf, departmentOn, withGen } from './departments.js';
 import { Store, APP_VERSION } from './store.js';
 import { generateMission, chainStepMission, chainBlocked, countCores, coreKeyOf, itemOrder, CHAINS, GENERATOR_VERSION } from './generator.js';
 import { CATEGORIES, renameCategory, DIFFICULTIES, NEEDS, TEMPLATES, POOLS, SCARCITY, DIRECTIVES } from './content.js';
@@ -90,7 +90,9 @@ function hideRefused(root) {
 // ---------------- terminal operator (first start) ----------------
 const operator = () => { try { return cleanOperator(readJson('operator', null)); } catch { return null; } };
 // The terminal's department, read from the operator's ROLE (src/departments.js).
-const department = () => departmentFor(operator()?.role);
+// MISSION GENERATION settings (PERMISSIONS page): departments on or off, and each one's mix.
+const genConfig = () => readJson('genconfig', {});
+const department = () => departmentFor(operator()?.role, genConfig());
 /** Every chain, the department's own first. */
 const chainsForDepartment = () => { const f = department().featured; return [...CHAINS].sort((x, y) => (f.includes(y.id) ? 1 : 0) - (f.includes(x.id) ? 1 : 0)); };
 // Solid padlock drawn in the current text color, so it follows the display palette.
@@ -504,7 +506,8 @@ const INFO = {
   permissions: ['PERMISSIONS', 'Its own page, with a tab that only shows in Developer Mode. PAGES: whether BASIC and DIRECTOR see each page, or (BASIC) need the DIRECTOR code for it. WHAT EACH MODE MAY DO: tick what each mode may do; whatever is off disappears from the screen. CHAIN MISSIONS: which chains each mode may start. Everything saves by itself, on this tablet only (not in backups); the TERMINAL SETTINGS FILE copies it to another tablet. Developer Mode always sees and may do everything. A dash means never allowed in that mode.'],
   pageperms: ['PAGES', 'SHOWN: the page works as normal. [CLASSIFIED]: its tab shows a padlock and opening it asks for the DIRECTOR code (BASIC only: DIRECTOR already has it). HIDDEN: no tab and no links. COMMAND, SETTINGS, HELP and ABOUT are always shown. The [CLASSIFIED] page (the agenda) is never plainly shown in BASIC. The tutorial skips pages that are not shown.'],
   chainperms: ['CHAIN MISSIONS', 'Every chain starts OFF. Tick a chain to put it on the START A CHAIN MISSION list in that mode. Chains built on directives are for DIRECTOR mode only, and need THE AGENDA SHAPES GENERATED MISSIONS. Parts already on the board or out with a contractor are not affected.'],
-  devswitches: ['DEVELOPER SWITCHES', 'Kept on this tablet only. DIRECTOR MODE WITHOUT A CODE: the DIRECTOR button (and any page marked [CLASSIFIED]) opens with one tap, and a new registration asks for no code. THE AGENDA SHAPES GENERATED MISSIONS: [CLASSIFIED] directives in the Codex feed generated missions and chains. Off on every tablet to start.'],
+  devswitches: ['DEVELOPER SWITCHES', 'Kept on this tablet only. DIRECTOR MODE WITHOUT A CODE: the DIRECTOR button (and any page marked [CLASSIFIED]) opens with one tap, and a new registration asks for no code. Off on every tablet to start.'],
+  gencfg: ['MISSION GENERATION', 'Each terminal works for the department named in the ROLE of its operator (CDC, INTELLIGENCE, SCIENCE, QUARTERMASTER, COMMUNICATIONS, ARMED FORCES), or for THE ENCLAVE when none is named. The department sets the wording of missions, its chain names, and its mix: how often each kind of mission comes up. Every department starts ON with its own mix. These settings travel in the TERMINAL SETTINGS FILE (with the permissions); THE AGENDA SHAPES GENERATED MISSIONS never does.'],
   merge: ['SOUVENIR MERGE', 'Developer Mode only, for after the event. Load the backup file of every terminal (yours and your friends\'). Rows with the same PLAYER name become one player: their contracts, bounties, karma and commendations from every terminal are put together (commendations like PROVEN ASSET count contracts from all of them; rank ones come from each terminal). Save a combined souvenir GIF or web page for each player. Nothing is saved or changed, and the page forgets the files when you leave it. Officer notes, locations and anything [CLASSIFIED] are never used. Keep players\' contact details outside the terminal.'],
   testinput: ['INPUT RESULTS', 'For a contractor who took the test on another terminal. Terminals never share data, so copy their result here: pick the contractor in step 1, type in their result, and save. It goes on their service record marked PUT IN FROM ANOTHER TERMINAL. Only in modes the developer allows (PERMISSIONS → TESTING); off by default.'],
   factory: ['FACTORY RESET', 'Developer Mode only. Erases everything the terminal keeps on this tablet: all records (LIVE, TRAINING, DEMO), the Codex, the map, the War Plan and agenda, every setting, the operator, both codes and HOLD UPDATES. A backup of LIVE (and TRAINING, if it has records) goes to Downloads first. You must type ERASE. The app stays installed and starts again at TERMINAL REGISTRATION.'],
@@ -829,7 +832,7 @@ async function saveSettingsFile() {
   const d = savedDefaults();
   const file = buildSettingsFile({
     version: APP_VERSION,
-    access: { perms: perms(), pages: pagesSaved(), chains: chainsSaved() },
+    access: { perms: perms(), pages: pagesSaved(), chains: chainsSaved(), gen: genConfig() },
     // The saved default when there is one; otherwise what this tablet shows now.
     look: d.custom ? { look: d.look, sound: d.sound, order: d.order } : { look: currentLookPrefs(), sound: soundSettings(), order: orders() },
     economy: { economy: s.economy, maxActivePerContractor: s.maxActivePerContractor, karma: s.karma ?? null, eventName: s.eventName },
@@ -867,6 +870,8 @@ async function applySettingsFile() {
     prefs.set('perms', JSON.stringify(f.access.perms));
     prefs.set('pages', JSON.stringify(f.access.pages));
     prefs.set('chainperm', JSON.stringify(f.access.chains));
+    prefs.set('genconfig', JSON.stringify(withGen(f.access.gen)));
+    store.department = department();
   }
   if (picked.includes('look')) {
     prefs.set('defaults', JSON.stringify({ look: { ...FACTORY_LOOK, ...f.look.look }, sound: { ...SOUND_DEFAULTS, ...f.look.sound }, order: f.look.order }));
@@ -2585,6 +2590,24 @@ function updatesPanel(held) {
       <button data-action="hold-updates" class="${held ? 'selected primary' : ''}">HOLD UPDATES: ${held ? 'ON' : 'OFF'}</button>`, held ? 'warn' : '');
 }
 
+// MISSION GENERATION (PERMISSIONS page): what shapes the missions this tablet generates.
+function genPanel() {
+  const cfg = genConfig();
+  const here = department();
+  const mixSel = (d, cat) => `<select data-input="genmix" data-id="${d.id}|${esc(cat)}" aria-label="${esc(d.name)}: ${esc(cat)}">${MIX_LEVELS
+    .map(([v, label]) => `<option value="${v}" ${mixOf(d, cat, cfg) === v ? 'selected' : ''}>${label}</option>`).join('')}</select>`;
+  return `<div class="panel" id="gen"><h2>MISSION GENERATION${q('gencfg')}</h2>
+      <p>THIS TERMINAL: <b>${esc(here.name)}</b> <span class="muted">(FROM THE OPERATOR'S ROLE)</span></p>
+      <label><input type="checkbox" data-input="devswitch" data-id="agendagen" ${agendaInMissions() ? 'checked' : ''}> THE AGENDA SHAPES GENERATED MISSIONS</label>
+      <p class="muted">Off: generated missions and chains ignore [CLASSIFIED] directives, and STANDING ORDERS cannot be started. Kept on this tablet only. Turn it on only on your own tablet.</p>
+      <h3>DEPARTMENTS AND THEIR MISSION MIX</h3>
+      <p class="muted">ON: a terminal whose ROLE names the department gets its wording, its chain names and its mix. OFF: it works for THE ENCLAVE instead. The mix says how often each kind of mission comes up when no category is picked: OFF never, LESS, NORMAL, MORE, MOST. Example: set GATHER INTEL to MORE for the CDC to give it more intelligence work.</p>
+      <div class="table-wrap"><table class="perms"><tr><th>DEPARTMENT</th><th>ON</th>${CATEGORIES.map((c) => `<th>${esc(c.toUpperCase())}</th>`).join('')}</tr>
+        ${DEPARTMENTS.map((d) => `<tr><td>${esc(d.name)}</td><td>${d.id === 'enclave' ? '—' : `<input type="checkbox" data-input="genon" data-id="${d.id}" aria-label="${esc(d.name)} on" ${departmentOn(d, cfg) ? 'checked' : ''}>`}</td>${CATEGORIES.map((c) => `<td>${mixSel(d, c)}</td>`).join('')}</tr>`).join('')}</table></div>
+      <button class="warn" data-action="gen-reset">↺ ORIGINAL MISSION GENERATION</button>
+    </div>`;
+}
+
 // PERMISSIONS page (Developer Mode only): what BASIC and DIRECTOR
 // mode may see and do, plus what is never on the list and why.
 async function permissionsScreen(view) {
@@ -2616,9 +2639,8 @@ async function permissionsScreen(view) {
     <div class="panel"><h2>DEVELOPER SWITCHES${q('devswitches')}</h2>
       <label><input type="checkbox" data-input="devswitch" data-id="directoropen" ${directorOpen() ? 'checked' : ''}> DIRECTOR MODE WITHOUT A CODE</label>
       <p class="muted">DIRECTOR (and pages marked [CLASSIFIED]) open with one tap, no code. For players whose own device already makes them log in.</p>
-      <label><input type="checkbox" data-input="devswitch" data-id="agendagen" ${agendaInMissions() ? 'checked' : ''}> THE AGENDA SHAPES GENERATED MISSIONS</label>
-      <p class="muted">Off: generated missions and chains ignore [CLASSIFIED] directives, and STANDING ORDERS cannot be started. Turn it on only on your own tablet.</p>
     </div>
+    ${genPanel()}
     <div class="panel"><h2>CHAIN MISSIONS${q('chainperms')}</h2>
       <p>Which chain missions each mode may start (GENERATE MISSIONS AND START CHAINS must be on too). Chains built on directives are for DIRECTOR only.</p>
       <div class="table-wrap"><table class="perms">${head('CHAIN')}
@@ -3351,6 +3373,15 @@ async function onChange(ev) {
     toast(`${id === 'directoropen' ? 'DIRECTOR MODE WITHOUT A CODE' : 'THE AGENDA SHAPES GENERATED MISSIONS'}: ${t.checked ? 'ON' : 'OFF'}.`);
     return rerenderKeep('#perms');
   }
+  if (t.dataset.input === 'genon' || t.dataset.input === 'genmix') {
+    if (!dev()) return;
+    const [dept, cat] = t.dataset.id.split('|');
+    const change = t.dataset.input === 'genon' ? { dept, on: t.checked } : { dept, cat, mix: Number(t.value) };
+    prefs.set('genconfig', JSON.stringify(withGen(genConfig(), change)));
+    store.department = department();
+    toast('MISSION GENERATION SAVED.');
+    return rerenderKeep('#gen');
+  }
   if (t.dataset.input === 'chainperm') {
     if (!dev()) return;
     const [mode, id] = t.dataset.id.split('|');
@@ -3616,6 +3647,10 @@ async function onClick(ev) {
           if (!dev()) return undefined;
           prefs.set('pages', '{}'); toast('ORIGINAL PAGE SETTINGS RESTORED.');
           return rerenderKeep('#perms');
+        case 'gen-reset':
+          if (!dev()) return undefined;
+          prefs.del('genconfig'); store.department = department(); toast('MISSION GENERATION BACK TO THE ORIGINAL SETTINGS.');
+          return rerenderKeep('#gen');
         case 'chains-reset':
           if (!dev()) return undefined;
           prefs.del('chainperm'); toast('CHAIN MISSIONS BACK TO THE ORIGINAL SETTING: ALL OFF.');

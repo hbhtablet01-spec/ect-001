@@ -51,7 +51,7 @@ export const PERMS = [
   { id: 'operator', label: 'CHANGE THE TERMINAL OPERATOR (NAME, RANK, ROLE)', base: false, director: true, forms: ['operator'], hide: '[data-fold="set-operator"]' },
   // No actions listed: canArrange() in app.js decides, so the [CLASSIFIED] page stays arrangeable in [CLASSIFIED] mode.
   { id: 'arrange', label: 'ARRANGE PAGES: ORDER OF SECTIONS AND TILES (NOT THE TABS)', base: false, director: true },
-  { id: 'training', label: 'ENTER TRAINING SIMULATION', base: true, director: true, actions: ['env:training'], hide: '[data-env="training"]' },
+  { id: 'training', label: 'ENTER TRAINING SIMULATION', base: false, director: false, actions: ['env:training'], hide: '[data-env="training"]' },
   { id: 'demo', label: 'ENTER DEMO MODE AND RESET ITS SAMPLE DATA', base: true, director: true, actions: ['env:demo', 'reset-demo'], hide: '[data-env="demo"], [data-action="reset-demo"]' },
   { id: 'display', label: 'DISPLAY SETTINGS', base: true, director: true,
     actions: ['theme', 'color', 'contrast', 'scanlines', 'glow', 'roll', 'gfx-preset', 'curve', 'bootpref', 'wear', 'helpmarks', 'immersion', 'defaults-apply', 'fullscreen'], inputs: ['distortion', 'wave'],

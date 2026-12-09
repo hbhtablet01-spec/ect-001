@@ -124,7 +124,7 @@ export const operatorLine = (o) => (o ? `${o.rank} ${o.name}`.toUpperCase() : ''
 // must be kept private.
 export const SETTINGS_FILE_KIND = 'ect-terminal-settings';
 export const SETTINGS_PARTS = {
-  access: 'PERMISSIONS, PAGES AND CHAIN MISSIONS',
+  access: 'PERMISSIONS, PAGES, CHAIN MISSIONS AND MISSION GENERATION',
   look: 'DEFAULT LOOK, SOUND AND PAGE LAYOUT',
   economy: 'ECONOMY, RANKS, LIMITS, KARMA AND EVENT NAME',
   code: 'DEVELOPER CODE (SAME CODE AND RECOVERY KEY AS THE TABLET IT WAS SAVED ON)',
@@ -135,7 +135,7 @@ const okCode = (c) => isObj(c) && ['salt', 'hash', 'rsalt', 'rhash'].every((k) =
 
 export function buildSettingsFile({ version, savedAt = new Date().toISOString(), access, look, economy, code }) {
   const out = { kind: SETTINGS_FILE_KIND, version, savedAt };
-  if (access) out.access = { perms: access.perms ?? {}, pages: access.pages ?? {}, chains: access.chains ?? {} };
+  if (access) out.access = { perms: access.perms ?? {}, pages: access.pages ?? {}, chains: access.chains ?? {}, gen: access.gen ?? {} };
   if (look) out.look = look;
   if (economy) out.economy = economy;
   if (code && okCode(code)) out.code = code;
@@ -153,6 +153,7 @@ export function readSettingsFile(text) {
       perms: isObj(f.access.perms) ? f.access.perms : {},
       pages: isObj(f.access.pages) ? f.access.pages : {},
       chains: isObj(f.access.chains) ? f.access.chains : {},
+      gen: isObj(f.access.gen) ? f.access.gen : {},
     };
   }
   if (isObj(f.look) && isObj(f.look.look) && isObj(f.look.sound)) parts.look = { look: f.look.look, sound: f.look.sound, order: isObj(f.look.order) ? f.look.order : {} };

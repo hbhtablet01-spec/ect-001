@@ -472,3 +472,28 @@ test('departments: read from the ROLE; words, lists, weights and chain names fol
   const count = (pools) => Array.from({ length: 300 }, (_, i) => generateMission({ seed: i, pools, allowRepeats: true }).mission?.category).filter((c) => c === 'Gather Intel').length;
   assert.ok(count(departmentPools(intel)) > count({}), 'Intelligence gets more intel missions');
 });
+
+test('mission generation settings: departments on or off, and each one\'s mix', async () => {
+  const { departmentFor, departmentPools, withGen, mixOf, departmentOn, DEPARTMENTS } = await import('../src/departments.js');
+  const cdc = DEPARTMENTS.find((d) => d.id === 'cdc');
+  assert.deepEqual(withGen({}), { off: [], mix: {} }); // everything on, every mix original
+  let cfg = withGen({}, { dept: 'cdc', cat: 'Gather Intel', mix: 1.5 });
+  assert.deepEqual(cfg, { off: [], mix: { cdc: { 'Gather Intel': 1.5 } } });
+  assert.equal(mixOf(cdc, 'Gather Intel', cfg), 1.5);
+  assert.equal(departmentFor('Medic', cfg).weights['Gather Intel'], 1.5);
+  cfg = withGen(cfg, { dept: 'cdc', cat: 'Gather Intel', mix: 1 });
+  assert.deepEqual(cfg.mix, {}); // back to the original: not saved
+  cfg = withGen(cfg, { dept: 'cdc', on: false });
+  assert.equal(departmentOn(cdc, cfg), false);
+  assert.equal(departmentFor('Medic, CDC', cfg).id, 'enclave');
+  assert.equal(withGen(cfg, { dept: 'enclave', on: false }).off.includes('enclave'), false); // THE ENCLAVE is always on
+  // OFF: that kind never comes up when no category is picked, but can still be asked for.
+  const noIntel = departmentFor('Intelligence Officer', withGen({}, { dept: 'intelligence', cat: 'Gather Intel', mix: 0 }));
+  const cats = Array.from({ length: 120 }, (_, i) => generateMission({ seed: i, pools: departmentPools(noIntel), allowRepeats: true }).mission?.category);
+  assert.ok(!cats.includes('Gather Intel'));
+  assert.ok(generateMission({ seed: 1, category: 'Gather Intel', pools: departmentPools(noIntel) }).mission);
+  // Every kind OFF would leave nothing: then all are normal.
+  let all = {};
+  for (const c of ['Bring Caps', 'Bring Items', 'Trade Up', 'Deliver a Package', 'Recover a Hidden Item', 'Gather Intel', 'Capture Wanted Items']) all = withGen(all, { dept: 'cdc', cat: c, mix: 0 });
+  assert.equal(departmentFor('CDC', all).weights['Trade Up'], 1);
+});

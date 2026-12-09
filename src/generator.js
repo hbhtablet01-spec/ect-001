@@ -183,9 +183,10 @@ export function generateMission(options = {}) {
   }
   let candidates = list.map((t) => {
     const cores = coresOf(t, pools, options).filter((c) => options.allowRepeats || !options.used?.has(c.key));
-    const dept = deptOf(pools).weights[t.category] ?? 1; // a department gets more of its own kind of work
+    // A department gets more of its own kind of work (its mix; none when a category was asked for).
+    const dept = options.category ? 1 : (pools.deptMix?.[0] ?? deptOf(pools).weights)[t.category] ?? 1;
     return { ...t, weight: (t.weight ?? 1) * dept * (options.focus && t.focus === options.focus ? 6 : 1) * Math.max(0, ...cores.map((c) => c.weight)), template: t, cores };
-  }).filter((c) => c.cores.length);
+  }).filter((c) => c.cores.length && c.weight > 0); // a kind set to OFF for the department never comes up
   if (candidates.length === 0) {
     return { error: 'NO NEW CORE MISSIONS LEFT FOR THESE FILTERS. Loosen them, add to the War Plan, or tick ALLOW REPEATS.' };
   }

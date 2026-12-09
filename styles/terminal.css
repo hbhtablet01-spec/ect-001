@@ -443,3 +443,7 @@ table.special td:nth-child(4) { letter-spacing: -.05em; white-space: nowrap; }
 /* Text that can be pressed but should not look like a button (ABOUT: the developer credit). */
 button.plain { background: none; border: 0; padding: 0; margin: 0; min-height: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; text-shadow: inherit; box-shadow: none; cursor: default; text-align: left; }
 button.plain:hover, button.plain:focus, button.plain:active { background: none; color: inherit; box-shadow: none; }
+
+/* MISSION GENERATION table: whole words in each choice; the table scrolls sideways when narrow */
+#gen select { min-width: 7.5em; }
+#gen th { white-space: normal; }

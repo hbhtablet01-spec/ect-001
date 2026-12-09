@@ -12,7 +12,8 @@ test('permissions: built-in defaults (dev-45)', () => {
     assert.equal(allowed({}, 'base', id), false);
     assert.equal(allowed({}, 'director', id), true);
   }
-  for (const id of ['generate', 'manual', 'notes', 'icon', 'display', 'sounds', 'training', 'demo']) assert.equal(allowed({}, 'base', id), true);
+  for (const id of ['generate', 'manual', 'notes', 'icon', 'display', 'sounds', 'demo']) assert.equal(allowed({}, 'base', id), true);
+  for (const m of ['base', 'director']) assert.equal(allowed({}, m, 'training'), false); // hidden by default since dev-46
   assert.equal(allowed({}, 'base', 'nonsense'), false);
   assert.equal(allowed({}, 'developer', 'mapedit'), false); // developer is decided in app.js, not by the list
   // Pages moved to the PAGES table (src/access.js) in dev-39.
