@@ -697,7 +697,7 @@ function ask(title, text, { secret = false, optional = false, value = '', extra 
 
 // ---------------- developer lock (guards DEVELOPER mode, dev-47) ----------------
 // The developer passphrase is asked once on each device (only its scrambled form is
-// in the code, src/devpass.js); then a 6–8 digit PIN kept on this device. A forgotten
+// in the code, src/devpass.js); then a PIN of up to 8 digits kept on this device. A forgotten
 // PIN is replaced with the passphrase. With no passphrase in src/devpass.js, the PIN alone.
 ask.EXTRA = Symbol('extra');
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -709,9 +709,9 @@ const codeRecord = () => { try { return JSON.parse(prefs.get('dcode', 'null')); 
 const passCleared = () => !passRecord() || prefs.get('devpass', '') === passRecord().salt;
 
 async function setDeveloperPin() {
-  const pin = await ask('SET DEVELOPER PIN', 'Choose a PIN of 6 to 8 digits for DEVELOPER mode on this device. Do not share it.', { secret: true });
+  const pin = await ask('SET DEVELOPER PIN', 'Choose a PIN of up to 8 digits for DEVELOPER mode on this device. Do not share it.', { secret: true });
   if (pin == null) return false;
-  if (!okPin(pin)) { toast('PIN MUST BE 6 TO 8 DIGITS.', true); return false; }
+  if (!okPin(pin)) { toast('PIN MUST BE 1 TO 8 DIGITS.', true); return false; }
   const c = classifiedCode();
   if (c && await sha(pin, c.salt) === c.hash) { toast('THAT IS THE DIRECTOR CODE. CHOOSE ANOTHER.', true); return false; }
   const again = await ask('CONFIRM DEVELOPER PIN', 'Enter the same PIN again.', { secret: true });

@@ -1,5 +1,5 @@
 // Developer Mode lock (dev-47): a long developer passphrase, asked once on each
-// device, then a 6–8 digit PIN kept on that device.
+// device, then a PIN of up to 8 digits kept on that device (no minimum: user decision).
 // Only a slow scrambled form (PBKDF2-SHA-256) of the passphrase is in the code
 // (src/devpass.js, written by a script on the developer's own PC), so the code
 // can stay public. The PIN never leaves the device.
@@ -34,7 +34,7 @@ export async function checkPassphrase(text, rec = passRecord()) {
   return (await pbkdf2(normPass(text), rec.salt, rec.iter)) === rec.hash;
 }
 
-export const okPin = (pin) => /^\d{6,8}$/.test(String(pin ?? ''));
+export const okPin = (pin) => /^\d{1,8}$/.test(String(pin ?? ''));
 export async function makePin(pin) {
   const salt = newSalt();
   return { salt, iter: PIN_ITER, hash: await pbkdf2(String(pin), salt, PIN_ITER) };

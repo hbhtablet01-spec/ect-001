@@ -23,9 +23,9 @@ test('devlock: only a well-formed, slow passphrase record counts', () => {
   if (DEV_PASSPHRASE !== null) assert.ok(passRecord(DEV_PASSPHRASE), 'src/devpass.js holds a bad record');
 });
 
-test('devlock: PIN of 6 to 8 digits, slow scrambled form; old codes still checked', async () => {
-  assert.ok(okPin('123456') && okPin('12345678'));
-  assert.ok(!okPin('12345') && !okPin('123456789') && !okPin('12a456') && !okPin(null));
+test('devlock: PIN of 1 to 8 digits, slow scrambled form; old codes still checked', async () => {
+  assert.ok(okPin('1') && okPin('1234') && okPin('12345678'));
+  assert.ok(!okPin('') && !okPin('123456789') && !okPin('12a456') && !okPin(null));
   const rec = await makePin('246810');
   assert.equal(rec.iter, PIN_ITER);
   assert.ok(!JSON.stringify(rec).includes('246810'));
