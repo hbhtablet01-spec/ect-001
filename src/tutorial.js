@@ -75,7 +75,7 @@ const FULL = [
   { page: 'codex', title: 'THE CODEX', target: ['#view .panel:has([data-input="codexsearch"])', '#view h1'],
     text: 'Background files on the people, factions, places and things of the wasteland. Search, or pick a category, then tap an entry to read it. When a mission names a Codex entry, its picture shows on the mission.' },
   { page: 'testing', title: 'TESTING', target: ['#view > .panel:nth-of-type(2)', '#view h1'],
-    text: 'Two CDC questionnaires a contractor answers on the terminal. Pick their callsign, then start the G.O.A.T. (a S.P.E.C.I.A.L. score and a suggested job) or the CDC HEALTH SCREENING (an official diagnosis). Results go on their service record.' },
+    text: 'Two CDC questionnaires a contractor answers on the terminal. Pick their callsign, then start the G.O.A.T. (a S.P.E.C.I.A.L. score and a suggested job) or the CDC HEALTH SCREENING (an official diagnosis). Results go on their service record. Which tests this mode may give is set by the developer.' },
   { page: 'classified', title: '[CLASSIFIED]', target: ['#view h1', '#view > .panel'],
     text: 'Restricted: it opens with the DIRECTOR code. Any tab with a padlock works the same way. Nothing on it is needed for everyday running.' },
   { page: 'settings', title: 'ACCESS MODE', target: ['[data-fold="set-access"]'],

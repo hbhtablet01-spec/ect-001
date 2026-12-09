@@ -143,3 +143,15 @@ test('store: test results are saved on the contractor and replace the old one', 
   await assert.rejects(() => store.recordTest(c.id, 'other', {}), /UNKNOWN TEST/);
   await assert.rejects(() => store.recordTest('CTR-9999', 'health', {}), /NOT FOUND/);
 });
+
+test('input results: typed-in results are checked and marked', async () => {
+  const { enteredResult } = await import('../src/testing.js');
+  const sp = enteredResult('special', { S: '7', P: 5, E: 4, C: 10, I: 1, A: 3, L: 6 });
+  assert.deepEqual(sp, { S: 7, P: 5, E: 4, C: 10, I: 1, A: 3, L: 6, entered: true });
+  assert.throws(() => enteredResult('special', { S: 11, P: 5, E: 4, C: 10, I: 1, A: 3, L: 6 }), /1 TO 10/);
+  assert.throws(() => enteredResult('special', { S: 5 }), /1 TO 10/);
+  assert.deepEqual(enteredResult('health', { condition: 'healthy', severity: 'SEVERE' }), { condition: 'healthy', severity: null, entered: true });
+  assert.deepEqual(enteredResult('health', { condition: 'glow', severity: 'MODERATE' }), { condition: 'glow', severity: 'MODERATE', entered: true });
+  assert.throws(() => enteredResult('health', { condition: 'glow' }), /SEVERITY/);
+  assert.throws(() => enteredResult('health', {}), /DIAGNOSIS/);
+});

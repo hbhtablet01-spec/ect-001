@@ -247,8 +247,30 @@ export async function drawPortrait(canvas, source, colors = null) {
 /** "NO IMAGE ON FILE" figure for entries without a picture (made once per kind). */
 const placeholders = {};
 export function placeholderPortrait(category) {
+  if (category === 'ENCLAVE PERSONNEL') {
+    const emblem = loadEmblem();
+    if (emblem.complete && emblem.naturalWidth) return (placeholders.enclave ??= drawEmblem(emblem));
+  }
   const kind = CODEX_CATEGORIES.indexOf(category) < 2 ? 'person' : 'other';
   return (placeholders[kind] ??= drawPlaceholder(category));
+}
+// ENCLAVE PERSONNEL without a picture show the Enclave emblem (icons/emblem.png: white on clear).
+let emblemImg = null;
+/** Starts loading the emblem (call at startup, so it is ready before the Codex is opened). */
+export function loadEmblem() {
+  if (!emblemImg && typeof Image !== 'undefined') { emblemImg = new Image(); emblemImg.src = './icons/emblem.png'; }
+  return emblemImg ?? {};
+}
+function drawEmblem(img) {
+  const c = document.createElement('canvas');
+  c.width = STORED; c.height = STORED;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1c1c1c';
+  ctx.fillRect(0, 0, STORED, STORED);
+  const size = STORED * 0.78;
+  ctx.globalAlpha = 0.85;
+  ctx.drawImage(img, (STORED - size) / 2, (STORED - size) / 2, size, size);
+  return c;
 }
 function drawPlaceholder(category) {
   const c = document.createElement('canvas');

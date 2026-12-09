@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { IDBFactory } from 'fake-indexeddb';
 import { Store } from '../src/store.js';
-import { defaultEconomy } from '../src/economy.js';
+import { defaultEconomy, MERIT_RANKS } from '../src/economy.js';
 import { CATEGORIES } from '../src/content.js';
 import { COMMENDATIONS, commendationsFor, newCommendations, cleanCommendation } from '../src/commendations.js';
 import { ICONS, isIcon, iconSvg, badgeSvg } from '../src/insignia.js';
 import { generateMission } from '../src/generator.js';
 
-const eco = defaultEconomy();
+const eco = { ...defaultEconomy(), ranks: { enabled: true, currencyId: 'merit', levels: MERIT_RANKS } };
 let n = 0;
 const done = (by, extra = {}) => {
   n += 1;
@@ -42,6 +42,15 @@ test('commendations: rank ones follow rank, set by hand included; none when rank
   const off = { ...eco, ranks: { ...eco.ranks, enabled: false } };
   assert.deepEqual(ids(commendationsFor({ id: 'CTR-0001', rankAdjust: 30 }, [], ledger, off)), []);
   assert.deepEqual(ids(commendationsFor({ id: 'CTR-0001' }, [], [{ ...ledger[0], reversed: true }], eco)), []);
+});
+
+test('commendations: with ranks by missions, ADVANCEMENT comes with the second title', () => {
+  const missions = defaultEconomy();
+  const led = (k) => Array.from({ length: k }, (_, i) => ({ contractorId: 'CTR-0001', currencyId: 'merit', amount: 1, assignmentId: `A${i}` }));
+  assert.deepEqual(ids(commendationsFor({ id: 'CTR-0001' }, [], led(1), missions)), []);
+  const two = commendationsFor({ id: 'CTR-0001' }, [], led(2), missions);
+  assert.deepEqual(ids(two), ['advance']);
+  assert.match(two[0].text, /PROVISIONAL ASSET/);
 });
 
 test('commendations: what one approval newly earned', () => {

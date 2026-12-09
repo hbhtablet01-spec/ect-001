@@ -99,7 +99,7 @@ SETTINGS → DISPLAY → **FULL SCREEN** hides the browser and taskbar when the 
 
 ### Leaderboard and Testing
 - **LEADERBOARD** (CONTRACTORS → ★ LEADERBOARD): the top 10 contractors by missions completed, Merit, rank, Credits, bounties, commendations or S.P.E.C.I.A.L. total. It is worked out from records, so nothing extra is stored.
-- **TESTING** tab: the **G.O.A.T.** (10 questions drawn at random from 40, gives a S.P.E.C.I.A.L. score and a suggested assignment) and the **CDC HEALTH SCREENING** (8 questions drawn from 32, gives a joke diagnosis). Answers come in a random order, so no two sittings match. Edit or add questions in `src/testing.js`; the tests check that every G.O.A.T. answer is still worth +2/+1. Pick the contractor first. The result is saved on their service record (and so in backups). Taking a test again replaces it.
+- **TESTING** tab: the **G.O.A.T.** (10 questions drawn at random from 40, gives a S.P.E.C.I.A.L. score and a suggested assignment) and the **CDC HEALTH SCREENING** (8 questions drawn from 32, gives a joke diagnosis). Answers come in a random order, so no two sittings match. Edit or add questions in `src/testing.js`; the tests check that every G.O.A.T. answer is still worth +2/+1. Pick the contractor first. The result is saved on their service record (and so in backups). Taking a test again replaces it. Which modes may give each test, and put in results from another terminal (INPUT RESULTS), is set under PERMISSIONS → TESTING. A record with no result reads SEE REQUIRED PERSONNEL FOR TESTING.
 
 ### About page
 The **ABOUT THIS TERMINAL** link at the bottom of SETTINGS (also in HELP → GLOSSARY) shows the version, the developer credit and copyright line (Houston Hart), a fan-project notice and credits. The Immersion Filter does not change this page.
@@ -115,7 +115,7 @@ Under SETTINGS → ECONOMY:
 - Rename any reward, set how much each difficulty pays, and add new types (e.g. "Enclave Patch").
 - "Handed over?" ticked = a physical item, so the app tracks *owed* vs *paid*. Unticked = just recorded (like Merit).
 - Optional event budget per reward (e.g. only 10 caps total). The app warns before promising more.
-- Ranks: a list of "amount needed, rank name". Edit freely.
+- Ranks: by default one per mission completed (UNRANKED, then 30 titles for missions 1–30). They can be based on a reward total such as Merit instead. A list of "amount needed, rank name". Edit freely; USE DEFAULT RANKS puts the 30 titles back.
 - A player's reward is **locked in when the mission is assigned**. Changing settings later never changes what someone was already promised.
 
 ## Keeping data safe

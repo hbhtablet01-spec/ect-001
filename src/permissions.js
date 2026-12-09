@@ -31,7 +31,12 @@ export const PERMS = [
   { id: 'remove', label: 'MARK CONTRACTORS INACTIVE, DELETE THEM', base: true, director: true,
     actions: ['toggle-contractor', 'delete-contractor'], hide: '[data-action="toggle-contractor"], [data-action="delete-contractor"]' },
   { id: 'corrections', label: 'REVERSE REWARDS', base: false, director: true, actions: ['reverse'] },
-  { id: 'economy', label: 'ECONOMY, RANKS AND LIMITS SETUP', base: false, director: true, actions: ['preset', 'add-currency'], forms: ['economy'] },
+  { id: 'economy', label: 'ECONOMY, RANKS AND LIMITS SETUP', base: false, director: true, actions: ['preset', 'add-currency', 'ranks-default'], forms: ['economy'] },
+  { group: 'TESTING' },
+  { id: 'goat', label: 'GIVE THE G.O.A.T. (APTITUDE TEST)', base: true, director: true, actions: ['test-start:special'], hide: '[data-test="special"] > :not([data-fold^="test-input"])' },
+  { id: 'health', label: 'GIVE THE CDC HEALTH SCREENING', base: false, director: true, actions: ['test-start:health'], hide: '[data-test="health"] > :not([data-fold^="test-input"])' },
+  { id: 'testinput', label: 'INPUT TEST RESULTS FROM ANOTHER TERMINAL', base: false, director: false,
+    forms: ['test-input-special', 'test-input-health'], hide: '[data-fold^="test-input"]' },
   { group: 'CODEX' },
   { id: 'codex', label: 'ADD, EDIT AND REMOVE ENTRIES', base: false, director: true, actions: ['codex-add', 'annex-codexedit'] },
   { id: 'inbox', label: 'INTEL INBOX: ACCEPT OR DISCARD REPORTS', base: false, director: true, actions: ['inbox-accept', 'inbox-discard'] },
@@ -77,7 +82,8 @@ export function withTick(saved, mode, id, on) {
 
 const find = (kind, name) => PERMS.find((p) => p[kind]?.includes(name))?.id;
 /** Which permission a button, form, input or screen needs, if any. */
-export const needForAction = (action, { decision, env } = {}) => find('actions', action)
-  ?? (decision ? find('actions', `${action}:${decision}`) : undefined) ?? (env ? find('actions', `${action}:${env}`) : undefined);
+export const needForAction = (action, { decision, env, test } = {}) => find('actions', action)
+  ?? (decision ? find('actions', `${action}:${decision}`) : undefined) ?? (env ? find('actions', `${action}:${env}`) : undefined)
+  ?? (test ? find('actions', `${action}:${test}`) : undefined);
 export const needForForm = (form) => find('forms', form);
 export const needForInput = (input) => find('inputs', input);

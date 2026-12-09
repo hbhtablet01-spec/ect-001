@@ -12,6 +12,16 @@ export const PRESETS = {
   mixed: { label: 'Mixed (chits + Merit + a few caps)', enabled: ['chits', 'merit', 'caps'] },
 };
 
+// Not a reward: ranks based on MISSIONS count the missions (and bounties) a contractor
+// was paid for. balances() adds it beside the reward types; '@' keeps it apart from them.
+export const MISSIONS = '@missions';
+export const MISSIONS_NAME = 'Missions completed';
+/** The older default ranks, based on Merit (kept for the tests and as an example). */
+export const MERIT_RANKS = [
+  { name: 'PROBATIONARY CONTRACTOR', min: 0 }, { name: 'FIELD CONTRACTOR', min: 5 },
+  { name: 'SENIOR CONTRACTOR', min: 12 }, { name: 'CDC AGENT', min: 25 },
+];
+
 export function defaultEconomy() {
   return {
     preset: 'mixed',
@@ -22,14 +32,42 @@ export function defaultEconomy() {
       { id: 'merit', name: 'Merit', physical: false, enabled: true, amounts: { easy: 1, standard: 2, hard: 4 } },
       { id: 'caps', name: 'Caps', physical: true, enabled: true, amounts: { easy: 0, standard: 0, hard: 1 } },
     ],
+    // Ranks go up with every mission completed (MISSIONS), or follow a reward type such as Merit.
     ranks: {
       enabled: true,
-      currencyId: 'merit',
+      currencyId: MISSIONS,
       levels: [
-        { name: 'PROBATIONARY CONTRACTOR', min: 0 },
-        { name: 'FIELD CONTRACTOR', min: 5 },
-        { name: 'SENIOR CONTRACTOR', min: 12 },
-        { name: 'CDC AGENT', min: 25 },
+        { name: 'UNRANKED', min: 0 }, // before the first mission
+        { name: 'PROBATIONARY ASSET', min: 1 },
+        { name: 'PROVISIONAL ASSET', min: 2 },
+        { name: 'REGISTERED ASSET', min: 3 },
+        { name: 'CLEARED ASSET', min: 4 },
+        { name: 'TRUSTED ASSET', min: 5 },
+        { name: 'FIELD OPERATIVE', min: 6 },
+        { name: 'OPERATIVE FIRST CLASS', min: 7 },
+        { name: 'SENIOR OPERATIVE', min: 8 },
+        { name: 'VETTED OPERATIVE', min: 9 },
+        { name: 'SPECIALIST', min: 10 },
+        { name: 'SENIOR SPECIALIST', min: 11 },
+        { name: 'MASTER SPECIALIST', min: 12 },
+        { name: 'AGENT', min: 13 },
+        { name: 'SENIOR AGENT', min: 14 },
+        { name: 'SPECIAL AGENT', min: 15 },
+        { name: 'SUPERVISING AGENT', min: 16 },
+        { name: 'PRINCIPAL AGENT', min: 17 },
+        { name: 'DISTINGUISHED AGENT', min: 18 },
+        { name: 'ATTACHE', min: 19 },
+        { name: 'SENIOR ATTACHE', min: 20 },
+        { name: 'ENVOY', min: 21 },
+        { name: 'ENVOY PLENIPOTENTIARY', min: 22 },
+        { name: 'COMMISSIONER', min: 23 },
+        { name: 'HIGH COMMISSIONER', min: 24 },
+        { name: 'PREFECT', min: 25 },
+        { name: 'HIGH PREFECT', min: 26 },
+        { name: 'CONSUL', min: 27 },
+        { name: 'PROCONSUL', min: 28 },
+        { name: 'PATRIOT OF THE ENCLAVE', min: 29 },
+        { name: 'EXALTED PATRIOT OF THE ENCLAVE', min: 30 },
       ],
     },
     // Optional cap on how much of each physical currency the CDC can
@@ -86,7 +124,7 @@ export function applyPreset(economy, presetId) {
   for (const c of next.currencies) {
     if (['chits', 'merit', 'caps'].includes(c.id)) c.enabled = preset.enabled.includes(c.id);
   }
-  next.ranks.enabled = preset.enabled.includes(next.ranks.currencyId);
+  if (next.ranks.currencyId !== MISSIONS) next.ranks.enabled = preset.enabled.includes(next.ranks.currencyId);
   return next;
 }
 
@@ -142,6 +180,7 @@ export function rewardFor(economy, difficulty, mission = null) {
 }
 
 export function currencyName(economy, id) {
+  if (id === MISSIONS) return MISSIONS_NAME;
   return economy.currencies.find((c) => c.id === id)?.name ?? id;
 }
 
@@ -162,14 +201,17 @@ export function formatReward(economy, reward) {
  */
 export function balances(entries) {
   const out = {};
+  const paidFor = {}; // contractorId -> Set of assignments with a reward still standing
   for (const e of entries) {
     if (e.reversed) continue;
+    (paidFor[e.contractorId] ??= new Set()).add(e.assignmentId);
     const c = (out[e.contractorId] ??= {});
     const b = (c[e.currencyId] ??= { earned: 0, paid: 0, owed: 0 });
     b.earned += e.amount;
     if (!e.physical) continue;
     if (e.paidAt) b.paid += e.amount; else b.owed += e.amount;
   }
+  for (const [id, set] of Object.entries(paidFor)) out[id][MISSIONS] = { earned: set.size, paid: 0, owed: 0 };
   return out;
 }
 
@@ -198,10 +240,8 @@ export function budgetProblems(economy, entries, reward) {
 
 // adjust: points a contractor's rank was moved by hand (EDIT PROFILE), added to what they earned.
 export function rankFor(economy, earnedByCurrency, adjust = 0) {
-  if (!economy.ranks?.enabled) return null;
-  const cur = economy.currencies.find((c) => c.id === economy.ranks.currencyId);
-  if (!cur || !cur.enabled) return null;
-  const total = Math.max(0, (earnedByCurrency?.[cur.id]?.earned ?? 0) + (Number(adjust) || 0));
+  if (!ranksActive(economy)) return null;
+  const total = rankTotal(economy, earnedByCurrency, adjust);
   let rank = economy.ranks.levels[0];
   for (const l of economy.ranks.levels) if (total >= l.min) rank = l;
   const idx = economy.ranks.levels.indexOf(rank);
@@ -213,6 +253,7 @@ export function rankFor(economy, earnedByCurrency, adjust = 0) {
 /** Are ranks switched on and measurable? If not, ranked missions are open to every contractor. */
 export function ranksActive(economy) {
   if (!economy.ranks?.enabled) return false;
+  if (economy.ranks.currencyId === MISSIONS) return true;
   return !!economy.currencies.find((c) => c.id === economy.ranks.currencyId)?.enabled;
 }
 

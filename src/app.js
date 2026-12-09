@@ -14,7 +14,7 @@ import { applyWear, watchWear } from './wear.js';
 import { ICONS, iconSvg, badgeSvg, iconPicture } from './insignia.js';
 import { COMMENDATIONS, commendationsFor, newCommendations, HAND_LIMITS } from './commendations.js';
 import { seedDemo, seedDemoCodex } from './demo.js';
-import { SPECIAL, GOAT_LENGTH, HEALTH_LENGTH, drawTest, specialFromPicks, cleanSpecial, specialTotal, occupationFor, diagnosisFromPicks, diagnosisView } from './testing.js';
+import { SPECIAL, GOAT_LENGTH, HEALTH_LENGTH, CONDITIONS, SEVERITIES, enteredResult, drawTest, specialFromPicks, cleanSpecial, specialTotal, occupationFor, diagnosisFromPicks, diagnosisView } from './testing.js';
 import { boardsFor, leaderboard as leaderRows } from './leaderboard.js';
 import { TOURS, TOUR_KINDS, tourSteps, clampStep } from './tutorial.js';
 import { readMergeFile, mergeRows, mergePlayers } from './merge.js';
@@ -24,7 +24,7 @@ import { PAGES, PAGE_CHOICES, ACCESS_MODES, pageChoices, pageAccess, withPage, m
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
   PRESETS, applyPreset, addCurrency, formatReward, balances, rankFor, currencyName, totalsPromised, rewardFor,
-  ranksActive, rankTotal, suggestedMinRank, rankNameAt,
+  ranksActive, rankTotal, suggestedMinRank, rankNameAt, MISSIONS, MISSIONS_NAME, defaultEconomy,
 } from './economy.js';
 import {
   runBenchmark, formatReport, batteryLog, batterySupported, startBatteryLog, resumeBatteryLog, stopBatteryLog,
@@ -38,7 +38,7 @@ import {
 } from './fieldmap.js';
 import {
   CODEX_CATEGORIES, CODEX_LIMITS, listEntries, getEntry, saveEntry, removeEntry, clearEntries, useCodex, exportCodex, importCodex,
-  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile, roleLine, CLASSIFIABLE, publicEntry, KARMA_CATEGORIES, PEOPLE_CATEGORIES,
+  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, loadEmblem, souvenirFile, roleLine, CLASSIFIABLE, publicEntry, KARMA_CATEGORIES, PEOPLE_CATEGORIES,
 } from './codex.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -129,7 +129,7 @@ function look() {
   const scanPref = prefs.get('scanlines', 'light');
   return {
     color: PALETTES[prefs.get('color', 'green')] ? prefs.get('color', 'green') : 'green',
-    contrast: CONTRASTS[prefs.get('contrast', 'pink')] ? prefs.get('contrast', 'pink') : 'pink',
+    contrast: CONTRASTS[prefs.get('contrast', 'yellow')] ? prefs.get('contrast', 'yellow') : 'yellow',
     day: prefs.get('theme', 'dark') === 'day',
     scan: scanPref === 'on' ? 'heavy' : (SCAN_LEVELS.includes(scanPref) ? scanPref : 'light'),
     curve: prefs.get('curve', 'on') === 'off' ? 'off' : 'on',
@@ -146,7 +146,7 @@ function look() {
 const lookSummary = () => { const l = look(); return `${PALETTES[l.color].label} text, ${CONTRASTS[l.contrast].label} contrast, ${l.day ? 'daylight' : 'night'} mode, graphics ${GRAPHICS_PRESETS[presetOf(l)]?.label ?? 'CUSTOM'}, scanlines ${l.scan.toUpperCase()}, glow ${l.glow.toUpperCase()}, rolling band ${l.roll.toUpperCase()}, screen curve ${l.curve.toUpperCase()}, damage ${l.damage.toUpperCase()}, dust ${l.dust.toUpperCase()}, distortion ${l.distortion}%, page wave ${l.wave}%, text ${l.text}%`; };
 
 // ---------------- defaults (set by the director in DEVELOPER mode) ----------------
-const FACTORY_LOOK = { color: 'green', contrast: 'pink', theme: 'dark', scanlines: 'light', glow: 'light', roll: 'on', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', distortion: 0, wave: 35, helpmarks: 'on' };
+const FACTORY_LOOK = { color: 'green', contrast: 'yellow', theme: 'dark', scanlines: 'light', glow: 'light', roll: 'on', curve: 'on', boot: 'on', textsize: 100, immersion: 'off', damage: 'off', dust: 'off', distortion: 0, wave: 35, helpmarks: 'on' };
 function savedDefaults() {
   try {
     const d = JSON.parse(prefs.get('defaults', 'null'));
@@ -271,6 +271,7 @@ function applyImmersion() {
 async function start() {
   if ($('#app p')) $('#app p').textContent = loadingLine();
   applyLook();
+  loadEmblem(); // the picture for ENCLAVE PERSONNEL without one
   applyImmersion();
   startImmersionWatch();
   watchWear();
@@ -383,13 +384,21 @@ const ENV_TOAST = {
 
 // ---------------- helpers ----------------
 let toastTimer;
-function toast(msg, isErr = false) {
+// undo: { label, run } adds a button to the banner (e.g. UNDO after a cancellation) and keeps it up longer.
+function toast(msg, isErr = false, undo = null) {
   const t = $('#toast');
   t.textContent = msg;
+  if (undo) {
+    const b = document.createElement('button');
+    b.className = 'toast-undo';
+    b.textContent = undo.label;
+    b.addEventListener('click', () => { t.className = ''; guard(undo.run); }, { once: true });
+    t.append(' ', b);
+  }
   t.className = `show${isErr ? ' err' : ''}`;
   play(isErr ? 'deny' : 'confirm');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.className = ''; }, isErr ? 6000 : 3000);
+  toastTimer = setTimeout(() => { t.className = ''; }, undo ? 10000 : isErr ? 6000 : 3000);
 }
 async function guard(fn) {
   try { return await fn(); } catch (e) { console.error(e); toast(e.message || String(e), true); return undefined; }
@@ -458,13 +467,14 @@ const INFO = {
   pageperms: ['PAGES', 'SHOWN: the page works as normal. [CLASSIFIED]: its tab shows a padlock and opening it asks for the DIRECTOR code (BASIC only: DIRECTOR already has it). HIDDEN: no tab and no links. COMMAND, SETTINGS, HELP and ABOUT are always shown. The [CLASSIFIED] page (the agenda) is never plainly shown in BASIC. The tutorial skips pages that are not shown.'],
   chainperms: ['CHAIN MISSIONS', 'Untick a chain to take it off the START A CHAIN MISSION list in that mode. Chains built on directives are for DIRECTOR mode only. Parts already on the board or out with a contractor are not affected.'],
   merge: ['SOUVENIR MERGE', 'Developer Mode only, for after the event. Load the backup file of every terminal (yours and your friends\'). Rows with the same PLAYER name become one player: their contracts, bounties, karma and commendations from every terminal are put together (commendations like PROVEN ASSET count contracts from all of them; rank ones come from each terminal). Save a combined souvenir GIF or web page for each player. Nothing is saved or changed, and the page forgets the files when you leave it. Officer notes, locations and anything [CLASSIFIED] are never used. Keep players\' contact details outside the terminal.'],
+  testinput: ['INPUT RESULTS', 'For a contractor who took the test on another terminal. Terminals never share data, so copy their result here: pick the contractor in step 1, type in their result, and save. It goes on their service record marked PUT IN FROM ANOTHER TERMINAL. Only in modes the developer allows (PERMISSIONS → TESTING); off by default.'],
   factory: ['FACTORY RESET', 'Developer Mode only. Erases everything the terminal keeps on this tablet: all records (LIVE, TRAINING, DEMO), the Codex, the map, the War Plan and agenda, every setting, the operator, both codes and HOLD UPDATES. A backup of LIVE (and TRAINING, if it has records) goes to Downloads first. You must type ERASE. The app stays installed and starts again at TERMINAL REGISTRATION.'],
   operator: ['TERMINAL OPERATOR', 'Who uses this terminal: entered the first time the terminal opens on a tablet. Shown on COMMAND and written on every assignment as ASSIGNED BY. Kept on this tablet only, never in backups or settings files.'],
   settingsfile: ['TERMINAL SETTINGS FILE', 'Developer Mode only. SAVE SETTINGS FILE puts the defaults of this terminal in one file: permissions, pages and chain missions; the default look, sound and layout; the economy, ranks, limits, karma and event name; and the developer code (scrambled). LOAD it on another tablet in Developer Mode and tick the parts to use. It never holds records, the War Plan, the operator or a DIRECTOR code. Keep it private.'],
   immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
   waypoints: ['WAYPOINTS', 'Up to five numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1 to 5. Removing one renumbers the rest.'],
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online; after that it is stored on this tablet and works offline. Use + and - to zoom, and drag to move around."],
-  ranks: ['RANKS', 'Ranks are earned automatically from a chosen reward total. One per line: amount needed, rank name.'],
+  ranks: ['RANKS', 'Ranks are earned automatically. BASED ON MISSIONS COMPLETED (the default): every mission or bounty a contractor is paid for counts one, and the default list gives a new title for each of the first 30. Or base them on a reward total such as Merit. One per line: amount needed, rank name; the first must be 0. USE DEFAULT RANKS puts back the 30 titles, one per mission.'],
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
   karmasetup: ['KARMA', 'Kind missions raise a contractor\'s karma and cruel ones lower it. Here you rename the five levels, set where each one starts, and set the points every kind of mission is worth (−5 to +5), plus what it costs to deliver someone else\'s contract. Saved with this event\'s settings and in backups.'],
   karmahand: ['SET KARMA BY HAND', 'Pick a level or type the points the contractor should have now. Missions approved later still add or take away karma on top. FROM MISSIONS ONLY removes the hand setting.'],
@@ -473,7 +483,7 @@ const INFO = {
   backup: ['BACKUP AND RESTORE', 'SAVE BACKUP puts a file in the tablet\'s Downloads folder. Restoring replaces current records with a backup, after saving a safety copy first.'],
   newevent: ['START NEW EVENT', 'Clears players, assignments, rewards, finished bounties, the War Plan and the agenda records for a fresh event, after saving a backup. Settings, the Codex and posted missions are kept.'],
   leaderboard: ['LEADERBOARD', 'The top contractors, worked out from what is on file: missions completed, rewards earned, rank, bounties, commendations and S.P.E.C.I.A.L. scores. Pick a board with the buttons. Equal scores share a place; anyone with nothing yet is left off.'],
-  testing: ['TESTING', 'Two CDC questionnaires a contractor takes on the terminal. Pick their callsign first, then start a test. The result goes on their service record; taking a test again replaces the old result.'],
+  testing: ['TESTING', 'Two CDC questionnaires a contractor takes on the terminal. Pick their callsign first, then start a test. The result goes on their service record; taking a test again replaces the old result. The developer sets who may give each test (PERMISSIONS → TESTING): by default the HEALTH SCREENING is given in DIRECTOR mode only. A record with no result reads SEE REQUIRED PERSONNEL FOR TESTING.'],
   tests: ['TEST RESULTS', 'Results from the TESTING page: the G.O.A.T. gives a S.P.E.C.I.A.L. score (1 to 10 in each of seven stats) and a suggested job; the health screening gives a (completely made-up) diagnosis.'],
   fullscreen: ['FULL SCREEN', 'For running the terminal in a web browser on a computer: hides the tabs, the address bar and the taskbar so only the terminal shows. Press the button again, or the Esc key, to leave. It is not a lock: anyone at the keyboard can leave full screen.'],
   about: ['ABOUT THIS TERMINAL', 'Version, developer credit, notices and credits. Out of character: this page talks about the real world.'],
@@ -1294,7 +1304,7 @@ async function contractor(view, s, id) {
       <p>COMMENDATIONS: <b>${held.length}</b></p>
       <button data-action="contractor-icon" data-id="${esc(c.id)}">CHANGE ICON…</button></div></div>
       <h3>REWARDS</h3>
-      ${Object.keys(mine).length ? `<ul>${Object.entries(mine).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="caution">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
+      ${Object.keys(mine).filter((k) => k !== MISSIONS).length ? `<ul>${Object.entries(mine).filter(([cid]) => cid !== MISSIONS).map(([cid, b]) => `<li>${esc(currencyName(s.economy, cid))}: ${b.earned} earned${b.owed ? ` · <span class="caution">${b.owed} OWED</span>` : ''}</li>`).join('')}</ul>` : '<p class="muted">NONE YET.</p>'}
       <a class="btn primary" href="#/assign/${encodeURIComponent(c.id)}">▸ ASSIGN MISSION</a>
       <a class="btn" href="#/review/${encodeURIComponent(c.id)}">✓ REVIEW OPEN CONTRACTS (${theirs.filter((a) => a.status === 'assigned' && a.contractorId === id).length})</a>
       <button data-action="toggle-contractor" data-id="${esc(c.id)}">${c.status === 'active' ? 'MARK INACTIVE' : 'MARK ACTIVE'}</button>
@@ -1322,9 +1332,9 @@ async function contractor(view, s, id) {
       <button class="primary" type="submit">✓ SET KARMA</button>
       ${karma.adjust ? `<button type="button" data-action="karma-undo" data-id="${esc(c.id)}">FROM MISSIONS ONLY (UNDO HAND SETTING)</button>` : ''}
     </form>`)}
-    <div class="panel" data-panel="commendations"><h2>COMMENDATIONS (${held.length})${q('commendations')}</h2>
-      ${held.length ? `<div class="medals">${held.map((h) => medalHtml(h, { withdraw: c.id })).join('')}</div>` : '<p class="muted">NONE YET.</p>'}
-      ${toEarn.length ? `<h3>STILL TO EARN</h3><div class="medals locked">${toEarn.map((x) => `<div class="medal">${badgeSvg(x.badge)}<div><b>${esc(x.name)}</b><div class="muted">${esc(x.text)}</div></div></div>`).join('')}</div>` : ''}
+    <div class="panel" data-panel="commendations"><h2>COMMENDATIONS (${held.filter((h) => !h.hand).length} OF ${held.filter((h) => !h.hand).length + toEarn.length}${held.some((h) => h.hand) ? ` + ${held.filter((h) => h.hand).length} BY HAND` : ''})${q('commendations')}</h2>
+      ${held.length ? `<h3>EARNED</h3><div class="medals">${held.map((h) => medalHtml(h, { withdraw: c.id })).join('')}</div>` : '<p class="muted">NONE EARNED YET.</p>'}
+      ${toEarn.length ? `<h3>STILL TO EARN (${toEarn.length})</h3><div class="medals locked">${toEarn.map((x) => `<div class="medal">${badgeSvg(x.badge)}<div><b>${esc(x.name)}</b><div class="muted">${esc(x.text)}</div></div></div>`).join('')}</div>` : ''}
       <button data-action="commend" data-id="${esc(c.id)}">+ AWARD A COMMENDATION…</button>
       <button data-action="record-gif" data-id="${esc(c.id)}">⬇ SAVE SERVICE RECORD GIF</button><button data-action="record-page" data-id="${esc(c.id)}">⬇ SAVE AS WEB PAGE</button>
     </div>
@@ -1384,11 +1394,36 @@ function testResultsPanel(c) {
   const d = c.health ? diagnosisView(c.health) : null;
   return `<div class="panel" data-panel="tests"><h2>TEST RESULTS${q('tests')}</h2>
     <h3>S.P.E.C.I.A.L.${sp ? ` (TOTAL ${specialTotal(sp)})` : ''}</h3>
-    ${sp ? `${specialBars(sp)}<p>SUGGESTED ASSIGNMENT: <b>${esc(occupationFor(sp))}</b> <span class="muted">· G.O.A.T. TAKEN ${fmtTime(c.special.at)}</span></p>` : '<p class="muted">G.O.A.T. NOT TAKEN YET.</p>'}
+    ${sp ? `${specialBars(sp)}<p>SUGGESTED ASSIGNMENT: <b>${esc(occupationFor(sp))}</b> <span class="muted">· G.O.A.T. ${c.special.entered ? 'PUT IN FROM ANOTHER TERMINAL' : 'TAKEN'} ${fmtTime(c.special.at)}</span></p>` : '<p class="caution">SEE REQUIRED PERSONNEL FOR TESTING.</p>'}
     <h3>HEALTH SCREENING</h3>
-    ${d ? `${diagnosisHtml(d)}<p class="muted">SCREENED ${fmtTime(c.health.at)}</p>` : '<p class="muted">NOT SCREENED YET.</p>'}
+    ${d ? `${diagnosisHtml(d)}<p class="muted">${c.health.entered ? 'PUT IN FROM ANOTHER TERMINAL' : 'SCREENED'} ${fmtTime(c.health.at)}</p>` : '<p class="caution">SEE REQUIRED PERSONNEL FOR TESTING.</p>'}
     <a class="btn" data-test-link href="#/testing/${encodeURIComponent(c.id)}">✎ TAKE A TEST</a>
   </div>`;
+}
+// INPUT RESULTS: a result the contractor got on another terminal, typed in here (offline: nothing is shared).
+function inputResultsFold(kind) {
+  const body = kind === 'special'
+    ? `<p class="muted">For a contractor tested on another terminal: copy their S.P.E.C.I.A.L. score from their results (1 to 10 each).</p>
+      <div class="special-input">${SPECIAL.map(([k, name]) => `<label>${k} · ${name}<input class="num" type="number" name="${k}" min="1" max="10" step="1" required></label>`).join('')}</div>`
+    : `<p class="muted">For a contractor screened on another terminal: copy their diagnosis from their results.</p>
+      <label>DIAGNOSIS</label><select name="condition" required><option value="">— PICK —</option>${CONDITIONS.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+      <label>SEVERITY (NOT FOR SUSPICIOUSLY HEALTHY)</label><select name="severity"><option value="">—</option>${SEVERITIES.map((v) => `<option>${v}</option>`).join('')}</select>`;
+  return fold(`test-input-${kind}`, false, `INPUT RESULTS${q('testinput')}`, `<form data-form="test-input-${kind}">${body}
+      <button class="primary" type="submit">SAVE TO THE SERVICE RECORD</button></form>`);
+}
+async function saveEnteredResult(kind, fd) {
+  const who = $('#test-who')?.value;
+  if (!who) throw new Error('PICK THE CONTRACTOR FIRST (STEP 1).');
+  const result = enteredResult(kind, fd);
+  const c = await store.get('contractors', who);
+  if (c?.[kind]) {
+    const ok = await confirmBox('REPLACE RESULT?', `<p><b>${esc(c.callsign)}</b> already has a ${kind === 'special' ? 'G.O.A.T.' : 'HEALTH SCREENING'} result. Replace it?</p>`, 'REPLACE');
+    if (!ok) return;
+  }
+  await store.recordTest(who, kind, result);
+  testDone = { kind, contractorId: who };
+  toast('RESULTS PUT IN. SAVED TO THE SERVICE RECORD.');
+  await render();
 }
 async function testing(view, s, arg) {
   const contractors = (await store.all('contractors')).filter((c) => c.status === 'active').sort((x, y) => x.callsign.localeCompare(y.callsign));
@@ -1439,13 +1474,15 @@ async function testing(view, s, arg) {
     </div>
     <div class="panel">
       <h2>2. PICK A TEST</h2>
-      <h3>G.O.A.T.: GENERAL OCCUPATIONAL APTITUDE TEST</h3>
-      <p>${GOAT_LENGTH} questions, different every time. Gives a S.P.E.C.I.A.L. score (1 to 10 in each of seven stats) and a suggested assignment.</p>
-      <button class="primary" data-action="test-start" data-id="special">▸ START THE G.O.A.T.</button>
-      <h3>CDC HEALTH SCREENING</h3>
-      <p>${HEALTH_LENGTH} questions, different every time. Gives an official CDC diagnosis.</p>
-      <button class="primary" data-action="test-start" data-id="health">▸ START THE HEALTH SCREENING</button>
-      <p class="muted">Taking a test again replaces that contractor's old result.</p>
+      ${can('goat') || can('testinput') ? `<div data-test="special"><h3>G.O.A.T.: GENERAL OCCUPATIONAL APTITUDE TEST</h3>
+      ${can('goat') ? `<p>${GOAT_LENGTH} questions, different every time. Gives a S.P.E.C.I.A.L. score (1 to 10 in each of seven stats) and a suggested assignment.</p>
+      <button class="primary" data-action="test-start" data-id="special">▸ START THE G.O.A.T.</button>` : ''}
+      ${can('testinput') ? inputResultsFold('special') : ''}</div>` : ''}
+      ${can('health') || can('testinput') ? `<div data-test="health"><h3>CDC HEALTH SCREENING</h3>
+      ${can('health') ? `<p>${HEALTH_LENGTH} questions, different every time. Gives an official CDC diagnosis.</p>
+      <button class="primary" data-action="test-start" data-id="health">▸ START THE HEALTH SCREENING</button>` : ''}
+      ${can('testinput') ? inputResultsFold('health') : ''}</div>` : ''}
+      ${can('goat') || can('health') || can('testinput') ? '<p class="muted">Taking a test again, or putting in results, replaces that contractor\'s old result.</p>' : '<p class="caution">NO TESTS MAY BE GIVEN IN THIS MODE. SEE REQUIRED PERSONNEL FOR TESTING.</p>'}
     </div>`;
 }
 
@@ -2695,9 +2732,10 @@ async function settings(view, s) {
         CREDITS: ${Object.entries(BENEFIT_TIERS).map(([k, v]) => `${k} ${v}`).join(', ')}. Hand-written missions and other reward types use the table above.</p>
       <h3>RANKS${q('ranks')}</h3>
       <label><input type="checkbox" name="ranksOn" ${e.ranks.enabled ? 'checked' : ''}> RANKS ON, BASED ON
-        <select name="rankCurrency" style="width:auto">${e.currencies.map((c) => `<option value="${esc(c.id)}" ${c.id === e.ranks.currencyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+        <select name="rankCurrency" style="width:auto"><option value="${MISSIONS}" ${e.ranks.currencyId === MISSIONS ? 'selected' : ''}>${esc(MISSIONS_NAME.toUpperCase())}</option>${e.currencies.map((c) => `<option value="${esc(c.id)}" ${c.id === e.ranks.currencyId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
       <label>RANK LIST — ONE PER LINE: AMOUNT NEEDED, NAME</label>
       <textarea name="ranks">${esc(e.ranks.levels.map((l) => `${l.min}, ${l.name}`).join('\n'))}</textarea>
+      <button type="button" data-action="ranks-default">↺ USE DEFAULT RANKS (ONE PER MISSION)</button>
       <h3>LIMITS${q('limits')}</h3>
       <label>MAX ACTIVE MISSIONS PER CONTRACTOR</label><input class="num" type="number" min="1" max="20" name="maxActive" value="${s.maxActivePerContractor}">
       <label>EVENT NAME</label><input name="eventName" value="${esc(s.eventName)}">
@@ -3045,6 +3083,7 @@ async function onSubmit(ev) {
   const kind = form.dataset.form;
   if (refused(needForForm(kind))) { toast('ACCESS DENIED.', true); return; }
   if (kind === 'register-terminal') { await guard(() => saveTerminalRegistration(fd)); return; }
+  if (kind.startsWith('test-input-')) { await guard(() => saveEnteredResult(kind.slice(11), fd)); return; }
   if (kind === 'operator') {
     await guard(async () => {
       const o = cleanOperator(fd);
@@ -3334,7 +3373,7 @@ async function onClick(ev) {
   if (!b) return;
   const { action, id } = b.dataset;
   if (action === 'info') { ev.preventDefault(); showInfo(b.dataset.key); return; }
-  if (refused(needForAction(action, b.dataset)) || offPage(pageForAction(action))) { toast('ACCESS DENIED.', true); return; }
+  if (refused(needForAction(action, { ...b.dataset, test: action === 'test-start' ? b.dataset.id : undefined })) || offPage(pageForAction(action))) { toast('ACCESS DENIED.', true); return; }
   if (action === 'fullscreen') { // must run straight from the tap, before anything waits
     const leave = !!document.fullscreenElement;
     (leave ? document.exitFullscreen() : document.documentElement.requestFullscreen())
@@ -3367,11 +3406,12 @@ async function onClick(ev) {
           const r = await store.review(id, b.dataset.decision, note, { completedBy });
           const msg = {
             approved: 'OPERATIONAL OBJECTIVES VERIFIED. SERVICE RECORD UPDATED. COMPENSATION AUTHORIZED.',
-            assigned: 'SUBMITTED MATERIALS FAIL TO SATISFY REQUIREMENTS. REVIEW DIRECTIVE AND RESUBMIT.',
             failed: 'ASSIGNMENT MARKED FAILED.', cancelled: 'ASSIGNMENT CANCELED.',
           }[r.assignment.status];
           const k = r.assignment.status === 'approved' ? earnedKarma(r.assignment) : 0;
-          toast([msg, k ? `KARMA ${signed(k)}.` : '', r.unlocked ? `NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : ''].filter(Boolean).join(' '));
+          const undo = r.assignment.status === 'cancelled'
+            ? { label: '↺ UNDO', run: async () => { await store.undoCancel(id); toast('CANCELLATION UNDONE. THE ASSIGNMENT IS OPEN AGAIN.'); await render(); } } : null;
+          toast([msg, k ? `KARMA ${signed(k)}.` : '', r.unlocked ? `NEXT CHAIN PART ${r.unlocked.id} UNLOCKED.` : ''].filter(Boolean).join(' '), false, undo);
           if (b.dataset.decision === 'approve') { await fileIntel(r.assignment); await announceCommendations(r.assignment); }
           return render();
         }
@@ -3415,6 +3455,11 @@ async function onClick(ev) {
         }
         case 'delete-contractor': await deleteContractorFlow(id); return undefined;
         case 'env': await switchEnv(b.dataset.env); location.hash = '#/home'; return render();
+        case 'ranks-default': {
+          const ok = await confirmBox('USE DEFAULT RANKS?', '<p>Ranks become based on MISSIONS COMPLETED, with a new title for each of the first 30 missions. The rank list you have now is replaced. Rewards already earned are not changed.</p>', 'USE DEFAULT RANKS');
+          if (!ok) return undefined;
+          s.economy.ranks = defaultEconomy().ranks; await store.saveSettings(s); toast('RANKS: ONE PER MISSION COMPLETED.'); return render();
+        }
         case 'preset': s.economy = applyPreset(s.economy, id); await store.saveSettings(s); toast(`ECONOMY: ${PRESETS[id].label.toUpperCase()}`); return render();
         case 'add-currency': {
           const name = $('[name=newCurrency]').value;

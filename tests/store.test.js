@@ -293,7 +293,7 @@ test('ranked missions need the rank, unless overridden; ranked cannot be cashed 
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'ROOKIE' });
   const m = await store.createMission({ ...generateMission({ seed: 8, category: 'Bring Caps' }).mission, minRank: 5 });
-  await assert.rejects(store.assign(m.id, c.id), /RANK TOO LOW: REQUIRES FIELD CONTRACTOR/);
+  await assert.rejects(store.assign(m.id, c.id), /RANK TOO LOW: REQUIRES TRUSTED ASSET/);
   await assert.rejects(store.cashIn(m.id, c.id), /NOT AN OPEN BOUNTY/);
   await store.assign(m.id, c.id, { override: true });
   const s = await store.settings(); s.economy.ranks.enabled = false; await store.saveSettings(s);
@@ -301,7 +301,7 @@ test('ranked missions need the rank, unless overridden; ranked cannot be cashed 
   await store.assign(m.id, d.id);
 });
 
-test('earning enough Merit unlocks a ranked mission', async () => {
+test('completing enough missions unlocks a ranked mission', async () => {
   const { store } = await fresh();
   const c = await store.registerContractor({ callsign: 'CLIMBER' });
   const m = await store.createMission({ ...generateMission({ seed: 8, category: 'Bring Caps' }).mission, minRank: 5 });

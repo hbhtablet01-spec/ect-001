@@ -4,6 +4,24 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-41 (2026-12-09)
+
+**New**
+- **Testing permissions per test** (PERMISSIONS → TESTING): GIVE THE G.O.A.T. and GIVE THE CDC HEALTH SCREENING are set apart. By default BASIC may give the G.O.A.T. only; the HEALTH SCREENING is DIRECTOR only.
+- **UNDO after a cancellation:** the banner at the bottom now has an UNDO button for 10 seconds. It puts the assignment back as it was, unless the mission has been taken or closed since.
+- **USE DEFAULT RANKS** button under SETTINGS → RANKS, to switch a tablet with older ranks to the new ones.
+- **INPUT RESULTS** on the TESTING page, in both the G.O.A.T. and the HEALTH SCREENING. For a contractor tested on another terminal: pick them, type in their S.P.E.C.I.A.L. score or diagnosis, and save. The record shows PUT IN FROM ANOTHER TERMINAL. Off by default in BASIC and DIRECTOR; turn it on under PERMISSIONS → TESTING.
+- ENCLAVE PERSONNEL in the Codex without a picture now show the Enclave emblem.
+
+**Changed**
+- **Ranks go up with every mission.** Ranks are now based on MISSIONS COMPLETED by default (every mission or bounty a contractor is paid for). New contractors are UNRANKED, then earn a new title with each of their first 30 missions, from PROBATIONARY ASSET to EXALTED PATRIOT OF THE ENCLAVE. Ranks can still be based on Merit or another reward type, and the list can be edited (Director and Developer).
+- ADVANCEMENT ON RECORD (with ranks by missions) is earned at the second title, so it does not come with the first mission.
+- A service record with no G.O.A.T. or HEALTH SCREENING result now reads **SEE REQUIRED PERSONNEL FOR TESTING**.
+- The service record's COMMENDATIONS panel shows how many of all commendations are earned (for example 3 OF 10), with EARNED and STILL TO EARN, and the locked ones are easier to read.
+- Default colors: **green** text with a **yellow** contrast color (was pink). Tablets that already picked their own colors keep them.
+
+---
+
 ## 1.0.0-dev-40 (2026-12-09)
 
 **New**

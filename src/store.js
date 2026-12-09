@@ -21,7 +21,7 @@ function pictureFields({ icon, pic } = {}) {
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-40';
+export const APP_VERSION = '1.0.0-dev-41';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -640,6 +640,26 @@ export class Store {
       for (const row of payload.data[s]) os.put(row);
     }
     await done(tx);
+  }
+
+  /** Puts a canceled assignment back to open, if its mission has not been taken by someone else since. */
+  async undoCancel(assignmentId) {
+    const tx = this.db.transaction(['assignments', 'missions', 'log'], 'readwrite');
+    const a = await req(tx.objectStore('assignments').get(assignmentId));
+    if (!a) { tx.abort(); throw new Error('ASSIGNMENT NOT FOUND'); }
+    if (a.status !== 'cancelled') { tx.abort(); throw new Error('ONLY A CANCELED ASSIGNMENT CAN BE UNDONE'); }
+    const m = await req(tx.objectStore('missions').get(a.missionId));
+    // Reserved chain parts stay withdrawn while out; everything else must still be on the board.
+    if (m && m.status !== (m.reservedFor ? 'withdrawn' : 'available')) { tx.abort(); throw new Error('CANNOT UNDO: THE MISSION HAS BEEN TAKEN OR CLOSED SINCE'); }
+    if (m?.single) { m.status = 'taken'; tx.objectStore('missions').put(m); } // only single-use missions are held while out
+    a.status = 'assigned';
+    delete a.reviewedAt;
+    a.history.push({ at: new Date().toISOString(), status: 'cancellation undone', note: '' });
+    a.lastNote = '';
+    tx.objectStore('assignments').put(a);
+    this._log(tx, 'undo-cancel', { id: a.id });
+    await done(tx);
+    return a;
   }
 
   /** Clears contractors, assignments, rewards and log. Keeps missions + settings. */

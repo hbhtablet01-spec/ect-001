@@ -278,6 +278,7 @@ export const CONDITIONS = [
   { id: 'healthy', name: 'SUSPICIOUSLY HEALTHY', text: 'No symptoms found. The CDC finds this deeply suspicious.', rx: 'Further testing. Lots of it.', duty: 'FIT FOR DUTY. FOR NOW.' },
 ];
 const SEVERITY = [[6, 'SEVERE'], [4, 'MODERATE'], [0, 'MILD']];
+export const SEVERITIES = ['MILD', 'MODERATE', 'SEVERE'];
 const COUNT0 = Object.fromEntries(CONDITIONS.map((c) => [c.id, 0]));
 
 const h = (text, condition) => ({ text, condition });
@@ -389,6 +390,30 @@ export function diagnosisFromPicks(picks) {
   for (const c of CONDITIONS) if (count[c.id] > count[best]) best = c.id;
   const severity = best === 'healthy' ? null : SEVERITY.find(([min]) => count[best] >= min)[1];
   return { condition: best, severity };
+}
+
+/**
+ * Results typed in from another terminal (INPUT RESULTS). special: { S..L } 1-10 each;
+ * health: { condition, severity }. Throws if anything is missing.
+ */
+export function enteredResult(kind, fields) {
+  if (kind === 'special') {
+    const out = {};
+    for (const k of KEYS) {
+      const n = Number(fields?.[k]);
+      if (!Number.isInteger(n) || n < 1 || n > 10) throw new Error('EVERY S.P.E.C.I.A.L. STAT MUST BE A WHOLE NUMBER FROM 1 TO 10.');
+      out[k] = n;
+    }
+    return { ...out, entered: true };
+  }
+  if (kind === 'health') {
+    const c = CONDITIONS.find((x) => x.id === fields?.condition);
+    if (!c) throw new Error('PICK THE DIAGNOSIS.');
+    if (c.id === 'healthy') return { condition: c.id, severity: null, entered: true };
+    if (!SEVERITIES.includes(fields?.severity)) throw new Error('PICK THE SEVERITY.');
+    return { condition: c.id, severity: fields.severity, entered: true };
+  }
+  throw new Error('UNKNOWN TEST');
 }
 
 /** A stored diagnosis, checked; with its text. null if unusable. */

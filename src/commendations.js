@@ -3,7 +3,7 @@
 // rewards, rank), so nothing extra is stored and a correction updates them too.
 // Hand-awarded ones are written by the director and kept on the contractor.
 import { CATEGORIES, renameCategory } from './content.js';
-import { balances, rankFor, ranksActive } from './economy.js';
+import { balances, rankFor, ranksActive, MISSIONS } from './economy.js';
 
 // badge: [frame, glyph] drawn by src/insignia.js.
 export const COMMENDATIONS = [
@@ -52,7 +52,9 @@ export function commendationsFor(contractor, assignments, ledger, economy) {
     const levels = economy.ranks.levels;
     const rank = rankFor(economy, balances(ledger.filter((e) => e.contractorId === id))[id], contractor.rankAdjust);
     const i = levels.findIndex((l) => l.name === rank?.name);
-    if (i >= 1) add('advance', null, { text: `Reached the rank of ${levels[1].name}.` });
+    // Ranks by missions start UNRANKED, so the first title comes with the first mission: advancing means the one after it.
+    const above = economy.ranks.currencyId === MISSIONS ? 2 : 1;
+    if (i >= above && levels[above]) add('advance', null, { text: `Reached the rank of ${levels[above].name}.` });
     if (levels.length > 1 && i === levels.length - 1) add('apex', null, { text: `Reached the highest rank: ${levels[i].name}.` });
   }
   out.sort((x, y) => (x.at == null) - (y.at == null) || (x.at < y.at ? -1 : x.at > y.at ? 1 : 0)); // oldest first; rank ones (no date) last
