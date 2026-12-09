@@ -123,6 +123,7 @@ Under SETTINGS → ECONOMY:
 - Everything saves the instant you press a button.
 - Data lives inside the browser on that one device. **Clearing browser data or uninstalling the app erases it.**
 - Press **SAVE BACKUP** about every 2 hours and at the end of each day. The file goes to Downloads. Copy it off the tablet.
+- Or turn on **AUTO-SAVE** (SETTINGS → DATA BACKUP): a backup every 15 min to 2 hours, in LIVE only, while the terminal is open, and only when something changed. Each backup file starts with the terminal's designation (ECT-<operator name>), so you can tell which tablet it came from.
 - Restoring checks the file first, then saves a safety backup of what's there now before replacing it.
 - **Training Simulation** is a completely separate set of records for practice. A bright SIMULATION bar shows when you're in it.
 - **Demo Mode** is a third separate set of records that comes filled with made-up sample data, for showing the terminal to others. It has its own sample Codex and starts from the same sample every time it is entered, so every demonstration shows the same thing.

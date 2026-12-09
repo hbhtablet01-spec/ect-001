@@ -30,14 +30,14 @@ const RARE = [
 
 export const loadingLine = () => `${pick(VERBS)} TERMINAL…`;
 
-export function bootLines(env, online) {
+export function bootLines(env, online, terminal = 'ECT-001') {
   const left = [...TASKS];
   const tasks = Array.from({ length: 4 }, () => left.splice(Math.floor(Math.random() * left.length), 1)[0]);
   return [
     'ROBCO INDUSTRIES UNIFIED OPERATING SYSTEM',
     'COPYRIGHT 2075-2077 ROBCO INDUSTRIES',
     '',
-    'ENCLAVE COMMAND TERMINAL — SYSTEM DESIGNATION ECT-001',
+    `ENCLAVE COMMAND TERMINAL — SYSTEM DESIGNATION ${terminal}`,
     `${pick(VERBS)} LOCAL DATABASE: ${env.toUpperCase()} ... ONLINE`,
     ...tasks.map(([what, result]) => `${what} ... ${result}`),
     online ? 'NETWORK LINK ... PRESENT (NOT REQUIRED)' : 'NETWORK LINK ... ABSENT. OFFLINE OPERATIONS ENABLED',

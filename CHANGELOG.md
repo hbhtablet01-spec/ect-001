@@ -4,6 +4,18 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-42 (2026-12-09)
+
+**New**
+- **AUTO-SAVE** (SETTINGS → DATA BACKUP): OFF, or a backup file every 15 or 30 minutes, 1 hour or 2 hours. Only in LIVE, only while the terminal is open on screen, and only when something changed since the last backup. A backup saved by hand restarts the count. Set on each tablet.
+- **Backups name their terminal.** The file name starts with the terminal's designation (for example ECT-ELLIS-CROWE_REV2026_LIVE_BACKUP_…json) and the file records it inside. RESTORE shows which terminal a backup came from and warns when it is another one. SOUVENIR MERGE names each loaded file after its terminal.
+- **Back button guard** (installed app only): Android's Back still steps back through pages, but on the first page it no longer closes the terminal. Before, pressing Back there while the tablet was pinned (kiosk) left the screen stuck on the app's launch icon.
+
+**Changed**
+- **System designation from the operator's name.** Each terminal now calls itself ECT- and its operator's name (for example ECT-ELLIS-CROWE) instead of ECT-001: on the PLEASE STAND BY card, in the startup text, at the bottom of SETTINGS and on ABOUT. Before anyone registers it still reads ECT-001. The installed app's icon name stays ECT-001 (it is the same for every device).
+
+---
+
 ## 1.0.0-dev-41 (2026-12-09)
 
 **New**

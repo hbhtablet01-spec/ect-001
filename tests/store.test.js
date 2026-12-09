@@ -483,3 +483,11 @@ test('assign: ASSIGNED BY is kept on the record when given', async () => {
   const b = await store.assign(m2.id, c.id);
   assert.ok(!('assignedBy' in b));
 });
+
+test('lastChangeAt: the newest logged change, null when nothing was done', async () => {
+  const { store } = await fresh();
+  const before = await store.lastChangeAt();
+  await store.registerContractor({ callsign: 'A' });
+  const after = await store.lastChangeAt();
+  assert.ok(after && (!before || after >= before));
+});

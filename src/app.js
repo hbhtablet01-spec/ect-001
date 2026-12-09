@@ -20,7 +20,7 @@ import { TOURS, TOUR_KINDS, tourSteps, clampStep } from './tutorial.js';
 import { readMergeFile, mergeRows, mergePlayers } from './merge.js';
 import { PERMS, PERM_MODES, allowed, withTick, needForAction, needForForm, needForInput } from './permissions.js';
 import { PAGES, PAGE_CHOICES, ACCESS_MODES, pageChoices, pageAccess, withPage, migratePages, pageOfRoute, pageForAction, pageForInput, pageHideSelector,
-  chainAllowed, withChain, cleanOperator, operatorLine, buildSettingsFile, readSettingsFile, SETTINGS_PARTS } from './access.js';
+  chainAllowed, withChain, cleanOperator, operatorLine, designation, buildSettingsFile, readSettingsFile, SETTINGS_PARTS } from './access.js';
 import {
   scoreMission, scoringOn, SCORE_PARTS, MERIT_TABLE, BENEFIT_TIERS,
   PRESETS, applyPreset, addCurrency, formatReward, balances, rankFor, currencyName, totalsPromised, rewardFor,
@@ -268,6 +268,21 @@ function applyImmersion() {
 }
 
 // ---------------- boot ----------------
+// BACK BUTTON GUARD. In the installed app, Android's Back steps back through the pages and,
+// past the first one, closes the terminal; while app pinning (kiosk) is on, that leaves the
+// screen stuck on the app's launch icon. So a marker entry sits under the first page: landing
+// on it puts the terminal straight back, and Back can never leave. Only when installed
+// (standalone or full screen), so a browser tab on a PC still behaves like a web page.
+const installedApp = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches || navigator.standalone === true;
+function guardBackButton() {
+  if (!installedApp()) return;
+  history.replaceState({ ectBottom: true }, '');
+  history.pushState({ ect: true }, '');
+  window.addEventListener('popstate', (ev) => {
+    if (ev.state?.ectBottom) history.pushState({ ect: true }, '');
+  });
+}
+
 async function start() {
   if ($('#app p')) $('#app p').textContent = loadingLine();
   applyLook();
@@ -280,6 +295,7 @@ async function start() {
   await switchEnv(env, { quiet: true });
   document.addEventListener('fullscreenchange', () => { if (route().name === 'settings') render(); }); // button label follows Esc too
   window.addEventListener('hashchange', async () => { play('page'); stopArranging(); await render(); pageWave(); });
+  guardBackButton();
   document.addEventListener('click', onClick);
   document.addEventListener('submit', onSubmit);
   document.addEventListener('change', onChange);
@@ -301,20 +317,21 @@ async function start() {
   if (prefs.get('boot', 'on') === 'on') await bootSequence();
   render();
   resumeBatteryLog();
+  setInterval(autosaveTick, 60e3);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./service-worker.js').catch(() => { /* file:// or unsupported */ });
   }
 }
 
 async function bootSequence() {
-  const lines = bootLines(store.env, navigator.onLine);
+  const lines = bootLines(store.env, navigator.onLine, designation(operator()));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let skip = false;
 
   // 1) "PLEASE STAND BY" test card (original artwork).
   const card = document.createElement('div');
   card.id = 'standby';
-  card.innerHTML = `<div class="tube">${STANDBY_SVG}</div>`; // tap anywhere to skip
+  card.innerHTML = `<div class="tube">${standbySvg(designation(operator()))}</div>`; // tap anywhere to skip
   document.body.appendChild(card);
   card.addEventListener('click', () => { skip = true; });
   play('power');
@@ -346,7 +363,7 @@ async function bootSequence() {
 // "Please stand by" test card: the faction emblem (icons/emblem.png, supplied by the owner)
 // as the centerpiece inside one bold ring, with calibration bars at the sides. Colors follow the chosen text color:
 // the emblem picture is only used as a shape (mask), filled with the text color.
-const STANDBY_SVG = `<svg class="card" viewBox="0 0 400 300" role="img" aria-label="Please stand by">
+const standbySvg = (terminal) => `<svg class="card" viewBox="0 0 400 300" role="img" aria-label="Please stand by">
   <defs><mask id="emblem-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="300">
     <image href="./icons/emblem.png" x="131" y="40" width="138" height="138"/></mask></defs>
   <circle cx="200" cy="140" r="118" fill="none" stroke="currentColor" stroke-width="5"/>
@@ -356,7 +373,7 @@ const STANDBY_SVG = `<svg class="card" viewBox="0 0 400 300" role="img" aria-lab
   <rect x="131" y="40" width="138" height="138" fill="currentColor" mask="url(#emblem-mask)"/>
   <rect x="66" y="188" width="268" height="44" style="fill:var(--bg)" stroke="currentColor" stroke-width="3"/>
   <text x="200" y="218" text-anchor="middle" font-family="Courier New, monospace" font-weight="bold" font-size="23" fill="currentColor" letter-spacing="1">PLEASE STAND BY</text>
-  <text x="200" y="286" text-anchor="middle" font-family="Courier New, monospace" font-size="12" fill="currentColor" letter-spacing="3">ENCLAVE COMMAND TERMINAL · ECT-001</text>
+  <text x="200" y="286" text-anchor="middle" font-family="Courier New, monospace" font-size="12" fill="currentColor" letter-spacing="3"${terminal.length > 10 ? ' textLength="384" lengthAdjust="spacingAndGlyphs"' : ''}>ENCLAVE COMMAND TERMINAL · ${esc(terminal)}</text>
 </svg>`;
 
 async function switchEnv(env, { quiet } = {}) {
@@ -416,7 +433,8 @@ const NAV = [
 const INFO = {
   overview: ['COMMAND OVERVIEW', 'The status board at a glance: missions posted, players currently out on missions, missions finished, and physical rewards you still owe.'],
   quick: ['QUICK ACTIONS', 'Shortcuts to the everyday jobs. Numbers in brackets show how many are waiting.'],
-  safety: ['DATA BACKUP', 'Shows when the last backup file was saved. Records live only on this tablet, so save a backup about every 2 hours and copy it off the tablet.'],
+  safety: ['DATA BACKUP', 'Shows when the last backup file was saved. Records live only on this tablet, so save a backup about every 2 hours and copy it off the tablet. Each backup is named after this terminal (its SYSTEM DESIGNATION), so you can tell which tablet it came from.'],
+  autosave: ['AUTO-SAVE', 'Saves a backup file to Downloads by itself at the interval you pick, but only in LIVE, only while the terminal is open on screen, and only when something has changed since the last backup. A backup you save by hand restarts the count. The tablet may ask once whether this site may download several files: allow it. Each auto-save is a new file, so delete old ones now and then.'],
   register: ['REGISTER NEW CONTRACTOR', 'Signs up a new player. Callsign only: never enter real names, phone numbers or emails.'],
   onfile: ['CONTRACTORS ON FILE', 'All registered players. Search by callsign or ID, then press OPEN to see their service record.'],
   record: ['SERVICE RECORD', "One player's file: icon, rank, rewards earned and owed, commendations, officer notes and mission history."],
@@ -1043,7 +1061,32 @@ function dataBackupPanel(s) {
       <p>LAST BACKUP: <b class="${stale ? 'caution' : ''}">${lastBackup}</b>${stale ? ' — BACKUP RECOMMENDED (EVERY 2 HOURS)' : ''}</p>
       <p class="muted">A backup is a file saved to the tablet's Downloads folder. Copy it off the tablet too.</p>
       <button class="primary" data-action="backup">⬇ SAVE BACKUP FILE NOW</button>
+      <label for="autosave">AUTO-SAVE (LIVE ONLY, WHILE THE TERMINAL IS OPEN)${q('autosave')}</label>
+      <select id="autosave" data-input="autosave" style="width:auto">${AUTOSAVE_CHOICES.map((m) => `<option value="${m}" ${m === autosaveMinutes() ? 'selected' : ''}>${m ? `EVERY ${m >= 60 ? `${m / 60} ${m === 60 ? 'HOUR' : 'HOURS'}` : `${m} MINUTES`}` : 'OFF'}</option>`).join('')}</select>
+      ${autosaveMinutes() ? `<p class="muted">A backup file is saved to Downloads every ${autosaveMinutes()} minutes, only when something has changed since the last backup. Delete old ones now and then.</p>` : ''}
     `, stale ? 'warn' : '');
+}
+
+// AUTO-SAVE: a backup file every N minutes (pref 'autosave', 0 = off), checked once a minute.
+// Only in LIVE, only while the terminal is on screen, and only when the records changed
+// since the last backup (manual or automatic), so an idle tablet does not fill Downloads.
+const AUTOSAVE_CHOICES = [0, 15, 30, 60, 120];
+const autosaveMinutes = () => { const m = Number(prefs.get('autosave', '0')); return AUTOSAVE_CHOICES.includes(m) ? m : 0; };
+let autosaveBusy = false;
+async function autosaveTick() {
+  const every = autosaveMinutes();
+  if (!every || autosaveBusy || document.hidden || store?.env !== 'live' || !operator()) return;
+  autosaveBusy = true;
+  try {
+    const s = await store.settings();
+    const last = s.lastBackupAt ? Date.parse(s.lastBackupAt) : 0;
+    if (Date.now() - last < every * 60e3) return;
+    const changed = await store.lastChangeAt();
+    if (!changed || (last && Date.parse(changed) <= last)) return;
+    const name = await downloadBackup('AUTOSAVE');
+    toast(`AUTO-SAVE: ${name}`);
+    if (shownPage === 'settings') await rerenderKeep('#autosave');
+  } catch (e) { console.error(e); } finally { autosaveBusy = false; }
 }
 
 // Developer Mode → RESTORE FROM BACKUP → MOVING DATA BETWEEN TABLETS.
@@ -1083,6 +1126,7 @@ const KIOSK = `
   <ul><li>Saving a backup, a GIF or a web page still works while pinned; the file goes to Downloads.</li>
     <li>Keep the tablet's PIN with the officers, not the contractors.</li>
     <li>Pinning ends if the tablet restarts. Pin it again after a restart.</li>
+    <li>BACK moves between pages but never closes the terminal (since dev-42). On an older version, Back on the first page closed it and left a pinned tablet stuck on the app icon: unpin, reopen, pin again.</li>
     <li>Set the screen timeout long (Settings → Display → Screen timeout) so it doesn't lock between contractors.</li></ul>`;
 
 // ---------------- contractor icons and commendations ----------------
@@ -2703,7 +2747,7 @@ async function settings(view, s) {
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
       ${common}
-      <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
+      <p class="muted">${esc(designation(operator()))} · APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
     return;
   }
   view.innerHTML = `
@@ -2758,7 +2802,7 @@ async function settings(view, s) {
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}`, 'warn')}
     <div id="diagnostics">${diagnosticsPanel()}</div>
     ${dataLocationsPanel()}${factoryPanel()}`}
-    <p class="muted">APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
+    <p class="muted">${esc(designation(operator()))} · APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
 }
 
 // ---------------- end-of-event summary ----------------
@@ -2873,6 +2917,7 @@ async function about(view) {
     <h1>&gt; ABOUT THIS TERMINAL${q('about')}</h1>
     <div class="panel">
       <h2>ENCLAVE COMMAND TERMINAL (ECT)</h2>
+      <p>SYSTEM DESIGNATION <b>${esc(designation(operator()))}</b></p>
       <p>APP VERSION ${esc(APP_VERSION)} · DATABASE ${esc(store.env.toUpperCase())} · MISSION GENERATOR ${GENERATOR_VERSION}</p>
       <p><button type="button" class="plain" data-action="dev-credit">DEVELOPED BY ${DEVELOPER}</button></p>
       <p>© 2026 ${DEVELOPER}. ALL RIGHTS RESERVED.</p>
@@ -3338,6 +3383,12 @@ async function onChange(ev) {
     });
     return;
   }
+  if (t.dataset.input === 'autosave') {
+    prefs.set('autosave', String(Number(t.value) || 0));
+    toast(autosaveMinutes() ? `AUTO-SAVE: EVERY ${autosaveMinutes()} MINUTES WHEN SOMETHING CHANGED.` : 'AUTO-SAVE OFF.');
+    await rerenderKeep('#autosave');
+    return;
+  }
   if (t.dataset.input === 'restore' && t.files[0]) {
     await guard(async () => {
       let payload;
@@ -3345,7 +3396,10 @@ async function onChange(ev) {
       const check = await store.checkBackup(payload);
       const box = $('#restore-preview');
       if (!check.ok) { box.innerHTML = `<p class="danger">CANNOT RESTORE:<br>${check.problems.map(esc).join('<br>')}</p>`; return; }
-      box.innerHTML = `<div class="card"><p>BACKUP FROM ${fmtTime(payload.exportedAt)} (${esc(payload.environment.toUpperCase())})</p>
+      const from = payload.terminal ? String(payload.terminal) : 'AN UNNAMED TERMINAL (OLDER BACKUP)';
+      const other = payload.terminal && payload.terminal !== designation(operator());
+      box.innerHTML = `<div class="card"><p>BACKUP FROM <b>${esc(from)}</b>, ${fmtTime(payload.exportedAt)} (${esc(payload.environment.toUpperCase())})</p>
+        ${other ? `<p class="caution">THIS BACKUP CAME FROM ANOTHER TERMINAL. THIS ONE IS ${esc(designation(operator()))}.</p>` : ''}
         <p>${Object.entries(check.counts).map(([k, v]) => `${esc(k)}: ${v}`).join(' · ')}</p>
         ${payload.codex?.entries?.length ? `<p>codex: ${payload.codex.entries.length} (added to this terminal's Codex; nothing is removed from it)</p>` : ''}
         <p class="caution">THIS REPLACES EVERYTHING CURRENTLY IN ${store.env.toUpperCase()}. A SAFETY BACKUP OF THE CURRENT DATA WILL BE SAVED FIRST.</p>
@@ -3358,11 +3412,12 @@ let pendingRestore = null;
 
 async function downloadBackup(label = 'BACKUP', st = store) {
   const payload = await st.exportData();
+  payload.terminal = designation(operator()); // which tablet it came from (not part of the checksum)
   payload.annex = await annex.load(st.env);
   payload.codex = await exportCodex(); // shared by LIVE and TRAINING, so it is added here
   const s = await st.settings();
   const stamp = payload.exportedAt.replace(/[:]/g, '').replace(/\..+/, '').replace('T', '_');
-  const name = `ECT_${s.eventName.replace(/\W+/g, '')}_${st.env.toUpperCase()}_${label}_${stamp}.json`;
+  const name = `${payload.terminal}_${s.eventName.replace(/\W+/g, '')}_${st.env.toUpperCase()}_${label}_${stamp}.json`;
   downloadFile(name, JSON.stringify(payload), 'application/json');
   toast(`BACKUP SAVED: ${name}`);
   return name;

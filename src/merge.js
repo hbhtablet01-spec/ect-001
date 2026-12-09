@@ -17,7 +17,7 @@ export function readMergeFile(text, label = '') {
   const list = (k) => (Array.isArray(p.data[k]) ? p.data[k] : []);
   const settings = list('meta').find((m) => m.key === 'settings')?.value ?? {};
   return {
-    label: String(label || settings.eventName || 'TERMINAL').slice(0, 60),
+    label: String(p.terminal || label || settings.eventName || 'TERMINAL').slice(0, 60), // backups since dev-42 name their terminal
     event: String(settings.eventName ?? ''),
     environment: String(p.environment ?? ''),
     contractors: list('contractors'),

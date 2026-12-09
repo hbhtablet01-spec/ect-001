@@ -45,3 +45,9 @@ test('merge: notes and locations are never part of a player', () => {
   const text = JSON.stringify({ ...ghost, contractors: undefined });
   assert.ok(!text.includes('secret note') && !text.includes('"gate"'));
 });
+
+test('merge: a backup that names its terminal uses that name', () => {
+  const p = JSON.parse(backup('REV 2026', [], []));
+  p.terminal = 'ECT-ELLIS-CROWE';
+  assert.equal(readMergeFile(JSON.stringify(p), 'TERMINAL 1').label, 'ECT-ELLIS-CROWE');
+});

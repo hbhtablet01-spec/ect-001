@@ -21,7 +21,7 @@ function pictureFields({ icon, pic } = {}) {
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-41';
+export const APP_VERSION = '1.0.0-dev-42';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -605,6 +605,13 @@ export class Store {
     };
     payload.checksum = await checksum(JSON.stringify(payload.data));
     return payload;
+  }
+
+  /** When the records last changed (the newest log entry), or null. Log ids start with the time, so the last key is the newest. */
+  async lastChangeAt() {
+    const tx = this.db.transaction('log');
+    const cur = await req(tx.objectStore('log').openCursor(null, 'prev'));
+    return cur?.value?.at ?? null;
   }
 
   /** Checks a backup without changing anything. Returns { ok, problems, counts }. */

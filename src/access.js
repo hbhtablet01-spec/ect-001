@@ -105,6 +105,15 @@ export function cleanOperator(raw) {
   return o;
 }
 /** "RANK NAME", as it is written on records. */
+/**
+ * This terminal's system designation: ECT- and the operator's name (ECT-ELLIS-CROWE).
+ * ECT-001 before anyone has registered. Shown on the loading screens, SETTINGS and ABOUT,
+ * so a glance tells which tablet a record or a complaint came from.
+ */
+export function designation(op) {
+  const name = String(op?.name ?? '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return `ECT-${name || '001'}`;
+}
 export const operatorLine = (o) => (o ? `${o.rank} ${o.name}`.toUpperCase() : '');
 
 // ---------- terminal settings file ----------

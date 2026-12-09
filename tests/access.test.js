@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
+import { designation,
   PAGES, pageChoices, pageAccess, withPage, migratePages, pageOfRoute, pageForAction, pageForInput, pageHideSelector,
   chainAllowed, withChain, cleanOperator, operatorLine, buildSettingsFile, readSettingsFile, SETTINGS_FILE_KIND,
 } from '../src/access.js';
@@ -94,4 +94,11 @@ test('settings file: anything else is refused; a bad code is left out', () => {
   assert.throws(() => readSettingsFile(JSON.stringify({ kind: SETTINGS_FILE_KIND })), /NO SETTINGS/);
   const f = readSettingsFile(JSON.stringify({ kind: SETTINGS_FILE_KIND, access: {}, code: { salt: 'zz' } }));
   assert.deepEqual(Object.keys(f.parts), ['access']);
+});
+
+test('designation: ECT- and the operator name, ECT-001 before registration', () => {
+  assert.equal(designation({ name: 'Ellis  Crowe' }), 'ECT-ELLIS-CROWE');
+  assert.equal(designation({ name: "O'Neil-Smith " }), 'ECT-O-NEIL-SMITH');
+  assert.equal(designation(null), 'ECT-001');
+  assert.equal(designation({ name: '***' }), 'ECT-001');
 });
