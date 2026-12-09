@@ -21,7 +21,7 @@ function pictureFields({ icon, pic } = {}) {
 import { cleanPlan, planOptions } from './warplan.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-37';
+export const APP_VERSION = '1.0.0-dev-38';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -151,8 +151,12 @@ export class Store {
     const os = tx.objectStore('contractors');
     const c = await req(os.get(id));
     if (!c) throw new Error('CONTRACTOR NOT FOUND');
-    const allowed = ['callsign', 'affiliation', 'notes', 'status'];
+    const allowed = ['callsign', 'affiliation', 'notes', 'status', 'location'];
     for (const k of allowed) if (k in changes) c[k] = k === 'callsign' ? String(changes[k]).trim().toUpperCase() : changes[k];
+    if ('location' in changes) { // last known location: a short line, gone when emptied
+      const where = String(changes.location ?? '').trim().slice(0, 120);
+      if (where) c.location = where; else delete c.location;
+    }
     os.put(c);
     this._log(tx, 'contractor-edit', { id });
     await done(tx);

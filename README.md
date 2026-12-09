@@ -19,17 +19,17 @@ features for files opened that way, so always use the start script.
 | Tab | What you do there |
 |---|---|
 | COMMAND | Overview: missions on the board, active, completed, rewards owed |
-| CONTRACTORS | Register a player by callsign (gets an ID like CTR-0001), see their service record and rank |
+| CONTRACTORS | Register a player by callsign (gets an ID like CTR-0001), see their service record and rank, note their last known location |
 | MISSIONS | Generate a mission, regenerate, publish. Write one by hand. Start a 3-part chain mission |
 | ASSIGN | Pick player + mission, confirm, read them the briefing |
 | REVIEW | Check their deliverable against the list: Approve, Needs revision, Failed, Cancel |
 | REWARDS | What's owed. Hand it over, press MARK PAID. Reverse a mistake with a reason |
 | MAP | Ballahack field map in the terminal's colors, stored for offline use |
-| CODEX | Lore entries with terminal-style portraits; edited in [CLASSIFIED] and Developer modes |
+| CODEX | Lore entries with terminal-style portraits (people also get a last known location); edited in [CLASSIFIED] and Developer modes |
 | [CLASSIFIED] | [CLASSIFIED] mode: the director's agenda, and the War Plan: this year's goals, rivals and targets, which steer the mission generator |
 | SETTINGS | Access mode (Base/[CLASSIFIED]/Developer), training mode, data backup, display, sounds; in [CLASSIFIED] and Developer: economy, ranks, limits; in Developer: defaults, restore, new event, diagnostics |
 | HELP | Plain-language instructions and glossary, inside the app |
-| TUTORIAL | Two guided tours, each switched on and off on HELP or under SETTINGS → TUTORIAL: PARTIAL (the five everyday jobs, 9 steps) and FULL (every page, 28 steps) |
+| TUTORIAL | Two guided tours, each switched on and off on HELP or under SETTINGS → TUTORIAL: PARTIAL (the five everyday jobs, 9 steps) and FULL (every page, 28 steps). Steps for anything turned off on the PERMISSIONS page are left out. On a landscape tablet the box sits in a column on the right |
 | PERMISSIONS | Developer Mode only: what BASE and [CLASSIFIED] mode may see and do (including ARRANGE). HOLD UPDATES is under SETTINGS → UPDATES in Developer Mode |
 
 Every section heading has a **?** button that pops up a one-line explanation.

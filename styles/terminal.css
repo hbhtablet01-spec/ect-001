@@ -417,15 +417,24 @@ a.tag { text-decoration: none; }
 table.special td:nth-child(4) { letter-spacing: -.05em; white-space: nowrap; }
 
 /* TUTORIAL (src/tutorial.js): the tour box sits at the bottom, and the page gets room to scroll above it. */
+/* Wide and short, so the outlined section above it fits on a tablet screen without scrolling. */
 #tour {
-  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 24;
-  width: min(680px, calc(100vw - 24px)); max-height: 44vh; overflow: auto;
-  background: var(--bg); border: 2px solid var(--caution); padding: 10px 14px;
+  position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 24;
+  width: min(1180px, calc(100vw - 16px)); max-height: 40vh; overflow: auto;
+  background: var(--bg); border: 2px solid var(--caution); padding: 6px 12px 8px;
 }
-:root[data-curve="on"] #tour { bottom: 26px; }
-#tour .tour-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--caution); font-weight: bold; font-size: .85rem; letter-spacing: .08em; }
-#tour h2 { margin: .3em 0; }
-#tour p { margin: .3em 0 .5em; line-height: 1.4; }
-#tour .row button { margin: 2px 6px 2px 0; }
-:root.touring main { padding-bottom: 48vh; }
+:root[data-curve="on"] #tour { bottom: 22px; }
+#tour .tour-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--caution); font-weight: bold; font-size: .8rem; letter-spacing: .08em; }
+#tour .tour-head .txt { padding: 2px 6px; min-height: 0; }
+#tour h2 { margin: .1em 0 .2em; font-size: 1.1rem; }
+#tour p { margin: .2em 0 .35em; line-height: 1.35; font-size: .95rem; }
+#tour .row button { margin: 2px 6px 0 0; padding-top: .35em; padding-bottom: .35em; }
+:root.touring main { padding-bottom: 42vh; }
+/* Landscape tablet: a column on the right, the page narrowed beside it, so the whole height is free for the outlined section. */
+@media (orientation: landscape) and (min-width: 1000px) {
+  #tour { left: auto; right: 8px; top: 8px; bottom: 8px; transform: none; width: 380px; max-height: none; }
+  :root[data-curve="on"] #tour { top: 22px; bottom: 22px; right: 22px; }
+  :root.touring #app { padding-right: 404px; }
+  :root.touring main { padding-bottom: 80px; }
+}
 .tour-target { outline: 3px dashed var(--caution) !important; outline-offset: 4px; scroll-margin-top: 14px; }

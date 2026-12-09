@@ -4,6 +4,26 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-38 (2026-12-09)
+
+**New**
+- **LAST KNOWN LOCATION.**
+  - Contractors: a line above OFFICER NOTES on the service record (SAVE NOTES AND LOCATION). It shows at the top of the record. It is not on the souvenir.
+  - Codex: a field for people (ENCLAVE PERSONNEL and WASTELANDERS only). It can be marked [CLASSIFIED] like the others, and search finds it.
+
+**Tutorial**
+- REGISTER steps no longer say to write the ID on a card.
+- The last steps are now headed PARTIAL TOUR COMPLETE and FULL TOUR COMPLETE.
+- PRACTICE: TRAINING AND DEMO now warns that in LIVE every change overwrites the real records.
+- The tours follow the PERMISSIONS page. A page that is turned off (for example TESTING) is never toured. The TRAINING AND DEMO step only goes when both are turned off.
+- **Fits the tablet screen without scrolling.**
+  - On a landscape tablet the box is now a column on the right, with the page narrowed beside it.
+  - In portrait it is a shorter, wider box at the bottom.
+  - Drop-downs taller than the screen (CHAIN MISSIONS, WRITE A MISSION BY HAND, DISPLAY, SOUNDS) outline only their heading.
+  - Checked on every step of both tours at 1280×800, 1280×720 and 800×1200, at normal and the largest text size.
+
+---
+
 ## 1.0.0-dev-37 (2026-12-08)
 
 **New**

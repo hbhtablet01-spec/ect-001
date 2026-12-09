@@ -94,3 +94,13 @@ test('codex: directives are kept only where they fit, and never in the public co
   assert.deepEqual([p.directive, p.karma], ['ATTACK', 'very-evil']);
   assert.equal(cleanEntry({ name: 'Scar', category: 'FACTIONS', karma: 'bogus' }).karma, undefined);
 });
+
+test('codex: last known location for people only, and it can be classified', () => {
+  const person = cleanEntry({ name: 'drifter', category: 'WASTELANDERS', location: ' Old water tower ', classified: ['location'] });
+  assert.equal(person.location, 'Old water tower');
+  assert.deepEqual(person.classified, ['location']);
+  assert.equal(publicEntry(person).location, '[CLASSIFIED]');
+  const place = cleanEntry({ name: 'relay', category: 'LOCATIONS', location: 'somewhere', classified: ['location'] });
+  assert.ok(!('location' in place));
+  assert.deepEqual(place.classified, []);
+});

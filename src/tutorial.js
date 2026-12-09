@@ -6,9 +6,15 @@
 // picks up where it left off.
 //
 // Each step: page (the tab it belongs to), title, text (plain text), target (CSS
-// selectors tried in order; the first one on screen is outlined), need (a
-// PERMS id: the step is skipped when that is turned off in the current mode).
+// selectors tried in order; the first one on screen is outlined. A drop-down taller
+// than the screen outlines only its heading, so nothing needs scrolling), need (a
+// PERMS id, or a list of them: the step is skipped when all of them are turned off
+// in the current mode), warn (optional: a caution line shown under the text).
+// A step is also skipped when its page is turned off (PERMISSIONS page: a page
+// switched off is never toured).
 // Never mention what [CLASSIFIED] holds: the tour is seen by everyone.
+
+import { needForPage } from './permissions.js';
 
 const NAV_TARGET = ['nav.main'];
 
@@ -16,7 +22,7 @@ const PARTIAL = [
   { page: 'home', title: 'WELCOME', target: NAV_TARGET,
     text: 'This tour walks through the five everyday jobs. The pages are the buttons along the top. Press NEXT to go on, BACK to go back, or END TOUR to stop. You can keep using the terminal while this box is open.' },
   { page: 'contractors', title: '1. REGISTER', target: ['[data-form="register"]'],
-    text: 'Everyone who wants work signs up here. Type their callsign (never a real name), pick an icon and press REGISTER. Write the ID it gives them (CTR-0001…) on their card: it is how you find them later.' },
+    text: 'Everyone who wants work signs up here. Type their callsign (never a real name), pick an icon and press REGISTER. Each one gets an ID (CTR-0001…): search by it or by callsign to find them later.' },
   { page: 'missions', title: '2. MAKE A MISSION', target: ['[data-fold="generator"]'], need: 'generate',
     text: 'Leave the filters on ANY, or narrow them down, then press GENERATE. The new mission appears just below. Read it: PUBLISH TO BOARD puts it up, REGENERATE makes another one, DISCARD throws it away.' },
   { page: 'missions', title: 'THE MISSION BOARD', target: ['[data-fold="bounties"]', '[data-fold="board"]'],
@@ -29,7 +35,7 @@ const PARTIAL = [
     text: 'Everything owed waits here. Hand over the caps or items, then press MARK PAID.' },
   { page: 'settings', title: 'SAVE A BACKUP', target: ['[data-fold="set-safety"]'],
     text: 'Records live only on this tablet. Every 2 hours, open DATA BACKUP and press SAVE BACKUP FILE NOW. The file goes to the Downloads folder.' },
-  { page: 'help', title: 'THAT IS THE ROUTINE', target: ['[data-fold="help-five"]'],
+  { page: 'help', title: 'PARTIAL TOUR COMPLETE', target: ['[data-fold="help-five"]'],
     text: 'Register, make a mission, assign, review, pay. These five steps are also written here on HELP. Tap any ? beside a heading to learn what that section does. Turn a tour back on any time under SETTINGS → TUTORIAL, or on this page.' },
 ];
 
@@ -41,7 +47,7 @@ const FULL = [
   { page: 'home', title: 'QUICK ACTIONS', target: ['#view .panel.quick'],
     text: 'Shortcuts to the everyday jobs. The numbers in brackets show how many are waiting for you.' },
   { page: 'contractors', title: 'REGISTER A CONTRACTOR', target: ['[data-form="register"]'],
-    text: 'Type a callsign (never a real name), an affiliation if they have one, pick an icon (or upload a picture), and press REGISTER. Write the ID it gives them (CTR-0001…) on their card.' },
+    text: 'Type a callsign (never a real name), an affiliation if they have one, pick an icon (or upload a picture), and press REGISTER. Each one gets an ID (CTR-0001…) to find them by.' },
   { page: 'contractors', title: 'CONTRACTORS ON FILE', target: ['#view > div.panel', '#view h1'],
     text: 'Everyone registered, with rank, karma and how many missions they hold. Search by callsign or ID. OPEN shows their service record: rank, rewards earned and owed, commendations, test results, officer notes and mission history.' },
   { page: 'leaderboard', title: 'LEADERBOARD', target: ['#view h1'], need: 'leaderboard',
@@ -50,9 +56,9 @@ const FULL = [
     text: 'Choose a category, difficulty, time and who can do it, or leave them on ANY, then press GENERATE. ALWAYS FINISHABLE ONLY skips missions that need caps, items or trading. The same core mission is never made twice in an event unless ALLOW REPEATS is ticked.' },
   { page: 'missions', title: 'READING A MISSION', target: ['#draft .card', '[data-fold="bounties"] .card', '[data-fold="board"] .card', '[data-fold="generator"]'],
     text: 'Each mission card shows who can do it, its kind, difficulty and rough time, then the objective, what to bring back, and the checklist you will use on REVIEW. Missions that depend on caps or items carry an IF NOT POSSIBLE task. A new one is only a proposal until you press PUBLISH TO BOARD.' },
-  { page: 'missions', title: 'CHAIN MISSIONS', target: ['[data-fold="chains"]'], need: 'generate',
+  { page: 'missions', title: 'CHAIN MISSIONS', target: ['[data-fold="chains"] > summary'], need: 'generate',
     text: 'Story missions in several parts. Starting one posts part 1; when a contractor\'s part is approved, the next part unlocks just for them.' },
-  { page: 'missions', title: 'WRITE A MISSION BY HAND', target: ['[data-fold="manual"]'], need: 'manual',
+  { page: 'missions', title: 'WRITE A MISSION BY HAND', target: ['[data-fold="manual"] > summary'], need: 'manual',
     text: 'For a mission of your own: title, objective, what to bring back and a checklist. It goes on the board when you press PUBLISH.' },
   { page: 'missions', title: 'OPEN BOUNTIES', target: ['[data-fold="bounties"]'],
     text: 'Anyone may go after these, whatever their rank, without signing up. The first one to bring the goods in is paid with CASH IN, and the bounty closes. Someone not registered yet can be added right there.' },
@@ -76,19 +82,20 @@ const FULL = [
     text: 'Restricted. Without clearance this page shows ACCESS DENIED. Nothing on it is needed for everyday running.' },
   { page: 'settings', title: 'ACCESS MODE', target: ['[data-fold="set-access"]'],
     text: 'BASE is the everyday mode and needs no code. The other modes need their own codes. Only one mode is on at a time.' },
-  { page: 'settings', title: 'PRACTICE: TRAINING AND DEMO', target: ['[data-fold="set-environment"]'],
-    text: 'ENTER TRAINING SIMULATION opens a completely separate practice copy: nothing done there touches the real records. DEMO MODE is filled with made-up records for showing the terminal off. RETURN TO LIVE goes back.' },
+  { page: 'settings', title: 'PRACTICE: TRAINING AND DEMO', target: ['[data-fold="set-environment"]'], need: ['training', 'demo'],
+    text: 'ENTER TRAINING SIMULATION opens a completely separate practice copy: nothing done there touches the real records. DEMO MODE is filled with made-up records for showing the terminal off. RETURN TO LIVE goes back.',
+    warn: 'WARNING: In LIVE, every change is made to the real records and overwrites them. Practice in TRAINING or DEMO instead.' },
   { page: 'settings', title: 'DATA BACKUP', target: ['[data-fold="set-safety"]'],
     text: 'Records live only on this tablet. Every 2 hours, press SAVE BACKUP FILE NOW. The file goes to the Downloads folder: copy it off the tablet too.' },
-  { page: 'settings', title: 'DISPLAY', target: ['[data-fold="set-display"]'], need: 'display',
+  { page: 'settings', title: 'DISPLAY', target: ['[data-fold="set-display"] > summary'], need: 'display',
     text: 'Text color, contrast color, daylight mode for bright sun, and the screen effects. If the terminal feels slow, pick a lower GRAPHICS QUALITY. A− and A+ at the top of every page change the text size.' },
-  { page: 'settings', title: 'SOUNDS', target: ['[data-fold="set-sounds"]'], need: 'sounds',
+  { page: 'settings', title: 'SOUNDS', target: ['[data-fold="set-sounds"] > summary'], need: 'sounds',
     text: 'Turn sound effects on or off, set the volume, and choose which sounds play.' },
   { page: 'summary', title: 'EVENT SUMMARY', target: ['#view h1'], need: 'summary',
     text: 'Totals for the event: who took part, missions finished, rewards handed out and the most active contractors. COPY SUMMARY gives plain text to share.' },
   { page: 'help', title: 'HELP', target: ['[data-fold="help-five"]'],
     text: 'The five everyday jobs, more on bounties, ranks and intel, keeping data safe, and a glossary. Tap any ? beside a heading anywhere in the terminal to learn what that section does.' },
-  { page: 'help', title: 'TOUR COMPLETE', target: ['[data-tour-panel]'],
+  { page: 'help', title: 'FULL TOUR COMPLETE', target: ['[data-tour-panel]'],
     text: 'That is the whole terminal. Turn a tour back on any time here or under SETTINGS → TUTORIAL. PARTIAL covers just the five everyday jobs.' },
 ];
 
@@ -98,9 +105,10 @@ export const TOURS = {
 };
 export const TOUR_KINDS = Object.keys(TOURS);
 
-/** The steps of a tour this mode can follow: steps for anything turned off are left out. */
+/** The steps of a tour this mode can follow: steps for anything turned off, or on a page turned off, are left out. */
 export function tourSteps(kind, can = () => true) {
-  return (TOURS[kind]?.steps ?? []).filter((s) => !s.need || can(s.need));
+  const ok = (need) => !need || [need].flat().some((n) => can(n));
+  return (TOURS[kind]?.steps ?? []).filter((s) => ok(s.need) && ok(needForPage(s.page)));
 }
 
 /** A step number kept inside the tour (for a tour that got shorter after a mode change). */

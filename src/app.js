@@ -35,7 +35,7 @@ import {
 } from './fieldmap.js';
 import {
   CODEX_CATEGORIES, CODEX_LIMITS, listEntries, getEntry, saveEntry, removeEntry, clearEntries, useCodex, exportCodex, importCodex,
-  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile, roleLine, CLASSIFIABLE, publicEntry, KARMA_CATEGORIES,
+  cropPortrait, drawPortrait, imageFromFile, placeholderPortrait, souvenirFile, roleLine, CLASSIFIABLE, publicEntry, KARMA_CATEGORIES, PEOPLE_CATEGORIES,
 } from './codex.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1019,6 +1019,7 @@ async function contractor(view, s, id) {
       <div class="codex-top"><div class="portrait-frame"><canvas class="portrait mid" data-me role="img" aria-label="Icon of ${esc(c.callsign)}"></canvas></div><div>
       <p>ID: <b>${esc(c.id)}</b> · REGISTERED ${fmtTime(c.registeredAt)} · STATUS ${esc(c.status.toUpperCase())}</p>
       ${c.affiliation ? `<p>AFFILIATION: ${esc(c.affiliation)}</p>` : ''}
+      ${c.location ? `<p>LAST KNOWN LOCATION: <b>${esc(c.location)}</b></p>` : ''}
       ${rank ? `<p>RANK: <b>${esc(rank.name)}</b> (${rank.total} ${esc(currencyName(s.economy, s.economy.ranks.currencyId))}${c.rankAdjust ? ', SET BY HAND' : ''})${rank.next ? ` · ${rank.next.need} MORE FOR ${esc(rank.next.name)}` : ''}</p>` : ''}
       <p>KARMA: <b>${esc(karma.level.title)}</b> (${esc(karma.level.label)}, ${signed(karma.score)}${karma.adjust ? ', SET BY HAND' : ''})</p>
       <p>COMMENDATIONS: <b>${held.length}</b></p>
@@ -1060,9 +1061,11 @@ async function contractor(view, s, id) {
     </div>
     ${testResultsPanel(c)}
     <form class="panel" data-form="contractor-notes" data-id="${esc(c.id)}">
+      <label for="c-where">LAST KNOWN LOCATION (OPTIONAL)</label>
+      <input id="c-where" name="location" maxlength="120" autocomplete="off" placeholder="e.g. North gate, 14:20" value="${esc(c.location ?? '')}">
       <label for="notes">OFFICER NOTES</label>
       <textarea id="notes" name="notes">${esc(c.notes)}</textarea>
-      <button type="submit">SAVE NOTES</button>
+      <button type="submit">SAVE NOTES AND LOCATION</button>
     </form>
     <div class="panel"><h2>ASSIGNMENT HISTORY${q('history')}</h2>
       ${theirs.map((a) => {
@@ -1928,7 +1931,7 @@ async function codex(view) {
   const all = (await listEntries()).map(codexView);
   const needle = codexSearch.toUpperCase();
   const shown = all.filter((e) => (!codexFilter || e.category === codexFilter)
-    && (!needle || [e.name, e.title, e.affiliation, e.description].join(' ').toUpperCase().includes(needle)));
+    && (!needle || [e.name, e.title, e.affiliation, e.location, e.description].join(' ').toUpperCase().includes(needle)));
   const inbox = can('inbox') ? await listEntries({ pending: true }) : [];
   const used = CODEX_CATEGORIES.filter((c) => all.some((e) => e.category === c));
   view.innerHTML = `
@@ -1980,6 +1983,7 @@ async function openCodexEntry(id) {
           ${e.title ? `<p>${sealed(roleLine(e))}</p>` : ''}
           <p><span class="muted">AFFILIATION:</span> ${sealed(e.affiliation || 'N/A')}</p>
           <p><span class="muted">STATUS:</span> ${sealed(e.status || 'N/A')}</p>
+          ${e.location ? `<p><span class="muted">LAST KNOWN LOCATION:</span> ${sealed(e.location)}</p>` : ''}
           ${karmaById(e.karma) ? `<p><span class="muted">KARMA:</span> ${esc(karmaById(e.karma).title)} (${esc(karmaById(e.karma).label)})</p>` : ''}
           ${director && e.directive ? `<p class="caution"><span class="muted">DIRECTIVE:</span> <b>${esc(e.directive)}</b></p>` : ''}</div>
       </div>
@@ -2032,6 +2036,7 @@ function editCodexEntry(e = {}, report = null) {
       ${field('title', 'RANK / ROLE / SHORT TAGLINE', 'e.g. Director, Center for Disease Control')}
       ${field('affiliation', 'AFFILIATION (OPTIONAL)', 'e.g. Enclave')}
       ${field('status', 'STATUS (OPTIONAL)', 'e.g. Active, Missing, Classified')}
+      <div data-where-row>${field('location', 'LAST KNOWN LOCATION (OPTIONAL)', 'e.g. Seen at the old water tower, Saturday noon')}</div>
       <label>DESCRIPTION</label><textarea name="description" rows="7" maxlength="${CODEX_LIMITS.description}" ${isHidden('description') ? 'disabled' : ''}>${isHidden('description') ? '[CLASSIFIED]' : esc(e.description)}</textarea>${tick('description')}
       ${hidden.length ? '<p class="muted">Classified fields can be read, changed or unmarked only in [CLASSIFIED] mode.</p>' : ''}
       <label><input type="checkbox" name="inMissions" ${e.inMissions === false ? '' : 'checked'}> MISSIONS MAY USE THIS ENTRY</label>
@@ -2055,6 +2060,7 @@ function editCodexEntry(e = {}, report = null) {
   const fitCategory = () => {
     const cat = $('[name=category]', m).value;
     $('[data-karma-row]', m).hidden = !KARMA_CATEGORIES.includes(cat);
+    $('[data-where-row]', m).hidden = !PEOPLE_CATEGORIES.includes(cat); // one person only
     const sel = $('[name=directive]', m);
     if (sel) {
       const cur = sel.value || e.directive || '';
@@ -2703,7 +2709,7 @@ function drawTour() {
     document.body.appendChild(box);
   }
   box.innerHTML = `<div class="tour-head"><span>${esc(TOURS[kind].label)} · STEP ${i + 1} OF ${steps.length}</span><button class="txt" data-action="tour-end">END TOUR ✕</button></div>
-    <h2>${esc(step.title)}</h2><p>${esc(step.text)}</p>
+    <h2>${esc(step.title)}</h2><p>${esc(step.text)}</p>${step.warn ? `<p class="caution"><b>${esc(step.warn)}</b></p>` : ''}
     <div class="row">${i ? '<button data-action="tour-back">◂ BACK</button>' : ''}${here ? '' : `<button data-action="tour-go">GO TO ${esc(label)} ▸</button>`}<button class="primary" data-action="tour-next">${i === steps.length - 1 ? 'FINISH ✓' : 'NEXT ▸'}</button></div>`;
   if (!here) return;
   const el = (step.target ?? []).map((sel) => { try { return $(sel); } catch { return null; } }).find((e) => e && e.getClientRects().length);
@@ -2776,8 +2782,9 @@ async function onSubmit(ev) {
       return;
     }
     if (kind === 'contractor-notes') {
-      await store.updateContractor(form.dataset.id, { notes: fd.notes });
-      toast('NOTES SAVED.');
+      await store.updateContractor(form.dataset.id, { notes: fd.notes, location: fd.location });
+      toast('NOTES AND LOCATION SAVED.');
+      await render();
       return;
     }
     if (kind === 'generate') {

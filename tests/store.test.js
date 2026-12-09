@@ -461,3 +461,15 @@ test('edit profile: callsigns may repeat, IDs may not, a new ID carries history,
   assert.ok(await store.assign(hard.id, a.id));
   assert.equal((await store.editContractor(a.id, { rankAdjust: 0 })).rankAdjust, undefined);
 });
+
+test('contractor: last known location is saved, trimmed and cleared when emptied', async () => {
+  const { store } = await fresh();
+  const c = await store.registerContractor({ callsign: 'drifter' });
+  let saved = await store.updateContractor(c.id, { location: '  North gate, 14:20  ' });
+  assert.equal(saved.location, 'North gate, 14:20');
+  saved = await store.updateContractor(c.id, { location: 'x'.repeat(300) });
+  assert.equal(saved.location.length, 120);
+  saved = await store.updateContractor(c.id, { notes: 'quiet', location: '' });
+  assert.ok(!('location' in saved));
+  assert.equal(saved.notes, 'quiet');
+});

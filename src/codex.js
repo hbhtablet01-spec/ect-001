@@ -7,12 +7,14 @@ import { karmaById } from './karma.js';
 export const CODEX_CATEGORIES = [
   'ENCLAVE PERSONNEL', 'WASTELANDERS', 'FACTIONS', 'LOCATIONS', 'ITEMS & TECHNOLOGY', 'CREATURES & CONTAGIONS', 'HISTORY & LORE',
 ];
-export const CODEX_LIMITS = { name: 60, title: 80, affiliation: 80, status: 40, description: 4000, source: 120 };
+export const CODEX_LIMITS = { name: 60, title: 80, affiliation: 80, status: 40, location: 120, description: 4000, source: 120 };
 // Fields that can be marked [CLASSIFIED]: shown only on the [CLASSIFIED] page.
-export const CLASSIFIABLE = { title: 'ROLE', affiliation: 'AFFILIATION', status: 'STATUS', description: 'DESCRIPTION', pic: 'PICTURE' };
+export const CLASSIFIABLE = { title: 'ROLE', affiliation: 'AFFILIATION', status: 'STATUS', location: 'LAST KNOWN LOCATION', description: 'DESCRIPTION', pic: 'PICTURE' };
 export const CLASSIFIED = '[CLASSIFIED]';
 // People and factions carry a karma level, set by hand.
 export const KARMA_CATEGORIES = ['ENCLAVE PERSONNEL', 'WASTELANDERS', 'FACTIONS'];
+// Entries about one person carry a LAST KNOWN LOCATION.
+export const PEOPLE_CATEGORIES = ['ENCLAVE PERSONNEL', 'WASTELANDERS'];
 /** A copy that is safe to show: the real text of marked fields is not in it, nor the [CLASSIFIED] directive. */
 export function publicEntry(e) {
   const out = { ...e };
@@ -56,6 +58,7 @@ export function cleanEntry(raw) {
     title: text('title'),
     affiliation: text('affiliation'),
     status: text('status'),
+    location: text('location'), // people only: see below
     description: text('description'),
     pic: typeof raw?.pic === 'string' && raw.pic.length <= MAX_PIC_CHARS && PIC_PATTERN.test(raw.pic) ? raw.pic : null,
     pending: raw?.pending === true, // filed by an intel mission, not accepted yet
@@ -68,6 +71,7 @@ export function cleanEntry(raw) {
     updatedAt: Number.isNaN(Date.parse(raw?.updatedAt)) ? new Date().toISOString() : new Date(raw.updatedAt).toISOString(),
   };
   if (!e.name) throw new Error('NAME REQUIRED');
+  if (!PEOPLE_CATEGORIES.includes(e.category) || !e.location) { delete e.location; e.classified = e.classified.filter((k) => k !== 'location'); }
   if (DIRECTIVES[e.category]?.[raw?.directive]) e.directive = raw.directive; else delete e.directive;
   if (KARMA_CATEGORIES.includes(e.category) && karmaById(raw?.karma)) e.karma = raw.karma; else delete e.karma;
   return e;

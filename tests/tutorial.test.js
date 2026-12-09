@@ -17,7 +17,7 @@ test('tutorial: every step is complete and points at real pages and permissions'
     for (const s of TOURS[kind].steps) {
       assert.ok(PAGES.includes(s.page), `${kind}: unknown page ${s.page}`);
       assert.ok(s.title && s.text && s.target?.length, `${kind}: ${s.title} incomplete`);
-      if (s.need) assert.ok(permIds.has(s.need), `${kind}: unknown permission ${s.need}`);
+      for (const n of [s.need ?? []].flat()) assert.ok(permIds.has(n), `${kind}: unknown permission ${n}`);
     }
   }
 });
@@ -31,7 +31,7 @@ test('tutorial: steps for anything turned off are skipped', () => {
   const all = tourSteps('full').length;
   const none = tourSteps('full', () => false);
   assert.ok(none.length < all);
-  assert.ok(none.every((s) => !s.need));
+  assert.ok(none.every((s) => !s.need && !['testing', 'codex', 'map', 'leaderboard', 'summary'].includes(s.page)));
   assert.deepEqual(tourSteps('nope'), []);
 });
 
@@ -44,4 +44,26 @@ test('tutorial: step numbers stay inside the tour', () => {
 test('tutorial: never names what [CLASSIFIED] holds', () => {
   const text = readFileSync(new URL('../src/tutorial.js', import.meta.url), 'utf8');
   for (const word of ['agenda', 'war plan', 'quota', 'real purpose', 'hiding place', 'director']) assert.ok(!text.toLowerCase().includes(word), word);
+});
+
+test('tutorial: a page turned off is never toured, even by steps that need nothing else', () => {
+  const noTesting = tourSteps('full', (id) => id !== 'testing');
+  assert.ok(!noTesting.some((s) => s.page === 'testing'));
+  const noCodex = tourSteps('full', (id) => id !== 'read');
+  assert.ok(!noCodex.some((s) => s.page === 'codex'));
+});
+
+test('tutorial: a step needing any of several things stays while one is on', () => {
+  const demoOnly = tourSteps('full', (id) => id !== 'training');
+  assert.ok(demoOnly.some((s) => s.title === 'PRACTICE: TRAINING AND DEMO'));
+  const neither = tourSteps('full', (id) => id !== 'training' && id !== 'demo');
+  assert.ok(!neither.some((s) => s.title === 'PRACTICE: TRAINING AND DEMO'));
+});
+
+test('tutorial: end headers, demo warning, no paper ID', () => {
+  assert.equal(TOURS.partial.steps.at(-1).title, 'PARTIAL TOUR COMPLETE');
+  assert.equal(TOURS.full.steps.at(-1).title, 'FULL TOUR COMPLETE');
+  const practice = TOURS.full.steps.find((s) => s.title === 'PRACTICE: TRAINING AND DEMO');
+  assert.match(practice.warn, /LIVE.*overwrites/);
+  for (const kind of TOUR_KINDS) for (const s of TOURS[kind].steps) assert.ok(!/on their card/i.test(s.text), s.title);
 });
