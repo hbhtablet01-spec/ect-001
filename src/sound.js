@@ -12,7 +12,7 @@ export const SOUND_LIST = [
   ['hum', 'BACKGROUND HUM', 'A low, steady CRT hum while the terminal is open. Uses a little more battery.'],
 ];
 
-export const SOUND_DEFAULTS = { on: true, volume: 60, crunch: 65, keys: true, buttons: true, page: true, boot: true, confirm: true, deny: true, hum: false, humVolume: 30 };
+export const SOUND_DEFAULTS = { on: true, volume: 60, crunch: 65, keys: true, buttons: true, page: true, boot: true, confirm: true, deny: true, hum: true, humVolume: 30 };
 const DEFAULTS = SOUND_DEFAULTS;
 
 export function soundSettings() {

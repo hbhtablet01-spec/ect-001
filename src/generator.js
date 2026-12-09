@@ -2,6 +2,10 @@
 // fills its {slots} from word lists, and checks the result.
 import { createRng, makeSeed } from './rng.js';
 import { TEMPLATES, POOLS, CHAINS, DIFFICULTIES, SCARCITY, PRIORITY, LEVY, QUESTIONS } from './content.js';
+import { departmentById, chainTitle } from './departments.js';
+
+// The terminal's department (pools.dept = [id]; the CDC when none is given).
+const deptOf = (pools) => departmentById(pools?.dept?.[0]);
 
 export const GENERATOR_VERSION = 1;
 const MAX_ATTEMPTS = 25;
@@ -128,8 +132,8 @@ export function buildFromTemplate(template, { seed, difficulty, fixed = {}, pool
   const rng = createRng(s);
   const diff = difficulty && template.difficulties.includes(difficulty)
     ? difficulty : rng.pick(template.difficulties);
-  // Quantities that grow with difficulty (e.g. 5 / 10 / 15 caps) are fixed first.
-  const chosen = { ...scaled(template, diff, pools), ...fixed };
+  // The department's words ({bureau}...) and quantities that grow with difficulty (e.g. 5 / 10 / 15 caps) are fixed first.
+  const chosen = { ...deptOf(pools).words, ...scaled(template, diff, pools), ...fixed };
   if (template.sized && chosen[template.sized.key] === undefined) Object.assign(chosen, sizing(template, diff, chosen, pools));
   const [lo, hi] = template.minutes;
   const minutes = Math.round(rng.int(lo, hi) / 5) * 5 || lo;
@@ -179,7 +183,8 @@ export function generateMission(options = {}) {
   }
   let candidates = list.map((t) => {
     const cores = coresOf(t, pools, options).filter((c) => options.allowRepeats || !options.used?.has(c.key));
-    return { ...t, weight: (t.weight ?? 1) * (options.focus && t.focus === options.focus ? 6 : 1) * Math.max(0, ...cores.map((c) => c.weight)), template: t, cores };
+    const dept = deptOf(pools).weights[t.category] ?? 1; // a department gets more of its own kind of work
+    return { ...t, weight: (t.weight ?? 1) * dept * (options.focus && t.focus === options.focus ? 6 : 1) * Math.max(0, ...cores.map((c) => c.weight)), template: t, cores };
   }).filter((c) => c.cores.length);
   if (candidates.length === 0) {
     return { error: 'NO NEW CORE MISSIONS LEFT FOR THESE FILTERS. Loosen them, add to the War Plan, or tick ALLOW REPEATS.' };
@@ -274,7 +279,7 @@ export function chainStepMission(chainId, stepIndex, seed, options = {}) {
   const core = rng.weighted(preferred(from));
   const m = buildFromTemplate(template, { seed: s, difficulty: rng.pick(core.difficulties), fixed: core.fixed, pools: all });
   link(m, options, rng);
-  m.title = `${chain.title} — PART ${stepIndex + 1} OF ${chain.steps.length}`;
+  m.title = `${chainTitle(chain, deptOf(all))} — PART ${stepIndex + 1} OF ${chain.steps.length}`;
   m.chain = { id: chainId, step: stepIndex, total: chain.steps.length };
   return m;
 }

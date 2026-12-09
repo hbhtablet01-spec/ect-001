@@ -8,12 +8,13 @@
 //    given to someone else (robbing a courier is part of the game).
 //  - Words in {braces} are filled from `scale` (by difficulty) first, then the
 //    template's own `slots`, then the shared POOLS below.
-//  - Fallout / Enclave wording only. The bureau is always called "the CDC": it
-//    studies disease to control it. All of it is fiction.
+//  - Fallout / Enclave wording only. All of it is fiction. Never write a department's
+//    name: {bureau}, {Bureau}, {BUREAU}, {Experts}... are filled from the terminal's
+//    department (src/departments.js; "the CDC" for the CDC, which studies disease to control it).
 //  - ALWAYS FINISHABLE: if a mission depends on things the field may not
 //    provide (caps, gameplay items, a trade partner), list them in `needs` and give
 //    a tangible `fallback` that can be handed over instead.
-//  - CDC PREP: `prep` says what the director must do first (issue an item,
+//  - PREP: `prep` says what the director must do first (issue an item,
 //    hide a drop). It is shown in the contrast color on the mission card.
 //  - `issued: true`: the director hands the contractor something at assignment,
 //    so it can never be an open bounty. `single: true`: there is only one of the
@@ -85,7 +86,6 @@ export const POOLS = {
     'LAST BULWARK', 'SILENT CHARTER', 'EAGLE REGISTRY', 'RUSTED CROWN', 'VERDANT CEASE',
     'HOLLOW REPUBLIC', 'FINAL MEMORANDUM', 'STEEL ALMANAC', 'DUST PROTOCOL', 'AMERICAN INGENUITY',
     'BLIGHTED PROMISE', 'CLEAN SLATE', 'LONG WINTER', 'RED TAPE', 'GOLDEN PRECEDENT',
-    'SICK BAY', 'PATIENT ZERO', 'COLD CHAIN', 'WHITE COAT',
   ],
   // Fictional diseases the CDC "studies".
   disease: [
@@ -131,11 +131,11 @@ export const TEMPLATES = [
   {
     id: 'cap-levy', category: 'Bring Caps', weight: 3, karma: -1,
     difficulties: ['easy', 'standard', 'hard'], minutes: [20, 45],
-    title: 'PUBLIC-HEALTH LEVY {codeword}',
-    objective: 'The CDC\'s {disease} {program} needs funding. Collect {capCount} caps\' worth of official currency by any means necessary and bring it to the terminal.{capNote}',
+    title: '{levyTitle} {codeword}',
+    objective: '{BureauOwn} {disease} {program} needs funding. Collect {capCount} caps\' worth of official currency by any means necessary and bring it to the terminal.{capNote}',
     deliverable: '{capCount} caps\' worth of official currency.',
     verification: ['{capCount} caps\' worth counted at hand-over', 'Official currency only'],
-    benefit: 'Currency reserves for the Enclave CDC.',
+    benefit: 'Currency reserves for {bureauFull}.',
     scale: { easy: { capCount: '5', itemSub: '1' }, standard: { capCount: '10', itemSub: '2' }, hard: { capCount: '15', itemSub: '3' } },
     needs: ['caps'],
     fallback: 'Short on caps? {itemSub} gameplay items of any kind are accepted instead.',
@@ -144,11 +144,11 @@ export const TEMPLATES = [
   {
     id: 'specimen-requisition', core: ['itemType'], category: 'Bring Items', weight: 3,
     difficulties: ['easy', 'standard', 'hard'], minutes: [20, 45],
-    title: 'SPECIMEN REQUISITION {codeword}',
-    objective: 'CDC pathologists need {itemCount} {itemType} for the {disease} {program}. Get them by any means necessary.{alliesNote}',
+    title: '{requisitionTitle} {codeword}',
+    objective: '{Experts} need {itemCount} {itemType} for the {disease} {program}. Get them by any means necessary.{alliesNote}',
     deliverable: '{itemCount} {itemType}.',
     verification: ['{itemCount} items handed over', 'All of the requested kind', 'Genuine gameplay items'],
-    benefit: 'Trade inventory for the CDC.',
+    benefit: 'Trade inventory for {bureau}.',
     sized: { slot: 'itemType', key: 'itemCount', caps: true },
     needs: ['items'],
     fallback: 'Can\'t find the requested kind? Pay {capSub} caps instead.',
@@ -157,14 +157,14 @@ export const TEMPLATES = [
   {
     id: 'quarantine-seizure', core: ['itemType'], category: 'Bring Items', weight: 2, karma: -1,
     difficulties: ['standard', 'hard'], minutes: [20, 45],
-    title: 'QUARANTINE SEIZURE {codeword}',
-    objective: 'The CDC has declared all {itemType} across the wasteland "contaminated with {disease}". Seize {itemCount} by any means necessary and surrender them for "decontamination".{alliesNote}',
+    title: '{seizureTitle} {codeword}',
+    objective: '{Bureau} has declared all {itemType} across the wasteland {seizeWhy} {disease}. Seize {itemCount} by any means necessary and surrender them for {seizeFor}.{alliesNote}',
     deliverable: '{itemCount} {itemType}.',
     verification: ['{itemCount} items handed over', 'All of the declared kind', 'Genuine gameplay items'],
-    benefit: 'Takes supplies out of circulation and stocks the CDC.',
+    benefit: 'Takes supplies out of circulation and stocks {bureau}.',
     sized: { slot: 'itemType', key: 'itemCount', caps: true },
     needs: ['items'],
-    fallback: 'None to be found? Pay {capSub} caps as a "quarantine fine" instead.',
+    fallback: 'None to be found? Pay {capSub} caps as a "fine" instead.',
     score: { risk: 2, value: 2, initiative: 1 }, tier: 'major',
   },
   {
@@ -174,7 +174,7 @@ export const TEMPLATES = [
     objective: 'The {disease} {program} will burn through supplies. Bring in {itemCount} gameplay items of any kind.',
     deliverable: '{itemCount} gameplay items (any kind, no duplicates of the same item).',
     verification: ['{itemCount} different gameplay items', 'Genuine gameplay items'],
-    benefit: 'General stock for CDC trading and rewards.',
+    benefit: 'General stock for {bureau} to trade and reward with.',
     scale: { easy: { itemCount: '2', capSub: '4' }, standard: { itemCount: '3', capSub: '7' }, hard: { itemCount: '5', capSub: '12' } },
     needs: ['items'],
     fallback: 'Not enough items? Pay {capSub} caps instead.',
@@ -199,7 +199,7 @@ export const TEMPLATES = [
     id: 'dead-drop', core: ['waypoint'], category: 'Recover a Hidden Item', weight: 2,
     difficulties: ['standard', 'hard'], minutes: [15, 40],
     title: 'DEAD DROP {codeword}',
-    objective: 'A CDC dead drop is waiting at {waypoint} on the field map. Recover the item marked #{serial} and bring it in before anyone else does.',
+    objective: 'A {BUREAU} dead drop is waiting at {waypoint} on the field map. Recover the item marked #{serial} and bring it in before anyone else does.',
     deliverable: 'The item marked #{serial}.',
     verification: ['Item marked #{serial} handed over', 'It is the original'],
     benefit: 'Proves a contractor can move through hostile ground.',
@@ -213,7 +213,7 @@ export const TEMPLATES = [
     id: 'intel-person', category: 'Gather Intel', weight: 2, focus: 'intel', core: ['person'],
     difficulties: ['standard', 'hard'], minutes: [20, 45],
     title: 'DOSSIER {codeword}',
-    objective: 'The CDC wants fresh intelligence on {person}. Find them, learn who they are, who they serve and what they want, and bring back proof.',
+    objective: '{Bureau} wants fresh intelligence on {person}. Find them, learn who they are, who they serve and what they want, and bring back proof.',
     deliverable: 'A clear photo of {person}, taken with their OK, or any note they signed.',
     verification: ['Photo or signature is genuine', 'Contractor names the subject, their faction and one thing they want', 'Contractor answers both follow-up questions'],
     benefit: 'A new Codex file on a person.',
@@ -226,7 +226,7 @@ export const TEMPLATES = [
     id: 'intel-place', category: 'Gather Intel', weight: 2, focus: 'intel', core: ['place'],
     difficulties: ['easy', 'standard'], minutes: [20, 40],
     title: 'SITE SURVEY {codeword}',
-    objective: 'The CDC needs eyes on {place}. Go there, learn who controls it and how to get in and out, and bring back proof. Stay out of any area marked off-limits.',
+    objective: '{Bureau} needs eyes on {place}. Go there, learn who controls it and how to get in and out, and bring back proof. Stay out of any area marked off-limits.',
     deliverable: 'A clear photo taken at {place}.',
     verification: ['Photo clearly comes from the place', 'Contractor points it out on the MAP page', 'Contractor names who controls it and two ways in or out', 'Contractor answers both follow-up questions'],
     benefit: 'A new Codex file on a location.',
@@ -237,7 +237,7 @@ export const TEMPLATES = [
     id: 'intel-item', category: 'Gather Intel', weight: 2, focus: 'intel', core: ['thing'],
     difficulties: ['standard', 'hard'], minutes: [20, 45],
     title: 'ARTIFACT INSPECTION {codeword}',
-    objective: 'Bring {thing} to the terminal so the CDC can inspect and record it. It is handed back afterwards.',
+    objective: 'Bring {thing} to the terminal so {bureau} can inspect and record it. It is handed back afterwards.',
     deliverable: 'The item itself, shown at the terminal.',
     verification: ['Item is physically shown', 'Contractor says where it came from and what it is used for', 'Contractor answers both follow-up questions', 'Item is handed back'],
     benefit: 'A new Codex file on an item.',
@@ -250,7 +250,7 @@ export const TEMPLATES = [
     id: 'intel-concept', category: 'Gather Intel', weight: 2, focus: 'intel', core: ['concept'],
     difficulties: ['standard', 'hard'], minutes: [25, 45],
     title: 'TESTIMONY {codeword}',
-    objective: 'The CDC wants the truth about {concept}. Get accounts from two different factions.',
+    objective: '{Bureau} wants the truth about {concept}. Get accounts from two different factions.',
     deliverable: 'A photo of, or signed note from, one witness in each of two different factions.',
     verification: ['Two witnesses, two different factions', 'Contractor gives each witness\'s callsign and what they said', 'The accounts agree on at least one fact', 'Contractor answers both follow-up questions'],
     benefit: 'A new Codex file on the history and lore of the wasteland.',
@@ -277,7 +277,7 @@ export const TEMPLATES = [
   {
     id: 'courier', category: 'Deliver a Package', weight: 3, focus: 'intel', core: ['contact'], requires: ['contact'],
     difficulties: ['standard', 'hard'], minutes: [20, 45],
-    title: 'CDC DISPATCH {codeword}',
+    title: '{BUREAU} DISPATCH {codeword}',
     objective: 'Deliver the package you are issued to {contact} and bring back proof. Others may try to take it: whoever makes the delivery gets paid.',
     deliverable: 'A photo of {contact} with the package, or a note {contact} signed for it.',
     verification: ['Photo or signature is genuine', 'Contractor says where the hand-over happened'],
@@ -292,7 +292,7 @@ export const TEMPLATES = [
     id: 'site-drop', category: 'Recover a Hidden Item', weight: 2, core: ['knownPlace'], requires: ['knownPlace'],
     difficulties: ['standard', 'hard'], minutes: [15, 40],
     title: 'FIELD CACHE {codeword}',
-    objective: 'A CDC cache is hidden at {knownPlace}. Recover the item marked #{serial} and bring it in before anyone else does.',
+    objective: 'A {BUREAU} cache is hidden at {knownPlace}. Recover the item marked #{serial} and bring it in before anyone else does.',
     deliverable: 'The item marked #{serial}.',
     verification: ['Item marked #{serial} handed over', 'It is the original'],
     benefit: 'Proves a contractor can move through hostile ground.',
@@ -304,7 +304,7 @@ export const TEMPLATES = [
     id: 'item-recovery', category: 'Capture Wanted Items', weight: 2, core: ['knownItem'], requires: ['knownItem'],
     difficulties: ['standard', 'hard'], minutes: [20, 60],
     title: 'ARTIFACT RECOVERY {codeword}',
-    objective: 'The CDC wants this item in its vault: {knownItem}. Get it by any means necessary and hand it over.{alliesNote}',
+    objective: '{Bureau} wants this item in its vault: {knownItem}. Get it by any means necessary and hand it over.{alliesNote}',
     deliverable: 'The item: {knownItem}.',
     verification: ['The item is handed over to keep', 'Genuine gameplay item'],
     benefit: 'A known artifact in Enclave hands.',
@@ -357,7 +357,7 @@ export const TEMPLATES = [
     objective: '{rival} must be kept short of supplies. Take {itemCount} {itemType} from them by any means necessary.{alliesNote}',
     deliverable: '{itemCount} {itemType}.',
     verification: ['{itemCount} items handed over', 'All of the requested kind', 'Contractor says who they were taken from and where'],
-    benefit: 'Weakens a rival and stocks the CDC.',
+    benefit: 'Weakens a rival and stocks {bureau}.',
     sized: { slot: 'itemType', key: 'itemCount', caps: true },
     needs: ['items'],
     fallback: 'They carry none? Take {capSub} caps from them instead.',
@@ -368,7 +368,7 @@ export const TEMPLATES = [
     id: 'aid-parcel', category: 'Deliver a Package', weight: 4, core: ['assistPerson'], requires: ['assistPerson'], directive: 'ASSIST', karma: 2,
     difficulties: ['easy', 'standard'], minutes: [15, 40],
     title: 'AID PARCEL {codeword}',
-    objective: 'The CDC is extending its help to {assistPerson}. Deliver the supplies you are issued and bring back proof. Others may try to take them: whoever makes the delivery gets paid.',
+    objective: '{Bureau} is extending its help to {assistPerson}. Deliver the supplies you are issued and bring back proof. Others may try to take them: whoever makes the delivery gets paid.',
     deliverable: 'A photo of {assistPerson} with the supplies, or a note {assistPerson} signed for them.',
     verification: ['Photo or signature is genuine', 'Contractor says where the hand-over happened'],
     benefit: 'Earns the Enclave a friend in the wasteland.',
@@ -395,7 +395,7 @@ export const TEMPLATES = [
     id: 'extraction', category: 'Deliver a Package', weight: 4, core: ['rescuePerson'], requires: ['rescuePerson'], directive: 'RESCUE', karma: 2,
     difficulties: ['standard', 'hard'], minutes: [20, 50],
     title: 'EXTRACTION {codeword}',
-    objective: '{rescuePerson} is in danger and the CDC wants them safe. Find them and bring them to the CDC terminal in person.',
+    objective: '{rescuePerson} is in danger and {bureau} wants them safe. Find them and bring them to the terminal in person.',
     deliverable: '{rescuePerson} brought to the terminal, plus a note {rescuePerson} signs there saying who brought them.',
     verification: ['{rescuePerson} is at the terminal', 'Signed note names who brought them'],
     benefit: 'A life saved puts its owner in the Enclave\'s debt.',
@@ -407,7 +407,7 @@ export const TEMPLATES = [
     id: 'goodwill-shipment', category: 'Deliver a Package', weight: 4, core: ['assistFaction'], requires: ['assistFaction'], directive: 'ASSIST', karma: 2,
     difficulties: ['easy', 'standard'], minutes: [15, 40],
     title: 'GOODWILL SHIPMENT {codeword}',
-    objective: 'The CDC is sending aid to {assistFaction}. Deliver the supplies you are issued to any of their members and bring back proof. Whoever makes the delivery gets paid.',
+    objective: '{Bureau} is sending aid to {assistFaction}. Deliver the supplies you are issued to any of their members and bring back proof. Whoever makes the delivery gets paid.',
     deliverable: 'A photo of a member of {assistFaction} with the supplies, or a note a member signed for them.',
     verification: ['Photo or signature is genuine', 'Contractor names who received it'],
     benefit: 'Buys the Enclave goodwill with a faction.',
@@ -424,7 +424,7 @@ export const TEMPLATES = [
     objective: '{attackFaction} has made an enemy of the Enclave. Take {itemCount} {itemType} from them by any means necessary.{alliesNote}',
     deliverable: '{itemCount} {itemType}.',
     verification: ['{itemCount} items handed over', 'All of the requested kind', 'Contractor says who they were taken from and where'],
-    benefit: 'Punishes a faction and stocks the CDC.',
+    benefit: 'Punishes a faction and stocks {bureau}.',
     sized: { slot: 'itemType', key: 'itemCount', caps: true },
     needs: ['items'],
     fallback: 'They carry none? Take {capSub} caps from them instead.',
@@ -434,11 +434,11 @@ export const TEMPLATES = [
     id: 'quarantine-notice', category: 'Deliver a Package', weight: 4, core: ['sabotageFaction'], requires: ['sabotageFaction'], directive: 'SABOTAGE', karma: -1,
     difficulties: ['standard', 'hard'], minutes: [15, 40],
     title: 'QUARANTINE NOTICE {codeword}',
-    objective: 'Make the wasteland keep its distance from {sabotageFaction}. Plant the CDC QUARANTINE marker you are issued where they gather and photograph it in place. Do not move field props, or take or damage anyone\'s own patches, flags or gear.',
+    objective: 'Make the wasteland keep its distance from {sabotageFaction}. Plant the {marker} marker you are issued where they gather and photograph it in place. Do not move field props, or take or damage anyone\'s own patches, flags or gear.',
     deliverable: 'A photo of the marker in place where {sabotageFaction} gathers.',
     verification: ['Photo shows the marker in place', 'Contractor says where it was planted'],
     benefit: 'Turns the wasteland against a faction without firing a shot.',
-    prep: 'Hand the contractor a marker when assigning: a sign or tag reading "CDC QUARANTINE" (handwritten is fine).',
+    prep: 'Hand the contractor a marker when assigning: a sign or tag reading "{marker}" (handwritten is fine).',
     issued: true,
     score: { risk: 2, value: 1, initiative: 2 }, tier: 'useful',
   },
@@ -484,7 +484,7 @@ export const TEMPLATES = [
     id: 'priority-retrieval', category: 'Capture Wanted Items', weight: 4, core: ['retrieveItem'], requires: ['retrieveItem'], directive: 'RETRIEVE',
     difficulties: ['standard', 'hard'], minutes: [20, 60],
     title: 'PRIORITY RETRIEVAL {codeword}',
-    objective: 'The CDC wants {retrieveItem} in its hands. Get it by any means necessary and hand it over.{alliesNote}',
+    objective: '{Bureau} wants {retrieveItem} in its hands. Get it by any means necessary and hand it over.{alliesNote}',
     deliverable: 'The item: {retrieveItem}.',
     verification: ['The item is handed over to keep', 'Genuine gameplay item'],
     benefit: 'A wanted item in Enclave hands.',
@@ -496,7 +496,7 @@ export const TEMPLATES = [
     id: 'disposal-order', category: 'Capture Wanted Items', weight: 4, core: ['destroyItem'], requires: ['destroyItem'], directive: 'DESTROY',
     difficulties: ['standard', 'hard'], minutes: [20, 60],
     title: 'DISPOSAL ORDER {codeword}',
-    objective: 'The CDC has ordered {destroyItem} taken out of the wasteland for good. Get it by any means necessary and surrender it at the terminal. It will not be returned.{alliesNote}',
+    objective: '{Bureau} has ordered {destroyItem} taken out of the wasteland for good. Get it by any means necessary and surrender it at the terminal. It will not be returned.{alliesNote}',
     deliverable: 'The item: {destroyItem}, surrendered for disposal.',
     verification: ['The item is surrendered to keep', 'Genuine gameplay item'],
     benefit: 'Nobody else will ever use it.',
@@ -512,7 +512,7 @@ export const TEMPLATES = [
     deliverable: 'A photo of {hideItem} in its hiding place, and where that is.',
     verification: ['Photo shows the item hidden', 'Contractor tells the officer where (write it in the review note)'],
     benefit: 'Keeps something out of the wrong hands until the Enclave needs it.',
-    prep: 'If the CDC holds {hideItem}, hand it to the contractor when assigning.',
+    prep: 'If {bureau} holds {hideItem}, hand it to the contractor when assigning.',
     needs: ['items'],
     fallback: 'Cannot get hold of it? Bring a photo of it and say who holds it.',
     score: { risk: 1, value: 2, initiative: 2 }, tier: 'useful',
@@ -521,20 +521,20 @@ export const TEMPLATES = [
     id: 'containment-order', category: 'Bring Items', weight: 4, core: ['secureThreat', 'itemType'], requires: ['secureThreat'], directive: 'SECURE', karma: 1,
     difficulties: ['easy', 'standard', 'hard'], minutes: [15, 40],
     title: 'CONTAINMENT ORDER {codeword}',
-    objective: 'The CDC must contain {secureThreat}. Bring in {itemCount} {itemType} from where it has been seen, for study.',
+    objective: '{Bureau} must contain {secureThreat}. Bring in {itemCount} {itemType} from where it has been seen, for study.',
     deliverable: '{itemCount} {itemType}.',
     verification: ['{itemCount} items handed over', 'All of the requested kind', 'Contractor says where they were found'],
-    benefit: 'Helps the CDC contain a threat.',
+    benefit: 'Helps {bureau} contain a threat.',
     sized: { slot: 'itemType', key: 'itemCount', caps: true },
     needs: ['items'],
-    fallback: 'None to be had? Pay {capSub} caps for the CDC to buy them instead.',
+    fallback: 'None to be had? Pay {capSub} caps for {bureau} to buy them instead.',
     score: { risk: 1, value: 2, initiative: 1 }, tier: 'useful',
   },
   {
     id: 'burn-order', category: 'Bring Items', weight: 4, core: ['destroyThreat', 'itemType'], requires: ['destroyThreat'], directive: 'DESTROY',
     difficulties: ['standard', 'hard'], minutes: [15, 40],
     title: 'BURN ORDER {codeword}',
-    objective: 'Everything touched by {destroyThreat} must burn. Seize {itemCount} {itemType} said to carry it and surrender them to the CDC for burning.{alliesNote}',
+    objective: 'Everything touched by {destroyThreat} must burn. Seize {itemCount} {itemType} said to carry it and surrender them to {bureau} for burning.{alliesNote}',
     deliverable: '{itemCount} {itemType}.',
     verification: ['{itemCount} items handed over', 'All of the requested kind'],
     benefit: 'Stops a threat from spreading.',
@@ -547,11 +547,11 @@ export const TEMPLATES = [
     id: 'whisper-campaign', category: 'Gather Intel', weight: 4, core: ['misinformLore'], requires: ['misinformLore'], directive: 'MISINFORM', karma: -1,
     difficulties: ['standard', 'hard'], minutes: [25, 60],
     title: 'WHISPER CAMPAIGN {codeword}',
-    objective: 'The CDC wants its own account of {misinformLore} told. Spread it, and bring back notes from members of two different factions repeating it.',
-    deliverable: 'Two notes, signed by members of two different factions, repeating the CDC\'s account.',
-    verification: ['Two notes from two different factions', 'Both repeat the CDC\'s account'],
+    objective: '{Bureau} wants its own account of {misinformLore} told. Spread it, and bring back notes from members of two different factions repeating it.',
+    deliverable: 'Two notes, signed by members of two different factions, repeating the official account.',
+    verification: ['Two notes from two different factions', 'Both repeat the official account'],
     benefit: 'The wasteland believes what the Enclave wants it to.',
-    prep: 'Tell the contractor the CDC\'s account of {misinformLore} when assigning.',
+    prep: 'Tell the contractor {bureauOwn} account of {misinformLore} when assigning.',
     needs: ['subject'],
     fallback: 'Nobody will sign? Bring one signed note and a photo of someone hearing the story.',
     score: { risk: 1, value: 2, initiative: 2 }, tier: 'useful',
@@ -568,29 +568,31 @@ export const QUESTIONS = {
 };
 
 // Hand-built chain missions: each part is its own mission with its own reward.
+// Titles here are the Enclave-wide ones; each department has its own names for some
+// (src/departments.js, chainTitle).
 // A step may be a list of templates: the first one that can be built is used
 // (a [CLASSIFIED] directive target comes first).
 const DIRECTIVE_IDS = TEMPLATES.filter((t) => t.directive).map((t) => t.id);
 const DIRECTIVE_INTEL = ['intel-person', 'intel-faction', 'intel-place', 'intel-item', 'intel-concept'];
 export const CHAINS = [
   {
-    id: 'health-levy', title: 'THE PUBLIC-HEALTH LEVY',
+    id: 'health-levy', title: 'THE ENCLAVE LEVY',
     steps: ['cap-levy', 'specimen-requisition', 'exchange'],
   },
   {
-    id: 'cold-chain', title: 'COLD CHAIN',
+    id: 'cold-chain', title: 'SECURE TRANSFER',
     steps: ['dead-drop', 'exchange', 'quarantine-seizure'],
   },
   {
-    id: 'field-hospital', title: 'STOCK THE FIELD HOSPITAL',
+    id: 'field-hospital', title: 'STOCK THE FORWARD POST',
     steps: ['salvage-drive', 'specimen-requisition', 'cap-levy'],
   },
   {
-    id: 'bureau-archive', title: 'THE CDC ARCHIVE',
+    id: 'bureau-archive', title: 'THE ENCLAVE ARCHIVE',
     steps: ['intel-place', 'intel-person', 'intel-concept'],
   },
   {
-    id: 'outbreak-response', title: 'OUTBREAK RESPONSE',
+    id: 'outbreak-response', title: 'RAPID RESPONSE',
     steps: ['intel-place', 'quarantine-seizure', 'salvage-drive'],
   },
   {

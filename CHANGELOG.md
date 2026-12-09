@@ -4,6 +4,26 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-45 (2026-12-09)
+
+**Built-in defaults** (what a new tablet, or one after a FACTORY RESET, starts with)
+- Starts in **DEMO**, with **HOLD UPDATES on**. A tablet registered before dev-45 keeps its environment and update setting.
+- Event name **REV BABYLON**. No event budget limits. **AUTO-SAVE every 30 minutes** (LIVE only). Sound with the background hum on.
+- Ranks: **15 titles** (one per mission completed), from PROBATIONARY ASSET to EXALTED PATRIOT OF THE ENCLAVE.
+- Pages: BASIC no longer sees TESTING or the [CLASSIFIED] padlock. DIRECTOR sees everything except the agenda.
+- Permissions: BASIC may no longer withdraw missions, cancel assignments, mark contractors inactive or change the map. DIRECTOR may no longer change the economy or give the G.O.A.T. or Health Screening, but may INPUT TEST RESULTS and ARRANGE PAGES.
+- **Chain missions start OFF** for BASIC and DIRECTOR; the developer ticks the ones to allow.
+
+**Added**
+- **Departments.** The operator's ROLE decides the terminal's department: ENCLAVE CDC, INTELLIGENCE, SCIENCE DIVISION, QUARTERMASTER CORPS, COMMUNICATIONS, ARMED FORCES, or THE ENCLAVE when none is named. Generated missions use its words ("Enclave Command's Operation Iron Rain war chest", "COMMAND DISPATCH"), its own code names and programs, more of its own kind of work, and its own names for five chains. Its chains are listed first. Shown under SETTINGS → TERMINAL OPERATOR.
+- PERMISSIONS → **DEVELOPER SWITCHES**: *DIRECTOR MODE WITHOUT A CODE* (one tap, no code; a new registration asks for none) and *THE AGENDA SHAPES GENERATED MISSIONS* (off: [CLASSIFIED] directives never feed missions or chains, and STANDING ORDERS can't start). Both off to start, on this tablet only.
+
+**Changed**
+- No mission or chain names a department outright any more; the CDC-only chain names became Enclave-wide ones (THE ENCLAVE LEVY, SECURE TRANSFER, STOCK THE FORWARD POST, THE ENCLAVE ARCHIVE, RAPID RESPONSE), with each department's own names on top.
+- Opening the app again while in DEMO keeps what is there; entering DEMO from LIVE still starts from the sample.
+
+---
+
 ## 1.0.0-dev-44 (2026-12-09)
 
 **Changed**

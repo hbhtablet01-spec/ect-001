@@ -19,9 +19,10 @@ function pictureFields({ icon, pic } = {}) {
   return { pic: null, icon: isIcon(icon) ? icon : null };
 }
 import { cleanPlan, planOptions } from './warplan.js';
+import { departmentPools } from './departments.js';
 
 export const SCHEMA_VERSION = 1;
-export const APP_VERSION = '1.0.0-dev-44';
+export const APP_VERSION = '1.0.0-dev-45';
 const STORES = ['meta', 'contractors', 'missions', 'assignments', 'ledger', 'log'];
 // Stores wiped by "Start new event". Missions (the library) and settings are kept.
 const EVENT_STORES = ['contractors', 'assignments', 'ledger', 'log'];
@@ -40,7 +41,7 @@ const done = (tx) => new Promise((resolve, reject) => {
 
 export function defaultSettings() {
   return {
-    eventName: 'REV 2026',
+    eventName: 'REV BABYLON',
     maxActivePerContractor: 2,
     economy: defaultEconomy(),
     recentTemplateIds: [],
@@ -56,6 +57,8 @@ export class Store {
     this.idb = idb;
     this.db = null;
     this.codex = async () => []; // set by the app: where Codex entries come from
+    this.agenda = false; // set by the app: may [CLASSIFIED] directives shape generated missions?
+    this.department = null; // set by the app: the terminal's department (src/departments.js), from the operator's ROLE
   }
 
   async open() {
@@ -369,7 +372,9 @@ export class Store {
   /** Generator options from this event's War Plan, plus the cores already used. */
   async generatorOptions() {
     const s = await this.settings();
-    return { ...planOptions(s.warPlan, POOLS, await this.codex().catch(() => []), await this.goalState()), used: await this.usedCores() };
+    const o = planOptions(s.warPlan, POOLS, await this.codex().catch(() => []), await this.goalState(), { directives: this.agenda });
+    if (this.department) o.pools = { ...departmentPools(this.department), ...o.pools };
+    return { ...o, used: await this.usedCores() };
   }
 
   /** War Plan goals: how many are in, and how many are on the board or out. */

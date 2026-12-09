@@ -6,10 +6,11 @@ import { designation,
 } from '../src/access.js';
 
 test('pages: original settings', () => {
-  assert.equal(pageAccess({}, 'base', 'testing'), 'shown');
-  assert.equal(pageAccess({}, 'base', 'classified'), 'classified');
-  assert.equal(pageAccess({}, 'base', 'warplan'), 'hidden'); // BASE sees only the [CLASSIFIED] padlock to start
-  assert.equal(pageAccess({}, 'director', 'classified'), 'shown');
+  assert.equal(pageAccess({}, 'base', 'testing'), 'hidden'); // built-in defaults, dev-45
+  assert.equal(pageAccess({}, 'base', 'classified'), 'hidden');
+  assert.equal(pageAccess({}, 'base', 'warplan'), 'hidden');
+  assert.equal(pageAccess({}, 'director', 'classified'), 'hidden'); // the agenda is the developer's alone
+  assert.equal(pageAccess({}, 'director', 'testing'), 'shown');
   assert.equal(pageAccess({}, 'director', 'warplan'), 'shown');
   assert.equal(pageAccess({}, 'base', 'home'), 'shown'); // not on the list: always shown
   assert.equal(pageAccess({}, 'base', 'settings'), 'shown');
@@ -25,7 +26,7 @@ test('pages: the agenda is never plainly shown in BASE; DIRECTOR has no padlock'
   assert.deepEqual(pageChoices('base', 'classified'), ['classified', 'hidden']);
   assert.deepEqual(pageChoices('base', 'warplan'), ['shown', 'classified', 'hidden']); // the War Plan can be unclassified
   assert.deepEqual(pageChoices('director', 'testing'), ['shown', 'hidden']);
-  assert.equal(pageAccess({ base: { classified: 'shown' } }, 'base', 'classified'), 'classified');
+  assert.equal(pageAccess({ base: { classified: 'shown' } }, 'base', 'classified'), 'hidden');
   assert.equal(pageAccess({ director: { testing: 'classified' } }, 'director', 'testing'), 'shown');
   assert.deepEqual(withPage({}, 'base', 'classified', 'shown'), { base: {}, director: {} });
 });
@@ -35,7 +36,7 @@ test('pages: only changes are saved', () => {
   assert.deepEqual(s, { base: { testing: 'classified' }, director: {} });
   s = withPage(s, 'base', 'warplan', 'shown');
   assert.equal(pageAccess(s, 'base', 'warplan'), 'shown');
-  s = withPage(s, 'base', 'testing', 'shown');
+  s = withPage(s, 'base', 'testing', 'hidden');
   assert.deepEqual(s, { base: { warplan: 'shown' }, director: {} });
 });
 
@@ -54,17 +55,18 @@ test('pages: routes, buttons and links', () => {
   assert.match(pageHideSelector('testing'), /a\[href="#\/testing"\].*\[data-test-link\]/);
 });
 
-test('chains: all allowed to start; directive chains are DIRECTOR only; developer always', () => {
+test('chains: all off to start; directive chains are DIRECTOR only; developer always', () => {
   const plain = { id: 'relay-run' };
   const secret = { id: 'standing-orders', directive: true };
-  assert.equal(chainAllowed({}, 'base', plain), true);
-  assert.equal(chainAllowed({}, 'base', secret), false);
-  assert.equal(chainAllowed({}, 'director', secret), true);
-  const off = withChain({}, 'base', 'relay-run', false);
-  assert.equal(chainAllowed(off, 'base', plain), false);
-  assert.equal(chainAllowed(off, 'director', plain), true);
-  assert.equal(chainAllowed(off, 'developer', plain), true);
-  assert.deepEqual(withChain(off, 'base', 'relay-run', true), { base: {}, director: {} });
+  assert.equal(chainAllowed({}, 'base', plain), false);
+  assert.equal(chainAllowed({}, 'director', secret), false);
+  assert.equal(chainAllowed({}, 'developer', plain), true);
+  const on = withChain({}, 'base', 'relay-run', true);
+  assert.equal(chainAllowed(on, 'base', plain), true);
+  assert.equal(chainAllowed(on, 'director', plain), false);
+  assert.equal(chainAllowed(withChain({}, 'base', 'standing-orders', true), 'base', secret), false);
+  assert.equal(chainAllowed(withChain({}, 'director', 'standing-orders', true), 'director', secret), true);
+  assert.deepEqual(withChain(on, 'base', 'relay-run', false), { base: {}, director: {} });
 });
 
 test('operator: all three fields, trimmed; written RANK NAME', () => {

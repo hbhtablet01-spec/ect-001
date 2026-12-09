@@ -34,17 +34,17 @@ test('balances split owed and paid; merit is not owed', () => {
   assert.deepEqual(b.merit, { earned: 4, paid: 0, owed: 0 });
 });
 
-test('default ranks: one per mission completed, 30 titles', () => {
+test('default ranks: one per mission completed, 15 titles', () => {
   const e = defaultEconomy();
-  assert.equal(e.ranks.levels.length, 31); // UNRANKED + 30 titles
+  assert.equal(e.ranks.levels.length, 16); // UNRANKED + 15 titles
   assert.equal(rankFor(e, {}).name, 'UNRANKED');
   const bal = balances([{ contractorId: 'C', assignmentId: 'A1', currencyId: 'merit', amount: 2 }, { contractorId: 'C', assignmentId: 'A1', currencyId: 'chits', amount: 1 },
     { contractorId: 'C', assignmentId: 'A2', currencyId: 'merit', amount: 1 }, { contractorId: 'C', assignmentId: 'A3', currencyId: 'merit', amount: 1, reversed: true }]);
   assert.equal(bal.C['@missions'].earned, 2);
-  assert.equal(rankFor(e, bal.C).name, 'PROVISIONAL ASSET');
+  assert.equal(rankFor(e, bal.C).name, 'REGISTERED ASSET');
   assert.equal(rankFor(e, bal.C).next.need, 1);
-  assert.equal(rankFor(e, {}, 30).name, 'EXALTED PATRIOT OF THE ENCLAVE');
-  assert.equal(rankFor(applyPreset(e, 'chits'), bal.C).name, 'PROVISIONAL ASSET'); // presets leave mission ranks on
+  assert.equal(rankFor(e, {}, 15).name, 'EXALTED PATRIOT OF THE ENCLAVE');
+  assert.equal(rankFor(applyPreset(e, 'chits'), bal.C).name, 'REGISTERED ASSET'); // presets leave mission ranks on
 });
 
 test('rank follows merit', () => {
@@ -56,7 +56,8 @@ test('rank follows merit', () => {
 });
 
 test('budget limit is enforced', () => {
-  const e = defaultEconomy(); // caps budget 10
+  const e = defaultEconomy(); e.budget.caps = 10; // no limits by default
+  assert.equal(budgetProblems(defaultEconomy(), [{ currencyId: 'caps', amount: 99 }], { caps: 1 }).length, 0);
   const entries = [{ currencyId: 'caps', amount: 10 }];
   assert.equal(budgetProblems(e, entries, { caps: 1 }).length, 1);
   assert.equal(budgetProblems(e, [], { caps: 1 }).length, 0);

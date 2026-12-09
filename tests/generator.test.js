@@ -318,8 +318,9 @@ test('no codex: no sponsor, no references, no codex-only missions', () => {
   }
 });
 
-test('wording: no rules, staff, printer or sealed props, and the bureau is the CDC', () => {
-  const text = JSON.stringify([TEMPLATES, CHAINS.map((c) => c.title)]);
+test('wording: no rules, staff, printer or sealed props, and no department named outright', () => {
+  const text = JSON.stringify([TEMPLATES, CHAINS.map((c) => c.title)]).replace(/\{\w+\}/g, ''); // {bureau} is filled from the department
+  assert.doesNotMatch(text, /CDC/);
   for (const w of [/bureau(?!-archive)/i, /\brules?\b/i, /\bevent\b(?! )/i, /event caps|event item/i, /\bslips?\b/i, /rubbing/i, /sealed/i, /token/i, /\bsample\b/i, /(?<!gameplay )(?<!play)\bgame items?\b/i]) assert.doesNotMatch(text, w);
 });
 
@@ -438,4 +439,36 @@ test('graphics presets: one matches the factory look, each is recognised, and th
   assert.equal(recommendPreset(g(f(31, 74), f(30.9, 75), f(31, 73), f(30.8, 76))), 'ultra'); // a 30 Hz screen: all as smooth as it gets
   assert.equal(recommendPreset(g(f(60), { paused: true }, f(60), f(60))), null);
   assert.equal(recommendPreset({}), null);
+});
+
+test('departments: read from the ROLE; words, lists, weights and chain names follow it', async () => {
+  const { departmentFor, departmentPools, chainTitle, DEPARTMENTS } = await import('../src/departments.js');
+  assert.equal(departmentFor('Field Commander, CDC').id, 'cdc');
+  assert.equal(departmentFor('Field Commander').id, 'military');
+  assert.equal(departmentFor('Intelligence Officer').id, 'intelligence');
+  assert.equal(departmentFor('Lead Researcher').id, 'science');
+  assert.equal(departmentFor('Quartermaster').id, 'logistics');
+  assert.equal(departmentFor('Radio Operator').id, 'communications');
+  assert.equal(departmentFor('Director').id, 'enclave');
+  assert.equal(departmentFor('').id, 'enclave');
+  const levy = TEMPLATES.filter((t) => t.id === 'cap-levy');
+  const cdc = generateMission({ templates: levy, seed: 3 }).mission; // no department given: the CDC
+  assert.match(cdc.title, /^PUBLIC-HEALTH LEVY /);
+  assert.match(cdc.objective, /^The CDC's /);
+  const mil = DEPARTMENTS.find((d) => d.id === 'military');
+  const m = generateMission({ templates: levy, seed: 3, pools: departmentPools(mil) }).mission;
+  assert.match(m.title, /^WAR LEVY /);
+  assert.match(m.objective, /^Enclave Command's Operation /);
+  assert.deepEqual(validateMission(m), []);
+  for (const d of DEPARTMENTS) {
+    for (const t of TEMPLATES.filter((x) => !(x.requires ?? []).length)) {
+      const r = generateMission({ templates: [t], seed: 5, pools: departmentPools(d) });
+      if (r.mission) assert.doesNotMatch(JSON.stringify(r.mission), /\{\w+\}/, `${d.id} ${t.id}`);
+    }
+  }
+  assert.equal(chainTitle(CHAINS.find((c) => c.id === 'health-levy'), mil), 'THE WAR LEVY');
+  assert.equal(chainTitle(CHAINS.find((c) => c.id === 'relay-run'), mil), 'RELAY RUN');
+  const intel = DEPARTMENTS.find((d) => d.id === 'intelligence');
+  const count = (pools) => Array.from({ length: 300 }, (_, i) => generateMission({ seed: i, pools, allowRepeats: true }).mission?.category).filter((c) => c === 'Gather Intel').length;
+  assert.ok(count(departmentPools(intel)) > count({}), 'Intelligence gets more intel missions');
 });

@@ -22,14 +22,14 @@ export const PAGES = [
   { id: 'leaderboard', label: 'LEADERBOARD', base: 'shown', director: 'shown', actions: ['lb-board'] },
   { id: 'map', label: 'FIELD MAP', base: 'shown', director: 'shown', actions: ['map-zoom'] },
   { id: 'codex', label: 'CODEX', base: 'shown', director: 'shown', actions: ['codex-open', 'codex-filter'], inputs: ['codexsearch'] },
-  { id: 'testing', label: 'TESTING: G.O.A.T. AND HEALTH SCREENING', base: 'shown', director: 'shown',
+  { id: 'testing', label: 'TESTING: G.O.A.T. AND HEALTH SCREENING', base: 'hidden', director: 'shown',
     actions: ['test-start', 'test-answer', 'test-quit', 'test-back'], hide: '[data-test-link]' },
   { id: 'summary', label: 'EVENT SUMMARY', base: 'shown', director: 'shown', actions: ['copy-summary', 'save-summary'] },
   // BASIC: HIDDEN to start, so BASIC sees only the [CLASSIFIED] padlock. SHOWN or
   // [CLASSIFIED] gives it its own WAR PLAN tab there.
   { id: 'warplan', label: 'WAR PLAN', base: 'hidden', director: 'shown' },
   // The agenda can never be plainly shown in BASIC: at most it asks for the code.
-  { id: 'classified', label: '[CLASSIFIED]: THE DIRECTOR\'S AGENDA', base: 'classified', director: 'shown', never: ['shown'] },
+  { id: 'classified', label: '[CLASSIFIED]: THE DIRECTOR\'S AGENDA', base: 'hidden', director: 'hidden', never: ['shown'] },
 ];
 const byPage = Object.fromEntries(PAGES.map((p) => [p.id, p]));
 // Routes that belong to a page: a service record is part of CONTRACTORS.
@@ -78,18 +78,18 @@ export const pageForInput = (input) => findPage('inputs', input);
 export const pageHideSelector = (page) => [`a[href="#/${page}"]`, `a[href^="#/${page}/"]`, byPage[page]?.hide].filter(Boolean).join(', ');
 
 // ---------- chain missions ----------
-// Saved: { base: { chainId: false }, director: {} }. Everything starts allowed.
+// Saved: { base: { chainId: true }, director: {} }. Everything starts OFF: the developer turns chains on.
 // Chains with a directive are for DIRECTOR (and Developer) only, whatever is ticked.
 export function chainAllowed(saved, mode, chain) {
   if (!chain) return false;
   if (mode === 'developer') return true;
   if (chain.directive && mode !== 'director') return false;
-  return saved?.[mode]?.[chain.id] !== false;
+  return saved?.[mode]?.[chain.id] === true;
 }
 export function withChain(saved, mode, id, on) {
   const out = { base: { ...(saved?.base ?? {}) }, director: { ...(saved?.director ?? {}) } };
   if (!ACCESS_MODES.includes(mode)) return out;
-  if (on) delete out[mode][id]; else out[mode][id] = false;
+  if (on) out[mode][id] = true; else delete out[mode][id];
   return out;
 }
 

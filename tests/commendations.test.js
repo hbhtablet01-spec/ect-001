@@ -50,7 +50,7 @@ test('commendations: with ranks by missions, ADVANCEMENT comes with the second t
   assert.deepEqual(ids(commendationsFor({ id: 'CTR-0001' }, [], led(1), missions)), []);
   const two = commendationsFor({ id: 'CTR-0001' }, [], led(2), missions);
   assert.deepEqual(ids(two), ['advance']);
-  assert.match(two[0].text, /PROVISIONAL ASSET/);
+  assert.match(two[0].text, /REGISTERED ASSET/);
 });
 
 test('commendations: what one approval newly earned', () => {

@@ -111,7 +111,7 @@ export const planText = (plan, key, kind) => (kind === 'list' ? plan[key].join('
  * Items, Creatures and Lore become intel subjects; Enclave Personnel sign the
  * orders ("Requested by"). Entries can opt out (inMissions: false).
  */
-export function planOptions(rawPlan, defaults, codex = [], state = {}) {
+export function planOptions(rawPlan, defaults, codex = [], state = {}, { directives = true } = {}) {
   const plan = cleanPlan(rawPlan);
   const usable = codex.filter((e) => e.inMissions !== false && !e.pending);
   const named = (...cats) => usable.filter((e) => cats.includes(e.category)).map((e) => tidy(e.name));
@@ -151,7 +151,7 @@ export function planOptions(rawPlan, defaults, codex = [], state = {}) {
   };
   // [CLASSIFIED] directives: each target feeds the matching directive missions.
   const targets = [];
-  for (const e of usable) {
+  for (const e of directives ? usable : []) { // off: the agenda does not shape missions on this tablet
     const pool = DIRECTIVES[e.category]?.[e.directive];
     if (!pool) continue;
     (pools[pool] ??= []).push(tidy(e.name));
