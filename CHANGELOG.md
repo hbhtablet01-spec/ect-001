@@ -4,6 +4,16 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-48 (2026-12-09)
+
+**Added**
+- **SHARE THE WAR PLAN** at the bottom of the War Plan page. The War Plan is the same for the whole Enclave, so one terminal fills it in and saves a **WAR PLAN FILE**; the others load it. Loading shows what the file holds, then:
+  - **ADD TO MY WAR PLAN:** everything in both (same name: this terminal's row is kept); this terminal's own answers kept, blanks filled from the file.
+  - **REPLACE MY WAR PLAN:** the file's plan instead (asks first).
+- Each terminal keeps its own MISSION FOCUS. The file never holds the agenda, the Codex, records or codes. Missions already on the board are not changed.
+
+---
+
 ## 1.0.0-dev-47 (2026-12-09)
 
 **Changed**

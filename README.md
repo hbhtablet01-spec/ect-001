@@ -88,6 +88,8 @@ Each victory item, supply and gameplay item has a **scarcity** (how many one mis
 
 The War Plan (on the [CLASSIFIED] page in Director mode, or its own tab where the developer shows it) is a questionnaire for the year's victory items, supplies, rivals, allies, intel targets and item kinds. Codex entries are used too, and their pictures are shown on missions that name them. **EXAMPLE MISSIONS** previews what the answers produce. Missions are built from it and progress is counted on approval. The generator never repeats a core mission in an event unless **ALLOW REPEATS** is ticked.
 
+**SHARE THE WAR PLAN** (bottom of the War Plan page): the War Plan is the same for the whole Enclave, so one terminal saves it as a **WAR PLAN FILE** and others load it, choosing **ADD TO MY WAR PLAN** (lists and tables from both; this terminal's own answers kept) or **REPLACE MY WAR PLAN**. Each terminal keeps its own MISSION FOCUS. The file never holds the agenda, the Codex, records or codes.
+
 ### Wear and tear
 SETTINGS → DISPLAY: **DAMAGE** and **DUST**, each OFF / LIGHT / HEAVY, a **DISTORTION** slider, a **PAGE WAVE** slider (page changes), and the **"?" MARKERS** switch.
 

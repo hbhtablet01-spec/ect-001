@@ -189,3 +189,56 @@ export function planProgress(rawPlan, assignments) {
   }
   return ['victory', 'supplies'].flatMap((list) => plan[list].map((g) => ({ list, ...g, need: goalTotal(plan, g), have: got[`${list}|${g.name.toLowerCase()}`] ?? 0 })));
 }
+
+// ---------- War Plan file (dev-48) ----------
+// The War Plan is the same for the whole Enclave at an event, so it can be passed
+// between terminals as a file. It holds the War Plan only: never the agenda, the
+// Codex, records, codes or the mission focus (each terminal keeps its own focus).
+export const PLAN_FILE_KIND = 'ect-war-plan';
+const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+export function buildPlanFile(rawPlan, { version = '', from = '', savedAt = new Date().toISOString() } = {}) {
+  const { focus, ...plan } = cleanPlan(rawPlan);
+  return { kind: PLAN_FILE_KIND, version, savedAt, from: tidy(from, 40), plan };
+}
+
+/** Reads a War Plan file. Throws if it is not one or holds nothing. */
+export function readPlanFile(text) {
+  let f;
+  try { f = JSON.parse(text); } catch { throw new Error('NOT A WAR PLAN FILE'); }
+  if (!isObj(f) || f.kind !== PLAN_FILE_KIND || !isObj(f.plan)) throw new Error('NOT A WAR PLAN FILE');
+  const { focus, ...plan } = cleanPlan(f.plan);
+  if (!planCounts(plan).length) throw new Error('THE FILE HOLDS AN EMPTY WAR PLAN');
+  return { version: String(f.version ?? '').slice(0, 40), savedAt: String(f.savedAt ?? '').slice(0, 40), from: tidy(f.from, 40), plan };
+}
+
+/** What a plan holds, for a preview: [label, count or text], filled fields only. */
+export function planCounts(plan) {
+  const blank = cleanPlan({});
+  return PLAN_FIELDS.flatMap(([key, kind, label]) => {
+    const v = plan[key];
+    if (kind === 'rows' || kind === 'list') return v?.length ? [[label, v.length]] : [];
+    if (kind === 'num') return v !== blank[key] ? [[label, v]] : [];
+    return v ? [[label, v]] : [];
+  });
+}
+
+/**
+ * ADD: this terminal's plan with the file's added. Lists and tables: everything
+ * from both (same name = this terminal's row kept). Text and numbers: this
+ * terminal's, unless blank or left at the built-in value. Focus: this terminal's.
+ */
+export function mergePlans(mineRaw, theirsRaw) {
+  const mine = cleanPlan(mineRaw);
+  const theirs = cleanPlan(theirsRaw);
+  const blank = cleanPlan({});
+  const out = { focus: mine.focus };
+  for (const [key, kind] of PLAN_FIELDS) {
+    if (kind === 'rows' || kind === 'list') out[key] = [...mine[key], ...theirs[key]]; // cleanPlan drops repeats
+    else out[key] = mine[key] && mine[key] !== blank[key] ? mine[key] : theirs[key];
+  }
+  return cleanPlan(out);
+}
+
+/** REPLACE: the file's plan, with this terminal's own mission focus. */
+export const replacePlan = (mineRaw, theirsRaw) => cleanPlan({ ...theirsRaw, focus: cleanPlan(mineRaw).focus });

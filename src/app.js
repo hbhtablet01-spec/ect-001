@@ -10,7 +10,7 @@ import { applyDistortion, pageWave } from './distort.js';
 import { bootLines, loadingLine } from './startup.js';
 import { applyOrder, currentOrder, startArranging, stopArranging, arranging } from './arrange.js';
 import { Annex, BASIS, EXTRAS, cleanItem, itemStatus, newId } from './annex.js';
-import { cleanPlan, planFromForm, planText, planOptions, planProgress, PLAN_FIELDS, COLUMNS, ROW_DEFAULTS, FOCUS } from './warplan.js';
+import { cleanPlan, planFromForm, planText, planOptions, planProgress, PLAN_FIELDS, COLUMNS, ROW_DEFAULTS, FOCUS, buildPlanFile, readPlanFile, planCounts, mergePlans, replacePlan } from './warplan.js';
 import { applyWear, watchWear } from './wear.js';
 import { ICONS, iconSvg, badgeSvg, iconPicture } from './insignia.js';
 import { COMMENDATIONS, commendationsFor, newCommendations, HAND_LIMITS } from './commendations.js';
@@ -473,6 +473,7 @@ const INFO = {
   bounties: ['OPEN BOUNTIES', 'Anyone may go after these, whatever their rank, and nobody has to sign up first. The first person to bring the deliverable in is paid with CASH IN, and the bounty closes. A player who is not registered yet can be added right there by callsign.'],
   board: ['RANKED MISSIONS', 'These are assigned to one contractor, who must hold the listed rank or higher. The rank limits who may TAKE the mission. If someone else steals the goods and delivers them, pick that person under COMPLETED BY on the REVIEW screen. Change WHO CAN DO IT to turn a mission into an open bounty or move its rank. Missions where the CDC hands something over, and chain parts, cannot be open bounties.'],
   warplan: ['WAR PLAN', "This year's circumstances. What you type here steers the mission generator: victory items and supplies become capture and stockpile missions, rivals become targets, allies are protected, and your intel targets come before the built-in ones. Seen and changed in DIRECTOR and Developer mode, and in BASIC only if the developer shows it there (PERMISSIONS → PAGES). Cleared by START NEW EVENT, after a backup. SCARCITY limits how many of an item one mission asks for (common 2/4/6, uncommon 1/2/3, rare 1/1/2 for easy/standard/hard; unique always 1, one mission at a time) and rarer items pay more. Missions never ask for more than is still needed or exists. PRIORITY sets how often an item or place comes up. Rows left blank are ignored."],
+  planfile: ['SHARE THE WAR PLAN', 'The War Plan is the same for the whole Enclave, so one terminal can fill it in and pass it on. SAVE WAR PLAN FILE puts the saved War Plan in one file. On another terminal, LOAD it and choose REPLACE (use the file instead) or ADD TO MY WAR PLAN (lists and tables from both; your own answers kept where you have them). Each terminal keeps its own MISSION FOCUS. The file never holds the agenda, the Codex, records or codes.'],
   objectives: ['OBJECTIVES', 'How much of each goal has been delivered. Counted automatically when a War Plan mission is approved or cashed in. MAKE A MISSION writes one for that goal.'],
   examples: ['EXAMPLE MISSIONS', 'Check your wording before players see it. Each press shows a different core mission, until all have been shown. Pictures appear when a name matches a Codex entry exactly (capitals do not matter). The count is how many different core missions the built-in library, the Codex and the questionnaire can make together for the kind chosen. PUBLISH THIS EXAMPLE puts the one on screen on the mission board.'],
   arrange: ['ARRANGE', 'In Developer Mode, press ARRANGE at the top of any page to change the order of its sections, the tabs, the COMMAND tiles and the QUICK ACTIONS. BASIC and DIRECTOR mode may arrange sections and tiles (not the tabs) when it is ticked on the PERMISSIONS page. The new order is used in every access mode on this tablet. The WAR PLAN page is arranged in DIRECTOR mode, with the same button. Press SAVE CURRENT AS DEFAULT under DEFAULT LOOK & SOUND (Developer Mode) to keep it as the default.'],
@@ -833,6 +834,38 @@ function operatorPanel() {
 // ---------------- terminal settings file (Developer Mode) ----------------
 // The terminal's defaults in one file: saved on one tablet, loaded on another.
 let pendingSettings = null; // a file read but not loaded yet
+let pendingPlan = null; // a War Plan file read but not loaded yet
+
+// ---------------- War Plan file (shared across the Enclave, dev-48) ----------------
+async function savePlanFile() {
+  const s = await store.settings();
+  const file = buildPlanFile(s.warPlan, { version: APP_VERSION, from: designation(operator()) });
+  if (!planCounts(file.plan).length) { toast('THE WAR PLAN IS EMPTY. FILL IT IN AND PRESS SAVE WAR PLAN FIRST.', true); return; }
+  const name = `ECT_WAR_PLAN_${designation(operator())}_${new Date().toISOString().slice(0, 10)}.json`;
+  downloadFile(name, JSON.stringify(file, null, 2), 'application/json');
+  toast(`SAVED TO DOWNLOADS: ${name}`);
+}
+function previewPlanFile(text) {
+  pendingPlan = null;
+  const f = readPlanFile(text);
+  pendingPlan = f;
+  $('#plan-file-preview').innerHTML = `<p>WAR PLAN FILE${f.from ? ` FROM <b>${esc(f.from)}</b>` : ''}${f.savedAt ? `, SAVED ${fmtTime(f.savedAt)}` : ''}. IT HOLDS:</p>
+    <ul>${planCounts(f.plan).map(([label, v]) => `<li>${esc(label)}: <b>${esc(v)}</b></li>`).join('')}</ul>
+    <button class="primary" data-action="plan-file-apply" data-id="add">+ ADD TO MY WAR PLAN</button>
+    <button class="warn" data-action="plan-file-apply" data-id="replace">REPLACE MY WAR PLAN</button>
+    <p class="muted">ADD keeps everything here and adds what is new. REPLACE uses the file instead (your MISSION FOCUS stays). Missions already on the board are not changed.</p>`;
+}
+async function applyPlanFile(how) {
+  if (!pendingPlan || !canPlan()) return;
+  const s = await store.settings();
+  s.warPlan = how === 'replace' ? replacePlan(s.warPlan, pendingPlan.plan) : mergePlans(s.warPlan, pendingPlan.plan);
+  await store.saveSettings(s);
+  pendingPlan = null;
+  play('confirm');
+  toast(how === 'replace' ? 'WAR PLAN REPLACED FROM THE FILE.' : 'WAR PLAN FILE ADDED TO THIS WAR PLAN.');
+  await render();
+  window.scrollTo(0, 0);
+}
 function settingsFilePanel() {
   return fold('set-file', false, `TERMINAL SETTINGS FILE${q('settingsfile')}`, `
       <p>This terminal's defaults in one file, to set up another tablet the same way. It holds: ${Object.values(SETTINGS_PARTS).map(esc).join('; ')}.</p>
@@ -1994,7 +2027,13 @@ async function warplan(view, s) {
       <label for="example-cat">KIND OF MISSION</label>
       <select id="example-cat" data-input="example-cat"><option value="">ANY</option>${CATEGORIES.map((c) => `<option>${esc(c)}</option>`).join('')}</select>
       <button class="primary" data-action="example">↻ REFRESH EXAMPLE</button>
-      <div id="example"></div></div>`;
+      <div id="example"></div></div>
+    ${fold('plan-file', false, `SHARE THE WAR PLAN${q('planfile')}`, `
+      <p class="muted">The War Plan only: never the agenda, the Codex, records or codes. For Enclave personnel only.</p>
+      <button class="primary" data-action="plan-file-save">⬇ SAVE WAR PLAN FILE</button>
+      <label>LOAD A WAR PLAN FILE FROM ANOTHER TERMINAL</label>
+      <input type="file" accept=".json,application/json" data-input="plan-file">
+      <div id="plan-file-preview"></div>`)}`;
   exampleSeen = new Set();
   await showExample();
 }
@@ -3411,6 +3450,11 @@ async function onChange(ev) {
     await rerenderKeep('#merge');
     return;
   }
+  if (t.dataset.input === 'plan-file') {
+    if (!canPlan() || !t.files[0]) return;
+    await guard(async () => previewPlanFile(await t.files[0].text()));
+    return;
+  }
   if (t.dataset.input === 'settings-file') {
     if (!dev() || !t.files[0]) return;
     await guard(async () => previewSettingsFile(await t.files[0].text()));
@@ -3728,6 +3772,11 @@ async function onClick(ev) {
         }
         case 'plan-del-row': b.closest('.plan-row').remove(); toast('ROW REMOVED. PRESS SAVE WAR PLAN TO KEEP THE CHANGE.'); return undefined;
         case 'example': return showExample();
+        case 'plan-file-save': if (canPlan()) await savePlanFile(); return undefined;
+        case 'plan-file-apply':
+          if (!canPlan()) return undefined;
+          if (id === 'replace' && !(await confirmBox('REPLACE THE WAR PLAN?', '<p>The War Plan on this terminal is replaced by the file. Its own answers are lost (a backup keeps them). Your MISSION FOCUS stays.</p>', 'REPLACE'))) return undefined;
+          return applyPlanFile(id === 'replace' ? 'replace' : 'add');
         case 'publish-example': {
           if (!canPlan() || !example) return undefined;
           const plan = cleanPlan(s.warPlan);
