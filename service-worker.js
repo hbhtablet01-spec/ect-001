@@ -1,7 +1,7 @@
 // Offline support: keeps a copy of every app file on the tablet so the
 // app opens with no internet. Bump VERSION whenever app files change so
 // tablets pick up the update the next time they're online.
-const VERSION = 'ect-v1.0.0-dev-33'; // keep equal to APP_VERSION in src/store.js
+const VERSION = 'ect-v1.0.0-dev-34'; // keep equal to APP_VERSION in src/store.js
 const FILES = [
   './', './index.html', './manifest.webmanifest', './styles/terminal.css',
   './src/app.js', './src/store.js', './src/generator.js', './src/economy.js', './src/content.js', './src/rng.js',
@@ -9,8 +9,20 @@ const FILES = [
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/emblem.png',
 ];
 
+// Each file is fetched at an address that is new for every version (?v=...). GitHub Pages keeps
+// copies of files on its servers for up to 10 minutes, so without this a new version could be
+// saved together with an OLD copy of some files (seen with dev-33: new version number, old
+// loading screen). The copy is saved under the plain address, which is what the app asks for.
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const cache = await caches.open(VERSION);
+    await Promise.all(FILES.map(async (f) => {
+      const res = await fetch(new Request(`${f}?v=${encodeURIComponent(VERSION)}`, { cache: 'reload' }));
+      if (!res.ok) throw new Error(`${f}: ${res.status}`); // keep the old version rather than save a broken one
+      await cache.put(f, res);
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {

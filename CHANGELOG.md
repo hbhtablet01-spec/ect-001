@@ -4,6 +4,18 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-34 (2026-12-08)
+
+**Fixed**
+- **Updates could save a mix of new and old files.**
+  - GitHub keeps copies of each file on its servers for up to 10 minutes after a push. An update installed in that time could get the new version number but an older copy of some files.
+  - This happened with dev-33: a normal refresh showed the old loading screen, and Ctrl + Shift + R showed the new one.
+  - Each update now downloads every file from an address unique to that version, so it always gets the current files.
+  - If a file can't be downloaded, the update waits and the previous version keeps working.
+  - Installing dev-34 replaces every saved file with a fresh copy.
+
+---
+
 ## 1.0.0-dev-33 (2026-12-08)
 
 **New**
