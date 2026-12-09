@@ -11,6 +11,30 @@ let noise = ''; // the tile of static, as a background image
 let timer = null;
 let undo = [];
 
+// Taps and typing come first. Random bursts wait until nobody has touched the
+// screen for a moment, touching it clears a burst at once, and for a moment after
+// each touch the endless effects (rolling band, static, tracking bars) hold still
+// (class .touching), so the graphics chip draws the answer to the tap first.
+const QUIET_MS = 2500;
+const HOLD_MS = 900;
+let lastInput = -Infinity;
+let holdTimer = null;
+let listening = false;
+function noteInput() {
+  lastInput = performance.now();
+  if (undo.length) restore();
+  const root = document.documentElement;
+  root.classList.add('touching');
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => root.classList.remove('touching'), HOLD_MS);
+}
+function listen() {
+  if (listening) return;
+  listening = true;
+  const opts = { capture: true, passive: true };
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'scroll']) window.addEventListener(type, noteInput, opts);
+}
+
 function setup() {
   if (document.getElementById('warp')) return;
   document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="warp" x="0" y="0" width="100%" height="100%">
@@ -20,7 +44,8 @@ function setup() {
   const layer = document.createElement('div');
   layer.className = 'corrupt';
   layer.innerHTML = '<i></i><b></b><b></b><b></b>';
-  crt.insertBefore(layer, crt.querySelector('.glass'));
+  // Under the still pictures (damage, dust, glass), so those share one layer.
+  crt.insertBefore(layer, crt.querySelector('.wear') ?? crt.querySelector('.glass'));
   // One tile of static, drawn once and moved around.
   const c = document.createElement('canvas');
   c.width = 160; c.height = 160;
@@ -50,7 +75,7 @@ function burst() {
   restore();
   const power = level / 100;
   const last = 90 + 320 * power;
-  if (!busy() && app) {
+  if (!busy() && app && performance.now() - lastInput > QUIET_MS) {
     const set = (el, prop, value) => {
       const old = el.style[prop];
       el.style[prop] = value;
@@ -178,6 +203,7 @@ export function pageWave() {
 }
 
 export function applyDistortion(value, sway = wave) {
+  listen();
   wave = Math.max(0, Math.min(100, Number(sway) || 0));
   const v = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
   if (v === level && (v === 0 || document.getElementById('warp'))) return;

@@ -1,20 +1,21 @@
-// DAMAGE and DUST screen effects, drawn once onto two still layers inside the
-// CRT overlay (cheap for the battery). They are pictures only: buttons work
-// and stay where they look. Cracks and grime gather toward the edges so text
-// stays readable.
+// DAMAGE and DUST screen effects, drawn once and shown as two still pictures
+// inside the CRT overlay (cheap for the battery). They are pictures only: buttons
+// work and stay where they look. Cracks and grime gather toward the edges so text
+// stays readable. Plain pictures (not canvases on screen) share one layer with the
+// glass, so the graphics chip has fewer full-screen layers to blend every frame.
 import { createRng } from './rng.js';
 
 const LEVELS = ['off', 'light', 'heavy'];
 
 function layer(name) {
   const crt = document.getElementById('crt');
-  let c = crt.querySelector(`canvas.${name}`);
-  if (!c) {
-    c = document.createElement('canvas');
-    c.className = name;
-    crt.insertBefore(c, crt.querySelector('.glass'));
+  let el = crt.querySelector(`.wear.${name}`);
+  if (!el) {
+    el = document.createElement('div');
+    el.className = `wear ${name}`;
+    crt.insertBefore(el, crt.querySelector('.glass'));
   }
-  return c;
+  return el;
 }
 
 // A jagged crack that wanders and sometimes splits.
@@ -136,16 +137,19 @@ export function applyWear(damage, dust, day) {
   last = { damage: LEVELS.includes(damage) ? damage : 'off', dust: LEVELS.includes(dust) ? dust : 'off', day: !!day };
   const w = window.innerWidth; const h = window.innerHeight;
   for (const name of ['damage', 'dust']) {
-    const c = layer(name);
+    const el = layer(name);
     const key = `${last[name]}|${w}x${h}|${last.day}`;
-    if (c.dataset.key === key) continue;
-    c.dataset.key = key;
-    c.hidden = last[name] === 'off';
-    c.width = c.hidden ? 0 : w;
-    c.height = c.hidden ? 0 : h;
-    if (c.hidden) continue;
+    if (el.dataset.key === key) continue;
+    el.dataset.key = key;
+    el.hidden = last[name] === 'off';
+    el.style.backgroundImage = '';
+    if (el.hidden) continue;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
     const ctx = c.getContext('2d');
     if (name === 'damage') drawDamage(ctx, w, h, last.damage); else drawDust(ctx, w, h, last.dust, last.day);
+    el.style.backgroundImage = `url(${c.toDataURL()})`;
   }
 }
 

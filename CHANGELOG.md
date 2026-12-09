@@ -4,6 +4,18 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-35 (2026-12-08)
+
+**Fixed**
+- **Taps answered slowly on the tablet while the screen effects ran.** The effects looked smooth, but the graphics chip was so busy drawing them that the answer to a tap had to wait.
+  - For a moment after each tap, scroll or key press, the endless effects (rolling band, static, tracking bars) hold still, so the answer is drawn first. They carry on by themselves just under a second later.
+  - DISTORTION bursts (warping, shifted panels, scrambled letters) now only come when nobody has touched the screen for 2.5 seconds. Touching the screen clears a burst at once.
+  - DAMAGE and DUST are now still pictures that share one layer with the curved glass, so there are two fewer full-screen layers to blend on every frame.
+  - The moving static (constant and on page changes) is drawn on smaller layers that reach only as far as it moves.
+- Nothing else changes in the look, except that the static now sits under the cracks and dust instead of over them.
+
+---
+
 ## 1.0.0-dev-34 (2026-12-08)
 
 **Fixed**

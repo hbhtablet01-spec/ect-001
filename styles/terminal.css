@@ -292,7 +292,7 @@ canvas.portrait.big { width: 240px; height: 240px; display: block; }
 [hidden] { display: none !important; }
 
 /* DAMAGE and DUST layers (drawn by src/wear.js). */
-#crt > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#crt > .wear { background: no-repeat 0 0 / 100% 100%; }
 :root[data-damage="heavy"] #app { animation: damage-glitch 11s steps(1) infinite; }
 @keyframes damage-glitch {
   0%, 96.4%, 98.1%, 100% { transform: none; filter: none; }
@@ -321,7 +321,8 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 #crt .corrupt { display: none; overflow: hidden; }
 :root[data-distort="on"] #crt .corrupt { display: block; }
 /* Only transform and opacity move, so the graphics chip runs them without redrawing the page. */
-#crt .corrupt i { position: absolute; inset: -160px; opacity: calc(var(--distort) * .14); animation: corrupt-static .9s steps(6) infinite; will-change: transform; }
+/* Each moving layer only reaches as far as it moves (up and left), so the graphics chip has less to draw. */
+#crt .corrupt i { position: absolute; inset: -100px 0 0 -130px; opacity: calc(var(--distort) * .14); animation: corrupt-static .9s steps(6) infinite; will-change: transform; }
 #crt .corrupt b { position: absolute; left: 0; right: 0; top: 0; height: calc(4px + var(--distort) * 46px); opacity: calc(var(--distort) * .5); background: linear-gradient(to bottom, transparent, var(--glow) 45%, rgba(0,0,0,.6) 55%, transparent); animation: corrupt-bar 7s linear infinite; will-change: transform; }
 #crt .corrupt b:nth-of-type(2) { animation-duration: 11s; animation-delay: -4s; }
 #crt .corrupt b:nth-of-type(3) { animation-duration: 17s; animation-delay: -9s; animation-direction: reverse; }
@@ -329,11 +330,14 @@ button.ref span { max-width: 11rem; overflow-wrap: anywhere; }
 :root.waving #app { overflow-x: clip; }
 :root.waving .table-wrap { overflow: clip; }
 #crt .page-fx { position: absolute; inset: 0; opacity: 0; will-change: opacity; }
-#crt .page-fx > * { position: absolute; inset: -320px; text-decoration: none; will-change: transform; }
+#crt .page-fx > * { position: absolute; inset: -160px 0 0 -160px; text-decoration: none; will-change: transform; }
 #crt .page-fx u { opacity: .55; }
-#crt .page-fx u + u { opacity: calc(var(--distort) * .5); background-size: 640px 640px; image-rendering: pixelated; }
-#crt .page-fx s { background: repeating-linear-gradient(to bottom, transparent 0 37px, var(--glow) 37px 40px, transparent 40px 91px, rgba(0,0,0,.75) 91px 97px, transparent 97px 170px, var(--glow) 170px 171px, transparent 171px 240px); }
+#crt .page-fx u + u { inset: -320px 0 0 -320px; opacity: calc(var(--distort) * .5); background-size: 640px 640px; image-rendering: pixelated; }
+#crt .page-fx s { inset: -240px 0 0 0; background: repeating-linear-gradient(to bottom, transparent 0 37px, var(--glow) 37px 40px, transparent 40px 91px, rgba(0,0,0,.75) 91px 97px, transparent 97px 170px, var(--glow) 170px 171px, transparent 171px 240px); }
 table.perms td:not(:first-child), table.perms th:not(:first-child) { text-align: center; }
+/* While the screen is being touched or typed on, the endless effects hold still for a moment
+   (src/distort.js sets .touching), so the graphics chip draws the answer to the tap first. */
+:root.touching #crt .roll, :root.touching #crt .corrupt i, :root.touching #crt .corrupt b { animation-play-state: paused; }
 @keyframes corrupt-static { from { transform: translate(0, 0); } to { transform: translate(120px, 90px); } }
 @keyframes corrupt-bar { from { transform: translateY(-60px); } to { transform: translateY(105vh); } }
 
