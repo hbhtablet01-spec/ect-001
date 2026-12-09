@@ -433,7 +433,7 @@ const NAV = [
 const INFO = {
   overview: ['COMMAND OVERVIEW', 'The status board at a glance: missions posted, players currently out on missions, missions finished, and physical rewards you still owe.'],
   quick: ['QUICK ACTIONS', 'Shortcuts to the everyday jobs. Numbers in brackets show how many are waiting.'],
-  safety: ['DATA BACKUP', 'Shows when the last backup file was saved. Records live only on this tablet, so save a backup about every 2 hours and copy it off the tablet. Each backup is named after this terminal (its SYSTEM DESIGNATION), so you can tell which tablet it came from.'],
+  safety: ['DATA BACKUP', 'Shows when the last backup file was saved. Records live only on this tablet, so save a backup about every 2 hours and copy it off the tablet. Each backup is named after the SYSTEM DESIGNATION of this terminal (ECT- and the operator name, shown on the loading screen), so you can tell which tablet it came from.'],
   autosave: ['AUTO-SAVE', 'Saves a backup file to Downloads by itself at the interval you pick, but only in LIVE, only while the terminal is open on screen, and only when something has changed since the last backup. A backup you save by hand restarts the count. The tablet may ask once whether this site may download several files: allow it. Each auto-save is a new file, so delete old ones now and then.'],
   register: ['REGISTER NEW CONTRACTOR', 'Signs up a new player. Callsign only: never enter real names, phone numbers or emails.'],
   onfile: ['CONTRACTORS ON FILE', 'All registered players. Search by callsign or ID, then press OPEN to see their service record.'],
@@ -2747,7 +2747,7 @@ async function settings(view, s) {
     view.innerHTML = `
       <h1>&gt; SETTINGS${q('settings')}</h1>
       ${common}
-      <p class="muted">${esc(designation(operator()))} · APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
+      <p class="muted">ECT-001 · APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
     return;
   }
   view.innerHTML = `
@@ -2802,7 +2802,7 @@ async function settings(view, s) {
       ${training ? '<button class="danger" data-action="wipe-training">ERASE ALL TRAINING DATA</button>' : ''}`, 'warn')}
     <div id="diagnostics">${diagnosticsPanel()}</div>
     ${dataLocationsPanel()}${factoryPanel()}`}
-    <p class="muted">${esc(designation(operator()))} · APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
+    <p class="muted">ECT-001 · APP VERSION ${APP_VERSION} · DATABASE ${store.env.toUpperCase()} · <a href="#/about">ABOUT THIS TERMINAL</a></p>`;
 }
 
 // ---------------- end-of-event summary ----------------
@@ -2916,8 +2916,7 @@ async function about(view) {
   view.innerHTML = `<div class="no-immerse">
     <h1>&gt; ABOUT THIS TERMINAL${q('about')}</h1>
     <div class="panel">
-      <h2>ENCLAVE COMMAND TERMINAL (ECT)</h2>
-      <p>SYSTEM DESIGNATION <b>${esc(designation(operator()))}</b></p>
+      <h2>ENCLAVE COMMAND TERMINAL (ECT-001)</h2>
       <p>APP VERSION ${esc(APP_VERSION)} · DATABASE ${esc(store.env.toUpperCase())} · MISSION GENERATOR ${GENERATOR_VERSION}</p>
       <p><button type="button" class="plain" data-action="dev-credit">DEVELOPED BY ${DEVELOPER}</button></p>
       <p>© 2026 ${DEVELOPER}. ALL RIGHTS RESERVED.</p>

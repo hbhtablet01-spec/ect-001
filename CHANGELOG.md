@@ -4,6 +4,13 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-43 (2026-12-09)
+
+**Changed**
+- ABOUT and the version line at the bottom of SETTINGS show the app's own name again, **ECT-001**. The operator's designation (ECT-<name>) stays on the loading screens and in backup files.
+
+---
+
 ## 1.0.0-dev-42 (2026-12-09)
 
 **New**
@@ -12,7 +19,7 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 - **Back button guard** (installed app only): Android's Back still steps back through pages, but on the first page it no longer closes the terminal. Before, pressing Back there while the tablet was pinned (kiosk) left the screen stuck on the app's launch icon.
 
 **Changed**
-- **System designation from the operator's name.** Each terminal now calls itself ECT- and its operator's name (for example ECT-ELLIS-CROWE) instead of ECT-001: on the PLEASE STAND BY card, in the startup text, at the bottom of SETTINGS and on ABOUT. Before anyone registers it still reads ECT-001. The installed app's icon name stays ECT-001 (it is the same for every device).
+- **System designation from the operator's name.** Each terminal now calls itself ECT- and its operator's name (for example ECT-ELLIS-CROWE) instead of ECT-001: on the PLEASE STAND BY card, in the startup text, at the bottom of SETTINGS and on ABOUT (SETTINGS and ABOUT went back to ECT-001 in dev-43). Before anyone registers it still reads ECT-001. The installed app's icon name stays ECT-001 (it is the same for every device).
 
 ---
 
