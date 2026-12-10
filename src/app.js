@@ -528,7 +528,7 @@ const INFO = {
   immersion: ['IMMERSION FILTER', 'Hides real-world words on screen and uses in-world ones instead: Ballahack Airsoft becomes the Wasteland, players become wastelanders, the tablet becomes the terminal, and so on. Only the display changes: records, typed text and backups stay exactly as entered. Real-world details such as web addresses are hidden.'],
   waypoints: ['WAYPOINTS', 'Up to five numbered markers on the map, e.g. where you hid a dead drop. Press ADD WAYPOINT, then tap the map. Dead Drop missions refer to WAYPOINT 1 to 5. Removing one renumbers the rest.'],
   map: ['FIELD MAP', "Ballahack Airsoft's field map, redrawn in the terminal's colors. Get it once while online, or load a map picture saved on this tablet (for example the event map given to players). After that it is stored on this tablet and works offline. Light maps (dark lines on white) are turned around so they glow like the rest of the screen. Use + and - to zoom, and drag to move around."],
-  ranks: ['RANKS', 'Ranks are earned automatically. BASED ON MISSIONS COMPLETED (the default): every mission or bounty a contractor is paid for counts one, and the default list gives a new title for each of the first 30. Or base them on a reward total such as Merit. One per line: amount needed, rank name; the first must be 0. USE DEFAULT RANKS puts back the 30 titles, one per mission.'],
+  ranks: ['RANKS', 'Ranks are earned automatically. BASED ON MISSIONS COMPLETED (the default): every mission or bounty a contractor is paid for counts one, and the default list gives a new title for each of the first 15. Or base them on a reward total such as Merit. One per line: amount needed, rank name; the first must be 0. USE DEFAULT RANKS puts back the 15 titles, one per mission.'],
   limits: ['LIMITS', 'How many missions one player can hold at once, and the name of the event.'],
   karmasetup: ['KARMA', 'Kind missions raise a contractor\'s karma and cruel ones lower it. Here you rename the five levels, set where each one starts, and set the points every kind of mission is worth (−5 to +5), plus what it costs to deliver someone else\'s contract. Saved with this event\'s settings and in backups.'],
   karmahand: ['SET KARMA BY HAND', 'Pick a level or type the points the contractor should have now. Missions approved later still add or take away karma on top. FROM MISSIONS ONLY removes the hand setting.'],
@@ -3651,7 +3651,7 @@ async function onClick(ev) {
         case 'delete-contractor': await deleteContractorFlow(id); return undefined;
         case 'env': await switchEnv(b.dataset.env); location.hash = '#/home'; return render();
         case 'ranks-default': {
-          const ok = await confirmBox('USE DEFAULT RANKS?', '<p>Ranks become based on MISSIONS COMPLETED, with a new title for each of the first 30 missions. The rank list you have now is replaced. Rewards already earned are not changed.</p>', 'USE DEFAULT RANKS');
+          const ok = await confirmBox('USE DEFAULT RANKS?', '<p>Ranks become based on MISSIONS COMPLETED, with a new title for each of the first 15 missions. The rank list you have now is replaced. Rewards already earned are not changed.</p>', 'USE DEFAULT RANKS');
           if (!ok) return undefined;
           s.economy.ranks = defaultEconomy().ranks; await store.saveSettings(s); toast('RANKS: ONE PER MISSION COMPLETED.'); return render();
         }

@@ -117,7 +117,7 @@ Under SETTINGS → ECONOMY:
 - Rename any reward, set how much each difficulty pays, and add new types (e.g. "Enclave Patch").
 - "Handed over?" ticked = a physical item, so the app tracks *owed* vs *paid*. Unticked = just recorded (like Merit).
 - Optional event budget per reward (e.g. only 10 caps total). The app warns before promising more.
-- Ranks: by default one per mission completed (UNRANKED, then 30 titles for missions 1–30). They can be based on a reward total such as Merit instead. A list of "amount needed, rank name". Edit freely; USE DEFAULT RANKS puts the 30 titles back.
+- Ranks: by default one per mission completed (UNRANKED, then 15 titles for missions 1–15). They can be based on a reward total such as Merit instead. A list of "amount needed, rank name". Edit freely; USE DEFAULT RANKS puts the 15 titles back.
 - A player's reward is **locked in when the mission is assigned**. Changing settings later never changes what someone was already promised.
 
 ## Keeping data safe

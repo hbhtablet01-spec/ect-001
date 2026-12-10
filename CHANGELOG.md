@@ -4,6 +4,16 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0 (2026-12-09): first release, for REV: Babylon (Dec 12–13, 2026)
+
+The version used at REV 2026. Everything from the 1.0.0-dev versions below, unchanged since 1.0.0-dev-51 apart from the version number and one help fix (the default rank list has 15 titles, not 30, in the RANKS help and the USE DEFAULT RANKS box). In short:
+- Contractors, ranks, karma, commendations and service records; the mission generator, chains, bounties and ranked missions; assign, review and the reward ledger.
+- The War Plan (and the WAR PLAN FILE to share it), the Codex with its intel inbox and souvenirs, the field map with waypoints, the G.O.A.T. and Health Screening, the leaderboard and event summary.
+- BASIC and DIRECTOR modes on every terminal, departments read from the operator's DEPARTMENT, LIVE / TRAINING / DEMO records, backups and auto-save.
+- Works fully offline once installed; the CRT look, wear and tear, sounds and the Immersion Filter.
+
+---
+
 ## 1.0.0-dev-51 (2026-12-09)
 
 **Changed**
