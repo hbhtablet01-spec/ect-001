@@ -4,6 +4,13 @@ Newest first. The version shown at the bottom of **SETTINGS** on the tablet tell
 
 ---
 
+## 1.0.0-dev-51 (2026-12-09)
+
+**Changed**
+- PERMISSIONS: the terminal operator line reads NAME, RANK, DEPARTMENT (was ROLE).
+
+---
+
 ## 1.0.0-dev-50 (2026-12-09)
 
 **Changed**

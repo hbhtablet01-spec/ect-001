@@ -48,7 +48,7 @@ export const PERMS = [
     actions: ['map-download', 'map-remove', 'wp-add', 'wp-cancel', 'wp-rename', 'wp-remove'], inputs: ['mapfile'],
     hide: '[data-action^="wp-"], .panel:has(> [data-action="map-download"])' },
   { group: 'TERMINAL' },
-  { id: 'operator', label: 'CHANGE THE TERMINAL OPERATOR (NAME, RANK, ROLE)', base: false, director: true, forms: ['operator'], hide: '[data-fold="set-operator"]' },
+  { id: 'operator', label: 'CHANGE THE TERMINAL OPERATOR (NAME, RANK, DEPARTMENT)', base: false, director: true, forms: ['operator'], hide: '[data-fold="set-operator"]' },
   // No actions listed: canArrange() in app.js decides, so the [CLASSIFIED] page stays arrangeable in [CLASSIFIED] mode.
   { id: 'arrange', label: 'ARRANGE PAGES: ORDER OF SECTIONS AND TILES (NOT THE TABS)', base: false, director: true },
   { id: 'training', label: 'ENTER TRAINING SIMULATION', base: false, director: false, actions: ['env:training'], hide: '[data-env="training"]' },
